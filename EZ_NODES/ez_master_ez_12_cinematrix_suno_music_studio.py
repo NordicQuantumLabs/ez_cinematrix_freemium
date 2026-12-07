@@ -5,6 +5,7 @@ from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import (
     SUNO_PERFORMANCE_MODES,
     SUNO_DURATION_SYNC_MODES,
     SUNO_MODEL_PRESETS,
+    SUNO_LYRICS_MV_PROMPT_MODES,
     discover_local_audio_files,
 )
 from ..EZ_ADAPTERS.adapter_ez_12_cinematrix_suno_music_studio import EzCinematrixSunoMusicStudioAdapter
@@ -30,8 +31,8 @@ class EZCinematrixSunoMusicVideoStudio:
                 ),
                 'local_audio_file': (audio_choices, {'default': audio_choices[0]}),
                 'custom_audio_path': ('STRING', {'default': '', 'multiline': False}),
-                'start_offset_sec': ('FLOAT', {'default': 0.0, 'min': 0.0, 'max': 600.0, 'step': 0.5}),
-                'custom_duration_sec': ('FLOAT', {'default': 20.0, 'min': 5.0, 'max': 300.0, 'step': 1.0}),
+                'start_offset_sec': ('FLOAT', {'default': 0.0, 'min': 0.0, 'max': 86400.0, 'step': 0.5}),
+                'custom_duration_sec': ('FLOAT', {'default': 20.0, 'min': 1.0, 'max': 86400.0, 'step': 1.0}),
                 'suno_model': (SUNO_MODEL_PRESETS, {'default': SUNO_MODEL_PRESETS[0]}),
                 'song_style_tags': (
                     'STRING',
@@ -56,11 +57,15 @@ class EZCinematrixSunoMusicVideoStudio:
             },
             'optional': {
                 'cinematrix_bus': ('MINIMAX_GUIDE',),
+                'lyrics_to_mv_prompt_mode': (
+                    SUNO_LYRICS_MV_PROMPT_MODES,
+                    {'default': SUNO_LYRICS_MV_PROMPT_MODES[0]},
+                ),
             },
         }
 
-    RETURN_TYPES = ('AUDIO', 'STRING', 'STRING', 'FLOAT', 'MINIMAX_GUIDE')
-    RETURN_NAMES = ('suno_audio', 'beat_timeline_prompt', 'fetched_lyrics', 'detected_bpm', 'cinematrix_bus')
+    RETURN_TYPES = ('AUDIO', 'STRING', 'STRING', 'FLOAT', 'MINIMAX_GUIDE', 'STRING')
+    RETURN_NAMES = ('suno_audio', 'beat_timeline_prompt', 'fetched_lyrics', 'detected_bpm', 'cinematrix_bus', 'music_video_prompt')
     FUNCTION = 'execute_suno_studio'
     OUTPUT_NODE = True
     CATEGORY = 'EZ_Cinematrix_Core/12_Suno_Music_Studio'
@@ -87,6 +92,7 @@ class EZCinematrixSunoMusicVideoStudio:
         suno_api_endpoint='https://api.sunoapi.org/api/v1/generate',
         suno_api_key='',
         cinematrix_bus=None,
+        lyrics_to_mv_prompt_mode=SUNO_LYRICS_MV_PROMPT_MODES[0],
     ):
         return EzCinematrixSunoMusicStudioAdapter.run_suno_studio(
             source_mode=source_mode,
@@ -104,6 +110,7 @@ class EZCinematrixSunoMusicVideoStudio:
             suno_api_endpoint=suno_api_endpoint,
             suno_api_key=suno_api_key,
             cinematrix_bus=cinematrix_bus,
+            lyrics_to_mv_prompt_mode=lyrics_to_mv_prompt_mode,
         )
 
 

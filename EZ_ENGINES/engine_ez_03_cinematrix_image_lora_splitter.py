@@ -51,27 +51,203 @@ def _is_non_unet_or_video_only_for_image(rel_name: str) -> bool:
         return True
     if b_low in ('ae.safetensors', 'ae.sft', 'qwen_image_vae.safetensors', 'wan_2.1_vae.safetensors', 'wan_2.2_vae.safetensors', 'sdxl_vae.safetensors'):
         return True
-    if any((vk in b_low for vk in ('minimax', 'h3', 'fl2va', 'ref2va', 'hailuo', 'wan2', 'wan_', 'ltxv', 'hunyuan_video', 'mochi', 'vid_'))) and not any((ik in b_low for ik in ('krea', 'flux', 'sdxl', 'qwen_image'))):
+    is_minimax_img_name = ('minimax' in b_low or 'h3' in b_low) and ('image' in b_low) and not any((vt in b_low for vt in ('fl2va', 'ref2va', 'i2va', 'video', '_vae', 'image_vae')))
+    if is_minimax_img_name:
+        return False
+    if any((vk in b_low for vk in ('minimax', 'h3', 'fl2va', 'ref2va', 'hailuo', 'wan2', 'wan_', 'ltxv', 'hunyuan_video', 'mochi', 'vid_'))) and not any((ik in b_low for ik in ('krea', 'flux', 'sdxl', 'qwen_image', 'moss_image'))):
         return True
     return False
 
 
-def _is_baked_krea2_turbo_unet(unet_name: str) -> bool:
-    b_low = os.path.basename(str(unet_name or '').replace('\\', '/')).lower()
-    if not b_low or b_low == 'none':
-        return False
-    baked_turbo_tokens = ('turbo', 'schnell', 'cfgdistill', 'dmd2', 'lightning', 'hyper8', '4step', '8step')
-    return any((tok in b_low for tok in baked_turbo_tokens))
+def _inspect_image_unet_file_baked_turbo(file_path: str) -> dict:
+    """
+    Zero-weight-load safetensors header inspector for image UNets/checkpoints:
+      1. Explicit `__metadata__` baked-turbo / distillation markers.
+      2. Structural Flux Schnell check (Flux double_blocks present WITHOUT guidance_in embedding).
+    Never guesses from arbitrary filenames.
+    """
+    res = {'detected': False, 'verified': False, 'source': 'none', 'reason': ''}
+    p = str(file_path or '').strip()
+    if not p or not os.path.isfile(p) or not p.lower().endswith(('.safetensors', '.sft')):
+        return res
+    try:
+        import struct as _st
+        st_info = os.stat(p)
+        if st_info.st_size < 16:
+            return res
+        with open(p, 'rb') as fh:
+            h_len = _st.unpack('<Q', fh.read(8))[0]
+            if h_len <= 0 or h_len > 64 * 1024 * 1024:
+                return res
+            hdr = json.loads(fh.read(h_len).decode('utf-8', errors='ignore'))
+        if not isinstance(hdr, dict):
+            return res
+        meta = hdr.get('__metadata__')
+        if isinstance(meta, dict) and meta:
+            for ek in ('ez_baked_turbo', 'baked_turbo', 'is_distilled', 'distilled', 'cfg_distilled', 'is_turbo'):
+                ev = meta.get(ek)
+                if (isinstance(ev, bool) and ev) or (isinstance(ev, str) and ev.strip().lower() in ('1', 'true', 'yes', 'on')):
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_metadata', 'reason': f'metadata:{ek}'}
+            meta_tokens = ('baked_turbo', 'cfgdistill', 'dmd2', 'lightning', 'hyper8', 'schnell', 'distill', '4step', '8step', 'turbo')
+            for pk in ('ez_merge_sources', 'ez_merged_loras', 'modelspec.title', 'modelspec.description', 'ss_base_model_version', 'recipe', 'comment'):
+                pv = str(meta.get(pk, '') or '').lower()
+                if pv and any((tk in pv for tk in meta_tokens)):
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_metadata', 'reason': f'metadata:{pk}'}
+        # Structural Flux Schnell check: Flux double_blocks without guidance_in and without Krea2/Qwen keys
+        has_flux_double = any('double_blocks.0.' in str(k) for k in hdr.keys())
+        has_guidance_in = any('guidance_in.' in str(k) for k in hdr.keys())
+        has_img_in_flux = any(str(k).endswith('img_in.weight') for k in hdr.keys())
+        if has_flux_double and has_img_in_flux and (not has_guidance_in):
+            img_in_k = next((k for k in hdr.keys() if str(k).endswith('img_in.weight')), None)
+            t_in = hdr.get(img_in_k) if img_in_k else None
+            sh = t_in.get('shape') if isinstance(t_in, dict) else None
+            if isinstance(sh, (list, tuple)) and len(sh) >= 2 and int(sh[1]) == 64:
+                return {'detected': True, 'verified': True, 'source': 'safetensors_flux_schnell_struct', 'reason': 'FLUX.1 Schnell (no guidance_in)'}
+    except Exception:
+        return res
+    return res
+
+
+def _is_baked_krea2_turbo_unet(unet_name: str, unet_path: str = '') -> bool:
+    p_use = str(unet_path or '').strip()
+    if (not p_use) and unet_name and str(unet_name) != 'None':
+        try:
+            p_use = str(
+                folder_paths.get_full_path('diffusion_models', unet_name)
+                or folder_paths.get_full_path('unet', unet_name)
+                or folder_paths.get_full_path('checkpoints', unet_name)
+                or ''
+            )
+        except Exception:
+            p_use = ''
+    if p_use:
+        probe = _inspect_image_unet_file_baked_turbo(p_use)
+        return bool(probe.get('verified', False))
+    return False
+
+
+_LORA_ROLE_HEADER_CACHE = {}
+_GENERIC_TAG_STOPWORDS = {
+    '1girl', '1boy', 'solo', 'woman', 'man', 'girl', 'boy', 'female', 'male',
+    'portrait', 'upper body', 'looking at viewer', 'realistic', 'photorealistic',
+    'masterpiece', 'best quality', 'highres', 'anime', 'white background',
+    'simple background', 'standing', 'smile', 'long hair', 'short hair',
+}
+
+
+def inspect_image_lora_role_and_trigger(lora_name: str, lora_path: str = '') -> dict:
+    raw_name = str(lora_name or '').strip()
+    if not raw_name or raw_name == 'None':
+        return {'is_character_lora': False, 'trigger_word': '', 'lora_role': 'none', 'arch_family': ''}
+    norm_rel = raw_name.replace('\\', '/').lower()
+    base_low = os.path.basename(norm_rel)
+    anatomy_name_tokens = (
+        'anatomy', 'anat_', '_anat', '_vag', 'vag_', 'vulva', 'labia', 'vagina', 'genital',
+        'penis', 'glute', 'posterior', 'buttock', 'breast', 'boob', 'nipple', 'areola', 'underboob',
+    )
+    is_anatomy_by_name = any((tok in base_low for tok in anatomy_name_tokens))
+    non_char_style_tokens = (
+        'realism', 'realistic', 'photoreal', 'photoslider', 'photo_slider', 'skin_detail',
+        'skindetail', 'skin-detail', 'pores', 'raw_photo', '35mm', 'dslr', 'amateur_photo',
+        'detailer', 'ultra_real', 'ultrareal', 'real_3d', 'real3d', 'goodgirl', 'snofs',
+        '2d_anime', 'anime_screencap', 'screencap', 'cartoon', 'manga', 'cel_shad', 'cel-shad',
+        'celshad', 'lineart', 'ghibli', 'flat_color', 'flatline', 'bring_back_flat',
+        'turbo', 'dmd2', 'lightning', 'hyper', 'schnell', 'slider', 'lighting', 'background',
+        'mystic_skin', 'jiggle', 'style_lora', '_style',
+    ) + anatomy_name_tokens
+    is_explicit_non_char = any((tok in base_low for tok in non_char_style_tokens))
+    char_name_tokens = (
+        'char_', '_char', '-char', 'character', 'karaktar', 'karaktär',
+        'person_', '_person', 'identity', 'portrait_id',
+        'characters/', 'char/', 'people/', 'celebrity/',
+    )
+    is_char_by_name = (not is_explicit_non_char) and any((tok in norm_rel for tok in char_name_tokens))
+    resolved_p = str(lora_path or '').strip()
+    if not resolved_p and hasattr(folder_paths, 'get_full_path'):
+        try:
+            resolved_p = str(folder_paths.get_full_path('loras', raw_name) or '')
+        except Exception:
+            resolved_p = ''
+    meta = {}
+    if resolved_p and os.path.isfile(resolved_p) and resolved_p.lower().endswith(('.safetensors', '.sft')):
+        try:
+            import struct as _st
+            st_i = os.stat(resolved_p)
+            ckey = (resolved_p, int(st_i.st_mtime_ns), int(st_i.st_size))
+            if ckey in _LORA_ROLE_HEADER_CACHE:
+                meta = _LORA_ROLE_HEADER_CACHE[ckey]
+            elif st_i.st_size >= 16:
+                with open(resolved_p, 'rb') as fh:
+                    h_len = _st.unpack('<Q', fh.read(8))[0]
+                    if 0 < h_len <= 32_000_000 and (8 + h_len <= st_i.st_size):
+                        h_obj = json.loads(fh.read(h_len).decode('utf-8', errors='ignore'))
+                        if isinstance(h_obj, dict) and isinstance(h_obj.get('__metadata__'), dict):
+                            meta = dict(h_obj['__metadata__'])
+                _LORA_ROLE_HEADER_CACHE[ckey] = meta
+        except Exception:
+            meta = {}
+    ez_role = str(meta.get('ez_lora_role') or meta.get('modelspec.usage_hint') or '').strip().lower()
+    arch_fam = str(meta.get('ez_arch_family') or meta.get('modelspec.architecture') or '').strip().lower()
+    trig_free_meta = str(meta.get('ez_trigger_free_always_on') or '').strip().lower() in ('true', '1', 'yes')
+    trig = '' if trig_free_meta else str(
+        meta.get('ez_trigger_word')
+        or meta.get('modelspec.trigger_phrase')
+        or meta.get('trigger_word')
+        or meta.get('trigger_words')
+        or meta.get('activation_text')
+        or ''
+    ).strip(' ,;')
+    if (not trig_free_meta) and (not trig) and ('ss_tag_frequency' in meta) and (ez_role == 'character' or is_char_by_name or not is_explicit_non_char):
+        try:
+            tf_obj = json.loads(meta['ss_tag_frequency']) if isinstance(meta['ss_tag_frequency'], str) else meta['ss_tag_frequency']
+            tag_totals = {}
+            max_dir_imgs = 0
+            if isinstance(tf_obj, dict):
+                for sub_d in tf_obj.values():
+                    if isinstance(sub_d, dict):
+                        dir_max = max([int(v) for v in sub_d.values() if isinstance(v, (int, float))] or [0])
+                        max_dir_imgs += dir_max
+                        for tk_k, tk_v in sub_d.items():
+                            k_clean = str(tk_k or '').strip()
+                            if k_clean and isinstance(tk_v, (int, float)):
+                                tag_totals[k_clean] = tag_totals.get(k_clean, 0) + int(tk_v)
+            if tag_totals and max_dir_imgs >= 4:
+                ranked = sorted(tag_totals.items(), key=lambda kv: (-kv[1], len(kv[0])))
+                for cand_t, cnt_t in ranked[:3]:
+                    c_low = cand_t.lower().strip()
+                    if cnt_t >= max(3, int(0.75 * max_dir_imgs)) and c_low not in _GENERIC_TAG_STOPWORDS and len(c_low) <= 32 and (' ' not in c_low or '_' in c_low):
+                        trig = cand_t
+                        break
+        except Exception:
+            pass
+    non_char_roles = ('style', 'motion', 'action', 'concept', 'slider', 'turbo', 'anatomy')
+    has_foundry_char_trig = (bool(meta.get('ez_trigger_word')) or trig_free_meta) and (ez_role not in non_char_roles) and (not is_anatomy_by_name)
+    is_char = bool(
+        (not is_anatomy_by_name)
+        and (
+            ez_role in ('character', 'person', 'identity', 'karaktar')
+            or has_foundry_char_trig
+            or (is_char_by_name and ez_role not in non_char_roles)
+        )
+    )
+    resolved_role = 'character' if is_char else ('anatomy' if (ez_role == 'anatomy' or is_anatomy_by_name) else (ez_role or ('style_or_slider' if is_explicit_non_char else 'general')))
+    return {
+        'is_character_lora': is_char,
+        'trigger_word': trig,
+        'trigger_free_always_on': trig_free_meta,
+        'lora_role': resolved_role,
+        'arch_family': arch_fam,
+    }
 
 
 def _classify_image_unet_architecture(unet_name: str, clip_type_str: str = 'krea2', unet_path: str = '') -> tuple:
     u_path_low = str(unet_name or '').replace('\\', '/').lower()
     u_low = os.path.basename(u_path_low)
     ct_low = str(clip_type_str or 'krea2').strip().lower()
-    is_explicit_dit = any((dk in u_low for dk in ('krea', 'flux', 'qwen')))
-    pony_tokens = ('pony', 'pdxl', 'autismmix', 'cyberrealistic_pony')
-    ilxl_tokens = ('illustrious', 'ilxl', 'noobai', 'noob', 'wai-nsfw', 'wai_nsfw', 'wai-ani', 'hassaku', 'novaanime', 'nova_anime', 'miaomiao', 'amanatsu', 'cyberillustrious', 'prefect', 'obsessed')
-    sdxl_tokens = ('sdxl', 'juggernaut', 'realvis', 'lustify', 'bigasp')
+    is_explicit_dit = any((dk in u_low for dk in ('krea', 'flux', 'qwen', 'chroma', 'schnell', 'moss', 'minimax')))
+    pony_tokens = ('pony', 'pdxl', 'autismmix', 'cyberrealistic_pony', 'cyberrealisticpony', 'ponyxl', 'pony_v6', 'pony-v6', 'prefect_pony', 'everclear_pony')
+    ilxl_tokens = ('illustrious', 'ilxl', 'il-noob', 'il_noob', 'noobai', 'noob', 'wainsfw', 'wai-nsfw', 'wai_nsfw', 'wai-illustrious', 'wai_illustrious', 'wai-ani', 'inanime', 'arblend', 'hassaku', 'novaanime', 'nova_anime', 'miaomiao', 'amanatsu', 'cyberillustrious', 'prefect', 'obsessed')
+    sdxl_tokens = ('sdxl', 'juggernaut', 'realvis', 'lustify', 'bigasp', 'dreamshaperxl', 'albedobase', 'zavychromaxl', 'copaxtimeless', 'epicrealismxl')
     is_pony = (not is_explicit_dit) and (ct_low == 'pony' or any((pk in u_path_low for pk in pony_tokens)))
     is_illustrious = (not is_explicit_dit) and (not is_pony) and (ct_low == 'illustrious' or any((ik in u_path_low for ik in ilxl_tokens)))
     is_sdxl_base = (not is_explicit_dit) and (not is_pony and not is_illustrious) and (ct_low in ('sdxl', 'stable_diffusion') or any((sk in u_path_low for sk in sdxl_tokens)))
@@ -92,6 +268,106 @@ def _classify_image_unet_architecture(unet_name: str, clip_type_str: str = 'krea
             pass
     is_sdxl_any = bool(is_pony or is_illustrious or is_sdxl_base)
     return (is_pony, is_illustrious, is_sdxl_base, is_sdxl_any)
+
+
+def _resolve_canonical_image_arch_tag(unet_name: str, clip_type_str: str = 'krea2', unet_path: str = '') -> str:
+    u_path_low = str(unet_name or '').replace('\\', '/').lower()
+    u_low = os.path.basename(u_path_low)
+    ct_low = str(clip_type_str or 'krea2').strip().lower()
+    is_krea_name = any((kk in u_path_low for kk in ('krea', 'musebystableyogi', 'snofssexnudes')))
+    is_moss_name = (not is_krea_name) and (
+        u_path_low.startswith('moss/')
+        or any((mk in u_path_low for mk in ('moss_image', 'moss-image', 'mossimage', 'moss_sft', 'moss-sft', 'moss_base', 'moss-base', '/moss/', 'moss_5b', 'moss-5b')))
+    )
+    is_minimax_img_name = (not is_krea_name) and (not is_moss_name) and (
+        (('minimax' in u_path_low or 'h3' in u_path_low) and 'image' in u_path_low and not any((vt in u_path_low for vt in ('fl2va', 'ref2va', 'i2va', 'video'))))
+        or any((mk in u_path_low for mk in ('minimax_image', 'minimax-image', 'minimax_h3_image', 'minimax-h3-image')))
+    )
+    is_qwen_name = (not is_krea_name) and (not is_moss_name) and (not is_minimax_img_name) and any((qk in u_path_low for qk in ('qwen_image', 'qwen-image', 'qwenimage')))
+    is_flux_name = (not is_krea_name) and (not is_moss_name) and (not is_minimax_img_name) and (not is_qwen_name) and any((fk in u_path_low for fk in ('flux1', 'flux.1', 'flux-dev', 'flux_dev', 'flux-schnell', 'flux_schnell', 'schnell', 'chroma', 'shuttle', 'pixelwave_flux', 'acorn_is_spinning', 'flux')))
+    if is_krea_name:
+        return 'krea2'
+    if is_moss_name:
+        return 'moss_image'
+    if is_minimax_img_name:
+        return 'minimax_image'
+    if is_qwen_name:
+        return 'qwen_image'
+    if is_flux_name:
+        return 'flux'
+    (is_pony, is_illustrious, is_sdxl_base, is_sdxl_any) = _classify_image_unet_architecture(unet_name, clip_type_str, unet_path=unet_path)
+    if is_illustrious:
+        return 'illustrious'
+    if is_pony:
+        return 'pony'
+    if is_sdxl_base or is_sdxl_any:
+        return 'sdxl'
+    if u_low and u_low != 'none':
+        try:
+            from .engine_ez_05_cinematrix_video_lora_stack import _inspect_safetensors_header, _resolve_candidate_model_path
+            full_p = unet_path or (folder_paths.get_full_path('diffusion_models', unet_name) if hasattr(folder_paths, 'get_full_path') else None) or (folder_paths.get_full_path('checkpoints', unet_name) if hasattr(folder_paths, 'get_full_path') else None) or _resolve_candidate_model_path(unet_name)
+            if full_p and os.path.exists(full_p):
+                hdr = _inspect_safetensors_header(full_p)
+                hdr_arch = str(hdr.get('arch', '') or '').lower()
+                if hdr_arch == 'moss_image' or 'moss' in hdr_arch:
+                    return 'moss_image'
+                if hdr_arch in ('minimax_image', 'minimax_h3_image'):
+                    return 'minimax_image'
+                if hdr_arch in ('flux', 'chroma'):
+                    return 'flux'
+                if hdr_arch == 'qwen_image':
+                    return 'qwen_image'
+        except Exception:
+            pass
+    if ct_low == 'moss_image':
+        return 'moss_image'
+    if ct_low in ('minimax_image', 'minimax_h3_image'):
+        return 'minimax_image'
+    if ct_low == 'flux':
+        return 'flux'
+    if ct_low == 'qwen_image':
+        return 'qwen_image'
+    return 'krea2'
+
+
+def _resolve_flux_dual_clip_paths(clip_name: str) -> list:
+    all_clips = [c for c in list_dynamic_clip_encoders() if c and c != 'None']
+    t5_cands = sorted(
+        [c for c in all_clips if any((tk in c.lower() for tk in ('t5xxl', 'umt5'))) and '32b' not in c.lower()],
+        key=lambda x: (0 if 'fp8_e4m3fn_scaled' in x.lower() else (1 if 'fp8' in x.lower() else 2), len(x)),
+    )
+    clip_l_cands = sorted(
+        [c for c in all_clips if ('clip_l' in c.lower() or 'vit-l' in c.lower()) and 't5' not in c.lower()],
+        key=lambda x: (0 if os.path.basename(x).lower() == 'clip_l.safetensors' else 1, len(x)),
+    )
+    chosen_rel = []
+    c_low = str(clip_name or '').lower()
+    if clip_name and clip_name != 'None' and not any((bad in c_low for bad in ('qwen', 'krea', '32b', 'minimax', 'sdxl', 'pony', 'illustrious'))):
+        if 't5' in c_low:
+            if clip_l_cands:
+                chosen_rel.append(clip_l_cands[0])
+            chosen_rel.append(clip_name)
+        elif 'clip_l' in c_low or 'vit-l' in c_low:
+            chosen_rel.append(clip_name)
+            if t5_cands:
+                chosen_rel.append(t5_cands[0])
+        else:
+            chosen_rel.append(clip_name)
+    if not chosen_rel:
+        if clip_l_cands and t5_cands:
+            chosen_rel = [clip_l_cands[0], t5_cands[0]]
+        elif t5_cands:
+            chosen_rel = [t5_cands[0]]
+        elif clip_l_cands:
+            chosen_rel = [clip_l_cands[0]]
+        elif clip_name and clip_name != 'None':
+            chosen_rel = [clip_name]
+    resolved_paths = []
+    for rel_c in chosen_rel:
+        cp = folder_paths.get_full_path('text_encoders', rel_c) or folder_paths.get_full_path('clip', rel_c)
+        if cp and cp not in resolved_paths:
+            resolved_paths.append(cp)
+    return resolved_paths
 
 
 def _is_lora_sd_compatible_with_arch(lora_sd: dict, is_sdxl_family: bool) -> bool:
@@ -142,8 +418,17 @@ def list_dynamic_loras_by_role(lock_turbo_only: bool=False):
 def _detect_image_model_family(model) -> str:
     if model is None:
         return 'unknown'
+    explicit_arch = str(getattr(model, '_ez_image_arch', '') or '').strip().lower()
+    if explicit_arch == 'moss_image':
+        return 'moss_image'
+    if explicit_arch in ('minimax_image', 'minimax_h3_image'):
+        return 'minimax_image'
     m_cfg = getattr(getattr(model, 'model', None), 'model_config', None)
     cfg_cls = str(getattr(m_cfg, '__class__', type(m_cfg)).__name__).lower()
+    if 'moss' in cfg_cls:
+        return 'moss_image'
+    if 'minimax' in cfg_cls:
+        return 'minimax_image'
     if 'flux' in cfg_cls or 'krea' in cfg_cls or 'chroma' in cfg_cls:
         return 'flux'
     if 'sd3' in cfg_cls or 'auraflow' in cfg_cls or 'wan' in cfg_cls or 'qwen' in cfg_cls or 'lumina' in cfg_cls:
@@ -152,11 +437,62 @@ def _detect_image_model_family(model) -> str:
         return 'sdxl'
     return 'sd_unet'
 
+def _apply_moss_skip_layer_guidance_patch(model, skip_layer_idx: int = 22):
+    """Applies official MOSS-Image Skip Layer Guidance (SLG layer 22 during uncond pass) when ComfyUI SLG node is installed."""
+    if model is None:
+        return model
+    idx_i = int(skip_layer_idx)
+    patched = model
+    slg_applied = False
+    try:
+        import importlib as _il
+        slg_mod = _il.import_module('comfy_extras.nodes_slg')
+        if hasattr(slg_mod, 'SkipLayerGuidanceDiTSimple'):
+            slg_cls = slg_mod.SkipLayerGuidanceDiTSimple
+            if hasattr(slg_cls, 'execute'):
+                res = slg_cls.execute(patched, double_layers='', single_layers=str(idx_i), start_percent=0.0, end_percent=1.0)
+                patched = res[0] if isinstance(res, (tuple, list)) and res else (getattr(res, 'args', [patched])[0] if hasattr(res, 'args') else patched)
+                slg_applied = True
+            else:
+                slg_inst = slg_cls()
+                fn = getattr(slg_inst, getattr(slg_cls, 'FUNCTION', 'skip_guidance'), None)
+                if callable(fn):
+                    res = fn(patched, double_layers='', single_layers=str(idx_i), start_percent=0.0, end_percent=1.0)
+                    patched = res[0] if isinstance(res, (tuple, list)) and res else patched
+                    slg_applied = True
+        elif hasattr(slg_mod, 'SkipLayerGuidanceDiT'):
+            slg_inst = slg_mod.SkipLayerGuidanceDiT()
+            fn = getattr(slg_inst, getattr(slg_mod.SkipLayerGuidanceDiT, 'FUNCTION', 'skip_guidance'), None)
+            if callable(fn):
+                res = fn(patched, double_layers='', single_layers=str(idx_i), scale=3.0, start_percent=0.0, end_percent=1.0, rescaling_scale=0.0)
+                patched = res[0] if isinstance(res, (tuple, list)) and res else patched
+                slg_applied = True
+    except Exception:
+        slg_applied = False
+    setattr(patched, '_ez_moss_slg_layer', idx_i)
+    setattr(patched, '_ez_moss_slg_applied', bool(slg_applied))
+    return patched
+
 def apply_krea2_dynamic_shift_patch(model, sampling_mode: str, width: int, height: int, manual_shift: float):
     if sampling_mode == 'bypass' or model is None:
         return model
     arch_fam = _detect_image_model_family(model)
-    if arch_fam in ('sdxl', 'sd_unet'):
+    if arch_fam in ('sdxl', 'sd_unet', 'minimax_image'):
+        return model
+    if arch_fam == 'moss_image':
+        shift_val = float(manual_shift) if sampling_mode == 'manual' else 5.0
+        aura_cls = getattr(comfy.model_sampling, 'ModelSamplingAuraFlow', None)
+        sd3_cls = getattr(comfy.model_sampling, 'ModelSamplingSD3', None)
+        flow_base = aura_cls if aura_cls is not None else sd3_cls
+        if flow_base is not None:
+            class ModelSamplingMossImage(flow_base, comfy.model_sampling.CONST):
+                _ez_moss_flow_shift = True
+            ms_obj = ModelSamplingMossImage(model.model.model_config)
+            ms_obj.set_parameters(shift=max(1.0, shift_val))
+            cloned = model.clone()
+            cloned.add_object_patch('model_sampling', ms_obj)
+            setattr(cloned, '_ez_moss_flow_shift', float(max(1.0, shift_val)))
+            return cloned
         return model
     if sampling_mode == 'raw_dynamic':
         (min_tokens, max_tokens) = (256.0, 6400.0)
@@ -172,12 +508,12 @@ def apply_krea2_dynamic_shift_patch(model, sampling_mode: str, width: int, heigh
         shift_val = float(manual_shift)
     if arch_fam == 'sd3_flow' and hasattr(comfy.model_sampling, 'ModelSamplingSD3'):
         class ModelSamplingUniversalFlow(comfy.model_sampling.ModelSamplingSD3, comfy.model_sampling.CONST):
-            pass
+            _ez_flow_shift = True
         ms_obj = ModelSamplingUniversalFlow(model.model.model_config)
         ms_obj.set_parameters(shift=max(1.0, shift_val))
     else:
         class ModelSamplingKrea2(comfy.model_sampling.ModelSamplingFlux, comfy.model_sampling.CONST):
-            pass
+            _ez_krea2_shift = True
         ms_obj = ModelSamplingKrea2(model.model.model_config)
         ms_obj.set_parameters(shift=shift_val)
     cloned = model.clone()
@@ -416,7 +752,6 @@ def _dequantize_rowwise_module_fallback(module, _load_from_state_dict, state_dic
             error_msgs.remove(err_item)
 
 def _ensure_int8_convrot_quant_compat(tier_profile: dict=None):
-    import struct
     prof = dict(tier_profile) if isinstance(tier_profile, dict) else {}
     try:
         cur_lqm = getattr(comfy.ops, '_load_quantized_module', None)
@@ -563,10 +898,11 @@ def _ensure_int8_convrot_quant_compat(tier_profile: dict=None):
     except Exception:
         pass
 
-def _load_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None):
+def _load_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None, model_options: dict=None):
     from pathlib import Path
     from .engine_ez_05_cinematrix_video_lora_stack import _inspect_safetensors_header
     _ensure_int8_convrot_quant_compat(tier_profile)
+    m_opts = dict(model_options) if isinstance(model_options, dict) else None
     p_orig = Path(str(unet_path))
     for cache_tag in ('_ez_fp8_e4m3fn_cache', '_ez_hadamard_v2_fp8'):
         if p_orig.stem.endswith(cache_tag):
@@ -584,6 +920,8 @@ def _load_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None):
     hdr_info = _inspect_safetensors_header(str(unet_path))
     if not hdr_info.get('needs_convrot_dequant', False):
         try:
+            if m_opts is not None:
+                return comfy.sd.load_diffusion_model(str(unet_path), model_options=m_opts)
             return comfy.sd.load_diffusion_model(str(unet_path))
         except Exception:
             pass
@@ -595,10 +933,22 @@ def _load_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None):
         metadata = None
     was_dequantized = _pre_dequantize_convrot_state_dict(sd, metadata=metadata, model_path=unet_path)
     if was_dequantized:
+        if m_opts is not None:
+            try:
+                return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts)
+            except TypeError:
+                pass
         return comfy.sd.load_diffusion_model_state_dict(sd)
     try:
+        if m_opts is not None:
+            return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts, metadata=metadata)
         return comfy.sd.load_diffusion_model_state_dict(sd, metadata=metadata)
     except TypeError:
+        if m_opts is not None:
+            try:
+                return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts)
+            except TypeError:
+                pass
         return comfy.sd.load_diffusion_model_state_dict(sd)
 
 _PRISM_IMAGE_LORA_CACHE: dict = {}
@@ -696,6 +1046,67 @@ def _ez_prism_denoise_and_orthogonalize_lora_sd(
     return out_sd
 
 
+def _strip_crossbase_dora_scale_for_unet(lora_sd: dict, unet_name: str = '', is_stacked_multi: bool = False) -> dict:
+    if not isinstance(lora_sd, dict) or not lora_sd:
+        return lora_sd
+    has_dora = any(str(k).lower().endswith('.dora_scale') for k in lora_sd.keys())
+    if not has_dora:
+        return lora_sd
+    u_low = str(unet_name or '').lower()
+    cross_or_quant_tokens = (
+        'int8', 'convrot', 'fp8', 'fp4', 'nf4', 'turbo', 'schnell', 'lightning', 'dmd2', 'hyper',
+        'lustify', 'juggernaut', 'realvis', 'wai', 'illustrious', 'pony', 'noob', 'prism', 'merged', 'baked',
+    )
+    if is_stacked_multi or any(tok in u_low for tok in cross_or_quant_tokens):
+        return {k: v for k, v in lora_sd.items() if not str(k).lower().endswith('.dora_scale')}
+    return lora_sd
+
+
+def _cap_stacked_image_lora_headroom(ordered_loras: list, is_baked_turbo: bool = False, unet_name: str = '') -> list:
+    if not isinstance(ordered_loras, list) or len(ordered_loras) < 2:
+        return list(ordered_loras or [])
+    active_Flags = [
+        isinstance(it, (list, tuple)) and len(it) >= 2 and it[0] and str(it[0]) != 'None' and float(it[1]) > 1e-05
+        for it in ordered_loras
+    ]
+    if sum(1 for f in active_Flags if f) < 2:
+        return list(ordered_loras)
+    u_low = str(unet_name or '').lower()
+    is_rich_ft = any(ft in u_low for ft in ('lustify', 'juggernaut', 'realvis', 'snofs', 'wai', 'cyberrealistic'))
+    max_pos_budget = 1.05 if is_baked_turbo else (1.15 if is_rich_ft else 1.30)
+    char_used = 0.0
+    sec_used = 0.0
+    role_flags = []
+    for it, act in zip(ordered_loras, active_Flags):
+        bn_i = os.path.basename(str(it[0] or '')).lower()
+        is_slider_i = bool(act and any(sk in bn_i for sk in ('slider', 'action_speed', 'motion_speed', 'detail_slider', 'age_slider')))
+        is_ch = bool(act and (not is_slider_i) and inspect_image_lora_role_and_trigger(it[0])['is_character_lora'])
+        role_flags.append((is_ch, is_slider_i))
+        if act and (not is_slider_i):
+            if is_ch:
+                char_used += float(it[1])
+            else:
+                sec_used += float(it[1])
+    total_pos = char_used + sec_used
+    if total_pos <= max_pos_budget or sec_used <= 1e-05:
+        return list(ordered_loras)
+    rem_sec = max(0.22, max_pos_budget - min(0.82, char_used)) if char_used > 0.0 else max_pos_budget
+    sec_scale = min(1.0, rem_sec / max(1e-05, sec_used))
+    if sec_scale >= 0.995:
+        return list(ordered_loras)
+    out_scaled = []
+    for it, act, (is_ch, is_slider_i) in zip(ordered_loras, active_Flags, role_flags):
+        if act and (not is_ch) and (not is_slider_i):
+            m_new = round(float(it[1]) * sec_scale, 4)
+            c_old = float(it[2]) if len(it) >= 3 else float(it[1])
+            c_new = round(c_old * sec_scale, 4)
+            out_scaled.append((it[0], m_new, c_new))
+        else:
+            out_scaled.append(it)
+    print(f'[EZ-03-LORA-HEADROOM] 🎚️ Balanced stacked Image LoRAs ({total_pos:.2f} -> {char_used + sec_used * sec_scale:.2f}; Character & Slider LoRAs 100% untouched) for "{os.path.basename(str(unet_name))}".')
+    return out_scaled
+
+
 def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_type_str: str, vae_name: str, stop_at_clip_layer: int, sampling_mode: str, width: int, height: int, style_loras: list, turbo_lora_name: str, turbo_strength: float, positive_text: str, negative_text: str, tier_profile: dict=None):
     _ensure_int8_convrot_quant_compat(tier_profile)
     if hasattr(comfy.model_management, 'soft_empty_cache'):
@@ -709,15 +1120,31 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
         if krea_first:
             print(f'[EZ-03-SELF-HEAL] 🛡️ Ogiltig Bild-UNet "{unet_name}" (t.ex. Qwen3-VL/CLIP) -> Väljer automatiskt Krea 2 UNet: {krea_first[0]}')
             unet_name = krea_first[0]
-    unet_path = folder_paths.get_full_path('diffusion_models', unet_name) or folder_paths.get_full_path('unet', unet_name) or folder_paths.get_full_path('checkpoints', unet_name)
+    ckpt_only_path = folder_paths.get_full_path('checkpoints', unet_name) if unet_name and unet_name != 'None' else None
+    unet_path = (folder_paths.get_full_path('diffusion_models', unet_name) or folder_paths.get_full_path('unet', unet_name) or ckpt_only_path) if unet_name and unet_name != 'None' else None
+    if (not unet_path) and unet_name and unet_name != 'None':
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            unet_name = ensure_hardware_optimal_asset_local(unet_name, folder_category='diffusion_models', expected_modality='IMAGE', allow_explicit_gguf=False)
+            ckpt_only_path = folder_paths.get_full_path('checkpoints', unet_name)
+            unet_path = folder_paths.get_full_path('diffusion_models', unet_name) or folder_paths.get_full_path('unet', unet_name) or ckpt_only_path
+        except Exception:
+            pass
     unet_low = str(unet_name or '').lower()
-    ct_low = str(clip_type_str or 'krea2').strip().lower()
-    (is_pony_arch, is_illustrious_arch, _is_sdxl_base_arch, is_sdxl_family) = _classify_image_unet_architecture(unet_name, clip_type_str)
-    is_baked_krea_turbo = (not is_sdxl_family) and _is_baked_krea2_turbo_unet(unet_name)
+    resolved_arch_tag = _resolve_canonical_image_arch_tag(unet_name, clip_type_str, unet_path=str(unet_path or ''))
+    (is_pony_arch, is_illustrious_arch, _is_sdxl_base_arch, is_sdxl_family) = _classify_image_unet_architecture(unet_name, clip_type_str, unet_path=str(unet_path or ''))
+    if resolved_arch_tag in ('illustrious', 'pony', 'sdxl'):
+        is_sdxl_family = True
+    is_flux_arch = (resolved_arch_tag == 'flux')
+    is_moss_arch = (resolved_arch_tag == 'moss_image')
+    is_minimax_img_arch = (resolved_arch_tag == 'minimax_image')
+    is_flux_schnell = bool(is_flux_arch and 'schnell' in unet_low)
+    ct_low = resolved_arch_tag if resolved_arch_tag in ('krea2', 'flux', 'moss_image', 'minimax_image', 'qwen_image', 'illustrious', 'pony', 'sdxl') else str(clip_type_str or 'krea2').strip().lower()
+    is_baked_krea_turbo = (not is_sdxl_family) and (not is_moss_arch) and (not is_minimax_img_arch) and _is_baked_krea2_turbo_unet(unet_name, unet_path=str(unet_path or ''))
     base_model = None
     embedded_clip = None
     embedded_vae = None
-    if is_sdxl_family:
+    if is_sdxl_family or (is_flux_arch and ckpt_only_path and str(unet_path) == str(ckpt_only_path)):
         try:
             ckpt_out = comfy.sd.load_checkpoint_guess_config(unet_path, output_vae=True, output_clip=True, embedding_directory=folder_paths.get_folder_paths('embeddings'))
             if isinstance(ckpt_out, (tuple, list)) and len(ckpt_out) >= 3 and (ckpt_out[0] is not None):
@@ -725,25 +1152,69 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
         except Exception:
             base_model = None
     if base_model is None:
-        if 'krea' in unet_low or ct_low == 'krea2':
+        if resolved_arch_tag == 'krea2':
             print(f"[EZ-KREA2-03] 🧬 Active Architecture: KREA 2 (UNet: {os.path.basename(str(unet_name))} | TE: {os.path.basename(str(clip_name))} [Krea2TEModel_] | VAE: {os.path.basename(str(vae_name))}) — Note: ComfyUI logs 'model_type FLUX' internally because Krea 2 shares the 19/38 MMDiT block structure.")
+        elif is_moss_arch:
+            print(f"[EZ-03-MOSS-IMAGE] 🧬 Active Architecture: MOSS-IMAGE 5B DiT (UNet: {os.path.basename(str(unet_name))} | TE: Qwen3.5-9B [CLIPType.MOSS_IMAGE] | VAE: FLUX.2 VAE | AuraFlow Shift 5.0 + SLG Layer 22)")
+        elif is_minimax_img_arch:
+            print(f"[EZ-03-MINIMAX-IMAGE] 🧬 Active Architecture: MINIMAX-H3 IMAGE 4D 24ch DiT (UNet: {os.path.basename(str(unet_name))} | TE: Qwen3-VL-32B [CLIPType.MINIMAX] | VAE: 24ch Image VAE | Native 6-Step CFG 1.0)")
+        elif is_flux_arch:
+            print(f"[EZ-03-FLUX-AUTO] 🧬 Active Architecture: FLUX.1 ({'Schnell 4-Step' if is_flux_schnell else 'Dev/Chroma'} | UNet: {os.path.basename(str(unet_name))})")
         base_model = _load_diffusion_model_convrot_safe(unet_path, tier_profile=tier_profile)
     clip_low = str(clip_name or '').lower()
-    if ('32b' in clip_low or 'minimax_h3' in clip_low or not clip_name or clip_name == 'None') and ct_low in ('krea2', 'qwen_image'):
+    if is_moss_arch and (not clip_name or clip_name == 'None' or not any((mk in clip_low for mk in ('qwen3.5', 'qwen3_5', 'qwen_3.5', 'qwen-3.5', '9b', 'moss')))):
+        all_img_clips = [c for c in list_dynamic_clip_encoders() if c and c != 'None']
+        moss_clips = sorted(
+            [c for c in all_img_clips if any((mk in c.lower() for mk in ('qwen3.5', 'qwen3_5', 'qwen_3.5', 'qwen-3.5', '9b', 'moss'))) and '32b' not in c.lower() and '4b' not in c.lower()],
+            key=lambda x: (0 if '9b' in x.lower() else 1, len(x)),
+        )
+        if moss_clips:
+            print(f'[EZ-03-MOSS-IMAGE] 🛡️ Byter felkopplad CLIP "{clip_name}" -> MOSS-Image Qwen3.5-9B Text Encoder: {moss_clips[0]}')
+            clip_name = moss_clips[0]
+            clip_low = str(clip_name or '').lower()
+    elif is_minimax_img_arch and (not clip_name or clip_name == 'None' or not any((mk in clip_low for mk in ('32b', 'minimax_h3', 'minimax', 'qwen3vl', 'qwen3_vl', 'qwen3-vl'))) or '4b' in clip_low or '9b' in clip_low):
+        all_img_clips = [c for c in list_dynamic_clip_encoders() if c and c != 'None']
+        mm_clips = sorted(
+            [c for c in all_img_clips if any((mk in c.lower() for mk in ('32b', 'minimax_h3', 'minimax'))) and '4b' not in c.lower() and '9b' not in c.lower()],
+            key=lambda x: (0 if 'nvfp4' in x.lower() else (1 if 'fp8' in x.lower() else 2), len(x)),
+        )
+        if mm_clips:
+            print(f'[EZ-03-MINIMAX-IMAGE] 🛡️ Byter felkopplad CLIP "{clip_name}" -> MiniMax-H3 Qwen3-VL-32B Text Encoder: {mm_clips[0]}')
+            clip_name = mm_clips[0]
+            clip_low = str(clip_name or '').lower()
+    elif ct_low in ('krea2', 'qwen_image') and (not clip_name or clip_name == 'None' or any((bk in clip_low for bk in ('32b', 'minimax_h3', 't5xxl', 'umt5', 'clip_l', 'clip_g', 'sdxl', 'pony', 'illustrious')))):
         all_img_clips = [c for c in list_dynamic_clip_encoders() if c and c != 'None']
         krea_4b_clips = [c for c in all_img_clips if any((k in c.lower() for k in ('4b', 'krea2', 'abliteratedcomfyui', 'qwen3vl_4b'))) and '32b' not in c.lower()]
         if krea_4b_clips:
-            print(f'[EZ-03-SELF-HEAL] 🛡️ Byter felkopplad 32B Video-CLIP "{clip_name}" -> Krea 2 4B Text Encoder: {krea_4b_clips[0]}')
+            print(f'[EZ-03-SELF-HEAL] 🛡️ Byter felkopplad CLIP "{clip_name}" -> Krea 2 4B Text Encoder: {krea_4b_clips[0]}')
             clip_name = krea_4b_clips[0]
             clip_low = str(clip_name or '').lower()
     if is_sdxl_family and embedded_clip is not None:
-        print(f'[EZ-03-PONY/ILXL] 🧬 Använder inbakad Dual CLIP-L/G direkt från checkpoint: {os.path.basename(str(unet_name))}')
+        print(f'[EZ-03-{resolved_arch_tag.upper()}] 🧬 Använder inbakad Dual CLIP-L/G direkt från checkpoint: {os.path.basename(str(unet_name))}')
         clip_target = embedded_clip
+    elif is_flux_arch and embedded_clip is not None:
+        print(f'[EZ-03-FLUX-AUTO] 🧬 Använder inbakad Dual CLIP (CLIP-L + T5) direkt från Flux-checkpoint: {os.path.basename(str(unet_name))}')
+        clip_target = embedded_clip
+    elif is_flux_arch:
+        flux_clip_paths = _resolve_flux_dual_clip_paths(clip_name)
+        print(f"[EZ-03-FLUX-AUTO] 🧬 Laddar Flux Text Encoder(s): {[os.path.basename(p) for p in flux_clip_paths]}")
+        clip_target = comfy.sd.load_clip(ckpt_paths=flux_clip_paths, embedding_directory=folder_paths.get_folder_paths('embeddings'), clip_type=getattr(comfy.sd.CLIPType, 'FLUX', comfy.sd.CLIPType.STABLE_DIFFUSION))
     else:
         clip_path = folder_paths.get_full_path('text_encoders', clip_name) or folder_paths.get_full_path('clip', clip_name)
+        if (not clip_path) and clip_name and clip_name != 'None':
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                clip_name = ensure_hardware_optimal_asset_local(clip_name, folder_category='text_encoders', expected_modality='IMAGE', allow_explicit_gguf=False)
+                clip_path = folder_paths.get_full_path('text_encoders', clip_name) or folder_paths.get_full_path('clip', clip_name)
+            except Exception:
+                pass
         krea2_native_key = 'KREA2' if hasattr(comfy.sd.CLIPType, 'KREA2') else 'FLUX'
-        clip_alias_map = {'KREA2': krea2_native_key, 'FLUX': 'FLUX', 'SDXL': 'STABLE_DIFFUSION', 'PONY': 'STABLE_DIFFUSION', 'ILLUSTRIOUS': 'STABLE_DIFFUSION', 'SD3': 'SD3', 'QWEN_IMAGE': 'QWEN_IMAGE', 'WAN': 'WAN', 'STABLE_DIFFUSION': 'STABLE_DIFFUSION'}
-        mapped_clip_key = clip_alias_map.get(str(clip_type_str or 'krea2').upper(), str(clip_type_str or krea2_native_key).upper())
+        moss_native_key = 'MOSS_IMAGE' if hasattr(comfy.sd.CLIPType, 'MOSS_IMAGE') else ('QWEN_IMAGE' if hasattr(comfy.sd.CLIPType, 'QWEN_IMAGE') else 'FLUX')
+        minimax_native_key = 'MINIMAX_H3' if hasattr(comfy.sd.CLIPType, 'MINIMAX_H3') else ('MINIMAX' if hasattr(comfy.sd.CLIPType, 'MINIMAX') else ('QWEN_IMAGE' if hasattr(comfy.sd.CLIPType, 'QWEN_IMAGE') else 'FLUX'))
+        if is_moss_arch and not hasattr(comfy.sd.CLIPType, 'MOSS_IMAGE'):
+            print('[EZ-03-MOSS-IMAGE] ⚠️ CLIPType.MOSS_IMAGE saknas i denna ComfyUI-version (kräver ComfyUI >= v0.42.0) — använder fallback CLIPType.')
+        clip_alias_map = {'KREA2': krea2_native_key, 'MOSS_IMAGE': moss_native_key, 'MINIMAX_IMAGE': minimax_native_key, 'MINIMAX_H3_IMAGE': minimax_native_key, 'FLUX': 'FLUX', 'SDXL': 'STABLE_DIFFUSION', 'PONY': 'STABLE_DIFFUSION', 'ILLUSTRIOUS': 'STABLE_DIFFUSION', 'SD3': 'SD3', 'QWEN_IMAGE': 'QWEN_IMAGE', 'WAN': 'WAN', 'STABLE_DIFFUSION': 'STABLE_DIFFUSION'}
+        mapped_clip_key = clip_alias_map.get(ct_low.upper(), ct_low.upper() or krea2_native_key)
         resolved_clip_type = getattr(comfy.sd.CLIPType, mapped_clip_key, getattr(comfy.sd.CLIPType, krea2_native_key, comfy.sd.CLIPType.STABLE_DIFFUSION))
         clip_target = comfy.sd.load_clip(ckpt_paths=[clip_path], embedding_directory=folder_paths.get_folder_paths('embeddings'), clip_type=resolved_clip_type)
     eff_clip_layer = -2 if (is_pony_arch or is_illustrious_arch) and int(stop_at_clip_layer) == -1 else int(stop_at_clip_layer)
@@ -755,20 +1226,69 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
     if is_sdxl_family and (not vae_name or vae_name == 'None' or any((vk in vae_low for vk in ('qwen', 'krea', 'ae.safetensors', 'ae.sft', 'flux', 'minimax', 'h3', 'video_vae', 'audio_vae', 'wan', 'hunyuan')))):
         sdxl_vaes = [v for v in list_dynamic_vaes() if v and v != 'None' and any((sk in v.lower() for sk in ('sdxl', 'pony', 'illustrious')))]
         if embedded_vae is not None:
-            print(f'[EZ-03-PONY/ILXL] 🎨 Använder inbakad 4ch SDXL/Illustrious-VAE direkt från checkpoint: {os.path.basename(str(unet_name))}')
+            print(f'[EZ-03-{resolved_arch_tag.upper()}] 🎨 Använder inbakad 4ch {resolved_arch_tag.upper()}-VAE direkt från checkpoint: {os.path.basename(str(unet_name))}')
             image_vae = embedded_vae
         elif sdxl_vaes:
-            print(f'[EZ-03-PONY/ILXL] 🛡️ Byter Krea/Flux-VAE "{vae_name}" -> Dedikerad SDXL-VAE: {sdxl_vaes[0]}')
+            print(f'[EZ-03-{resolved_arch_tag.upper()}] 🛡️ Byter 16ch Krea/Flux-VAE "{vae_name}" -> 4ch SDXL-VAE: {sdxl_vaes[0]}')
             vae_name = sdxl_vaes[0]
             vae_low = str(vae_name or '').lower()
-    elif any((vk in vae_low for vk in ('minimax', 'h3', 'video_vae', 'audio_vae', 'hunyuan_video', '_ez_hadamard_v2_fp16_vae', '_ez_fp16_vae_cache', 'sdxl', 'pony', 'illustrious'))) or not vae_name or vae_name == 'None':
+    elif is_moss_arch and (not vae_name or vae_name == 'None' or not any((mk in vae_low for mk in ('flux2-vae', 'flux2_vae', 'flux2', 'moss')))):
         all_vaes = [v for v in list_dynamic_vaes() if v and v != 'None']
-        img_vaes = [v for v in all_vaes if ('qwen_image_vae' in v.lower() or os.path.basename(v).lower() in ('ae.safetensors', 'ae.sft') or 'flux_vae' in v.lower()) and not any((vk in v.lower() for vk in ('minimax', 'video_vae', 'audio_vae', 'sdxl', 'pony', 'illustrious')))]
-        if img_vaes:
-            print(f'[EZ-03-SELF-HEAL] 🛡️ Byter felkopplad 4ch/Video-VAE "{vae_name}" -> 16ch Krea2/Flux Image-VAE: {img_vaes[0]}')
-            vae_name = img_vaes[0]
+        flux2_vaes = sorted(
+            [v for v in all_vaes if any((mk in v.lower() for mk in ('flux2-vae', 'flux2_vae', 'flux2', 'moss_vae'))) and not any((bk in v.lower() for bk in ('minimax', 'video_vae', 'audio_vae', 'sdxl', 'pony', 'illustrious')))],
+            key=lambda x: (0 if 'flux2-vae' in x.lower() or 'flux2_vae' in x.lower() else 1, len(x)),
+        )
+        fallback_ae = [v for v in all_vaes if os.path.basename(v).lower() in ('ae.safetensors', 'ae.sft')]
+        chosen_moss_vaes = flux2_vaes or fallback_ae
+        if chosen_moss_vaes and vae_name != chosen_moss_vaes[0]:
+            print(f'[EZ-03-MOSS-IMAGE] 🛡️ Byter VAE "{vae_name}" -> MOSS-Image FLUX.2 VAE: {chosen_moss_vaes[0]}')
+            vae_name = chosen_moss_vaes[0]
+            vae_low = str(vae_name or '').lower()
+    elif is_minimax_img_arch and (not vae_name or vae_name == 'None' or not (('minimax' in vae_low or 'h3' in vae_low) and ('image' in vae_low or 'video' in vae_low))):
+        all_vaes = [v for v in list_dynamic_vaes() if v and v != 'None']
+        mm_img_vaes = sorted(
+            [v for v in all_vaes if ('minimax' in v.lower() or 'h3' in v.lower()) and 'image' in v.lower() and 'audio' not in v.lower()],
+            key=lambda x: (0 if 'fp16' in x.lower() else 1, len(x)),
+        )
+        mm_vid_vaes = sorted(
+            [v for v in all_vaes if ('minimax' in v.lower() or 'h3' in v.lower()) and 'video' in v.lower() and 'audio' not in v.lower()],
+            key=lambda x: (0 if 'fp16' in x.lower() else 1, len(x)),
+        )
+        chosen_mm_vaes = mm_img_vaes or mm_vid_vaes
+        if chosen_mm_vaes and vae_name != chosen_mm_vaes[0]:
+            print(f'[EZ-03-MINIMAX-IMAGE] 🛡️ Byter VAE "{vae_name}" -> MiniMax-H3 24ch Image VAE: {chosen_mm_vaes[0]}')
+            vae_name = chosen_mm_vaes[0]
+            vae_low = str(vae_name or '').lower()
+    elif is_flux_arch and (not vae_name or vae_name == 'None' or any((vk in vae_low for vk in ('qwen_image_vae', 'krea', 'minimax', 'h3', 'video_vae', 'audio_vae', 'hunyuan', 'sdxl', 'pony', 'illustrious')))):
+        all_vaes = [v for v in list_dynamic_vaes() if v and v != 'None']
+        flux_vaes = sorted(
+            [v for v in all_vaes if (os.path.basename(v).lower() in ('ae.safetensors', 'ae.sft') or 'flux_vae' in v.lower() or 'flux' in v.lower()) and not any((vk in v.lower() for vk in ('minimax', 'video_vae', 'audio_vae', 'sdxl', 'pony', 'illustrious')))],
+            key=lambda x: (0 if os.path.basename(x).lower() in ('ae.safetensors', 'ae.sft') else 1, len(x)),
+        )
+        if embedded_vae is not None:
+            print(f'[EZ-03-FLUX-AUTO] 🎨 Använder inbakad 16ch Flux-VAE direkt från checkpoint: {os.path.basename(str(unet_name))}')
+            image_vae = embedded_vae
+        elif flux_vaes:
+            print(f'[EZ-03-FLUX-AUTO] 🛡️ Byter "{vae_name}" -> 16ch Flux VAE: {flux_vaes[0]}')
+            vae_name = flux_vaes[0]
+            vae_low = str(vae_name or '').lower()
+    elif any((vk in vae_low for vk in ('minimax', 'h3', 'video_vae', 'audio_vae', 'hunyuan_video', '_ez_hadamard_v2_fp16_vae', '_ez_fp16_vae_cache', 'sdxl', 'pony', 'illustrious'))) or (resolved_arch_tag == 'krea2' and ('flux_vae' in vae_low or os.path.basename(vae_low) in ('ae.safetensors', 'ae.sft'))) or not vae_name or vae_name == 'None':
+        all_vaes = [v for v in list_dynamic_vaes() if v and v != 'None']
+        krea_qwen_vaes = [v for v in all_vaes if ('qwen_image_vae' in v.lower() or 'krea' in v.lower()) and not any((vk in v.lower() for vk in ('minimax', 'video_vae', 'audio_vae', 'sdxl', 'pony', 'illustrious')))]
+        fallback_16ch = [v for v in all_vaes if (os.path.basename(v).lower() in ('ae.safetensors', 'ae.sft') or 'flux_vae' in v.lower()) and not any((vk in v.lower() for vk in ('minimax', 'video_vae', 'audio_vae', 'sdxl', 'pony', 'illustrious')))]
+        chosen_krea_vaes = krea_qwen_vaes or fallback_16ch
+        if chosen_krea_vaes and vae_name != chosen_krea_vaes[0]:
+            print(f'[EZ-03-SELF-HEAL] 🛡️ Byter felkopplad VAE "{vae_name}" -> 16ch Krea2/Qwen Image-VAE: {chosen_krea_vaes[0]}')
+            vae_name = chosen_krea_vaes[0]
     if image_vae is None:
         vae_path = folder_paths.get_full_path('vae', vae_name)
+        if (not vae_path) and vae_name and vae_name != 'None':
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                vae_name = ensure_hardware_optimal_asset_local(vae_name, folder_category='vae', expected_modality='IMAGE', allow_explicit_gguf=False)
+                vae_path = folder_paths.get_full_path('vae', vae_name)
+            except Exception:
+                pass
         loaded_vae = comfy.utils.load_torch_file(vae_path, return_metadata=True)
         (vae_sd, vae_meta) = loaded_vae if isinstance(loaded_vae, tuple) and len(loaded_vae) == 2 else (loaded_vae, None)
         try:
@@ -777,11 +1297,25 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
             image_vae = comfy.sd.VAE(sd=vae_sd)
     patched_model = base_model
     patched_clip = clip_target
-    sdxl_lora_tokens = ('pony', 'pdxl', 'illustrious', 'ilxl', 'il-noob', 'il_noob', 'lora-ilxl', 'noobai', 'sdxl', 'dmd2', 'sdxl_lightning', 'wai_nsfw', 'flatline', 'bring_back_flat', 'anime_screencap')
+    sdxl_lora_tokens = ('pony', 'pdxl', 'illustrious', 'ilxl', 'il-noob', 'il_noob', 'lora-ilxl', 'noobai', 'sdxl', 'dmd2', 'sdxl_lightning', 'wai_nsfw', 'wainsfw', 'flatline', 'bring_back_flat', 'anime_screencap')
     dit_lora_tokens = ('krea', 'qwen', 'flux', 'snofs')
+    krea_only_tokens = ('krea', 'snofs', 'raw_to_turbo', 'qwen_image', 'qwen-image')
+    flux_turbo_only_tokens = ('flux_turbo', 'flux-turbo', 'flux.1-turbo', 'hyper-flux', 'hyper_flux')
+    non_moss_lora_tokens = ('krea', 'snofs', 'raw_to_turbo', 'qwen_image', 'qwen-image', 'flux', 'chroma', 'schnell', 'sdxl', 'pony', 'illustrious', 'ilxl', 'dmd2', 'minimax')
+    non_minimax_img_lora_tokens = ('krea', 'snofs', 'raw_to_turbo', 'qwen_image', 'qwen-image', 'flux', 'chroma', 'schnell', 'sdxl', 'pony', 'illustrious', 'ilxl', 'dmd2', 'moss')
     lora_ram_cache = globals().setdefault('_EZ_LORA_SD_RAM_CACHE', {})
+    ordered_style_loras = sorted(
+        list(style_loras or []),
+        key=lambda item: (0 if (isinstance(item, (list, tuple)) and len(item) >= 1 and inspect_image_lora_role_and_trigger(item[0])['is_character_lora']) else 1),
+    )
+    ordered_style_loras = _cap_stacked_image_lora_headroom(ordered_style_loras, is_baked_turbo=is_baked_krea_turbo, unet_name=unet_name)
+    active_lora_total_03 = sum(
+        1 for it in ordered_style_loras
+        if isinstance(it, (list, tuple)) and len(it) >= 2 and it[0] and str(it[0]) != 'None' and (abs(float(it[1])) > 1e-05 or abs(float(it[2]) if len(it) >= 3 else float(it[1])) > 1e-05)
+    )
+    prism_img_basis: dict = {}
     applied_style_count = 0
-    for lora_entry in style_loras:
+    for lora_entry in ordered_style_loras:
         if not isinstance(lora_entry, (list, tuple)) or len(lora_entry) < 2:
             continue
         lora_file = lora_entry[0]
@@ -790,31 +1324,49 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
         if lora_file and lora_file != 'None' and (abs(m_str) > 1e-05 or abs(c_str) > 1e-05):
             l_low = str(lora_file).lower()
             if is_sdxl_family and any((kk in l_low for kk in dit_lora_tokens)):
-                print(f'[EZ-03-PONY/ILXL] 🛡️ Ignorerar Krea2/Flux-LoRA "{lora_file}" vid körning av SDXL/Pony/Illustrious.')
+                print(f'[EZ-03-{resolved_arch_tag.upper()}] 🛡️ Ignorerar Krea2/Flux-LoRA "{lora_file}" vid körning av {resolved_arch_tag.upper()}.')
                 continue
             if not is_sdxl_family and any((sk in l_low for sk in sdxl_lora_tokens)):
-                print(f'[EZ-03-KREA/FLUX] 🛡️ Ignorerar SDXL/Pony/Illustrious-LoRA "{lora_file}" vid körning av Krea2/Flux/Qwen-Image.')
+                print(f'[EZ-03-{resolved_arch_tag.upper()}] 🛡️ Ignorerar SDXL/Pony/Illustrious-LoRA "{lora_file}" vid körning av {resolved_arch_tag.upper()}.')
+                continue
+            if is_flux_arch and any((kt in l_low for kt in krea_only_tokens)):
+                print(f'[EZ-03-FLUX-AUTO] 🛡️ Ignorerar Krea2/Qwen-specifik LoRA "{lora_file}" vid körning av Flux.1.')
+                continue
+            if is_moss_arch and ('moss' not in l_low) and any((nt in l_low for nt in non_moss_lora_tokens)):
+                print(f'[EZ-03-MOSS-IMAGE] 🛡️ Ignorerar inkompatibel Krea2/Flux/SDXL-LoRA "{lora_file}" vid körning av MOSS-Image.')
+                continue
+            if is_minimax_img_arch and ('minimax' not in l_low and 'h3' not in l_low) and any((nt in l_low for nt in non_minimax_img_lora_tokens)):
+                print(f'[EZ-03-MINIMAX-IMAGE] 🛡️ Ignorerar inkompatibel Krea2/Flux/MOSS/SDXL-LoRA "{lora_file}" vid körning av MiniMax-H3 Image.')
                 continue
             l_path = folder_paths.get_full_path('loras', lora_file)
+            if not l_path:
+                try:
+                    from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                    lora_file = ensure_hardware_optimal_asset_local(lora_file, folder_category='loras', expected_modality='IMAGE', allow_explicit_gguf=False)
+                    l_path = folder_paths.get_full_path('loras', lora_file)
+                except Exception:
+                    l_path = None
             if l_path:
                 if l_path in lora_ram_cache:
-                    lora_sd = lora_ram_cache[l_path]
+                    raw_lora_sd = lora_ram_cache[l_path]
                 else:
-                    lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
-                    lora_sd = _ez_prism_denoise_and_orthogonalize_lora_sd(
-                        lora_sd,
-                        primary_basis_map=None,
-                        is_primary=(applied_style_count == 0),
-                        is_turbo=False,
-                        tail_threshold=0.0,
-                        orth_strength=0.0,
-                    )
+                    raw_lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
                     if len(lora_ram_cache) >= 8:
                         lora_ram_cache.pop(next(iter(lora_ram_cache)), None)
-                    lora_ram_cache[l_path] = lora_sd
-                if not _is_lora_sd_compatible_with_arch(lora_sd, is_sdxl_family):
+                    lora_ram_cache[l_path] = raw_lora_sd
+                if not _is_lora_sd_compatible_with_arch(raw_lora_sd, is_sdxl_family):
                     print(f'[EZ-03-ARCH-SHIELD] 🛡️ Ignorerade arkitektur-inkompatibel LoRA "{lora_file}" (SDXL={is_sdxl_family}) via tensor-nyckelkontroll.')
                     continue
+                lora_sd = _strip_crossbase_dora_scale_for_unet(raw_lora_sd, unet_name=unet_name, is_stacked_multi=(active_lora_total_03 >= 2))
+                if active_lora_total_03 >= 2:
+                    lora_sd = _ez_prism_denoise_and_orthogonalize_lora_sd(
+                        lora_sd,
+                        primary_basis_map=prism_img_basis,
+                        is_primary=(applied_style_count == 0),
+                        is_turbo=False,
+                        tail_threshold=0.035 if applied_style_count >= 1 else 0.0,
+                        orth_strength=0.48 if m_str >= 0.0 else 0.20,
+                    )
                 has_te_keys = any(('lora_te' in str(k).lower() or 'text_model' in str(k).lower() or 'clip_' in str(k).lower() or 'te_' in str(k).lower()) for k in lora_sd.keys())
                 eff_clip_arg = patched_clip if (has_te_keys and abs(c_str) > 1e-05) else None
                 (patched_model, next_clip) = comfy.sd.load_lora_for_models(patched_model, eff_clip_arg, lora_sd, m_str, c_str if eff_clip_arg is not None else 0.0)
@@ -826,14 +1378,36 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
             print(f'[EZ-03-TURBO-GUARD] ⚡ Bild-UNet "{os.path.basename(str(unet_name))}" har redan inbakad Turbo-destillering -> kopplar ur extern Stage-2 Turbo-LoRA ({float(turbo_strength):.2f} -> 0.00) för att förhindra dubbel-turbo och kontrastfritering.')
         turbo_lora_name = 'None'
         turbo_strength = 0.0
-    eff_sampling_mode = 'bypass' if is_sdxl_family else ('turbo_fixed' if (is_baked_krea_turbo and sampling_mode != 'bypass') else sampling_mode)
-    stage1_model = apply_krea2_dynamic_shift_patch(patched_model.clone(), eff_sampling_mode, width, height, 1.15)
+    eff_sampling_mode = 'bypass' if (is_sdxl_family or is_minimax_img_arch) else ('turbo_fixed' if (is_baked_krea_turbo and sampling_mode != 'bypass') else sampling_mode)
+    if patched_model is not None:
+        setattr(patched_model, '_ez_image_arch', resolved_arch_tag)
+    s1_clone = patched_model.clone()
+    setattr(s1_clone, '_ez_image_arch', resolved_arch_tag)
+    stage1_model = apply_krea2_dynamic_shift_patch(s1_clone, eff_sampling_mode, width, height, 5.0 if is_moss_arch else 1.15)
     stage2_model = patched_model.clone()
+    setattr(stage2_model, '_ez_image_arch', resolved_arch_tag)
     t_low = str(turbo_lora_name or '').lower()
     sdxl_dmd2_active = False
-    has_valid_turbo = bool((not is_baked_krea_turbo) and turbo_lora_name and turbo_lora_name != 'None' and (abs(float(turbo_strength)) > 1e-05) and (not (is_sdxl_family and any((kk in t_low for kk in dit_lora_tokens)))) and (not (not is_sdxl_family and any((sk in t_low for sk in sdxl_lora_tokens)))))
+    flux_turbo_lora_active = False
+    moss_dmd_turbo_active = False
+    cross_dit_turbo_mismatch = bool(
+        (is_flux_arch and any((kt in t_low for kt in krea_only_tokens)))
+        or (resolved_arch_tag == 'krea2' and any((ft in t_low for ft in flux_turbo_only_tokens)))
+        or (is_moss_arch and ('moss' not in t_low) and bool(t_low) and t_low != 'none')
+        or (is_minimax_img_arch and ('minimax' not in t_low and 'h3' not in t_low) and bool(t_low) and t_low != 'none')
+    )
+    if cross_dit_turbo_mismatch and turbo_lora_name and turbo_lora_name != 'None' and (abs(float(turbo_strength)) > 1e-05):
+        print(f'[EZ-03-ARCH-SHIELD] 🛡️ Ignorerar arkitektur-inkompatibel Turbo-LoRA "{turbo_lora_name}" vid körning av {resolved_arch_tag.upper()}.')
+    has_valid_turbo = bool((not is_baked_krea_turbo) and (not cross_dit_turbo_mismatch) and turbo_lora_name and turbo_lora_name != 'None' and (abs(float(turbo_strength)) > 1e-05) and (not (is_sdxl_family and any((kk in t_low for kk in dit_lora_tokens)))) and (not (not is_sdxl_family and any((sk in t_low for sk in sdxl_lora_tokens)))))
     if has_valid_turbo:
         t_path = folder_paths.get_full_path('loras', turbo_lora_name)
+        if not t_path:
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                turbo_lora_name = ensure_hardware_optimal_asset_local(turbo_lora_name, folder_category='loras', expected_modality='IMAGE', allow_explicit_gguf=False)
+                t_path = folder_paths.get_full_path('loras', turbo_lora_name)
+            except Exception:
+                t_path = None
         if t_path:
             if t_path in lora_ram_cache:
                 turbo_sd = lora_ram_cache[t_path]
@@ -845,25 +1419,54 @@ def load_and_split_image_models_with_loras(unet_name: str, clip_name: str, clip_
                 if is_sdxl_family:
                     (stage1_model, _) = comfy.sd.load_lora_for_models(stage1_model, None, turbo_sd, float(turbo_strength), 0.0)
                     sdxl_dmd2_active = True
+                elif is_flux_arch:
+                    (stage1_model, _) = comfy.sd.load_lora_for_models(stage1_model, None, turbo_sd, float(turbo_strength), 0.0)
+                    flux_turbo_lora_active = True
+                elif is_moss_arch:
+                    (stage1_model, _) = comfy.sd.load_lora_for_models(stage1_model, None, turbo_sd, float(turbo_strength), 0.0)
+                    moss_dmd_turbo_active = True
+                    print(f'[EZ-03-MOSS-TURBO] ⚡ Applicerade MOSS DMD/Turbo-LoRA "{os.path.basename(str(turbo_lora_name))}" (strength={float(turbo_strength):.2f}) på Stage-1 (SLG pausas för CFG 1.0).')
             else:
                 print(f'[EZ-03-ARCH-SHIELD] 🛡️ Hoppar över inkompatibel Turbo-LoRA "{turbo_lora_name}" (SDXL={is_sdxl_family}).')
                 has_valid_turbo = False
         if has_valid_turbo:
             stage2_shift_mode = 'turbo_fixed' if eff_sampling_mode != 'bypass' else 'bypass'
-            stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, stage2_shift_mode, width, height, 1.15)
+            setattr(stage2_model, '_ez_image_arch', resolved_arch_tag)
+            stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, stage2_shift_mode, width, height, 5.0 if is_moss_arch else 1.15)
         else:
-            stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, eff_sampling_mode, width, height, 1.15)
+            setattr(stage2_model, '_ez_image_arch', resolved_arch_tag)
+            stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, eff_sampling_mode, width, height, 5.0 if is_moss_arch else 1.15)
     else:
-        stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, eff_sampling_mode, width, height, 1.15)
-    resolved_arch_tag = 'illustrious' if is_illustrious_arch else ('pony' if is_pony_arch else ('sdxl' if is_sdxl_family else 'krea2'))
-    setattr(stage1_model, '_ez_base_model', base_model)
-    setattr(stage1_model, '_ez_base_clip', clip_target)
+        setattr(stage2_model, '_ez_image_arch', resolved_arch_tag)
+        stage2_model = apply_krea2_dynamic_shift_patch(stage2_model, eff_sampling_mode, width, height, 5.0 if is_moss_arch else 1.15)
+    if is_moss_arch and not moss_dmd_turbo_active:
+        stage1_model = _apply_moss_skip_layer_guidance_patch(stage1_model, skip_layer_idx=22)
+        stage2_model = _apply_moss_skip_layer_guidance_patch(stage2_model, skip_layer_idx=22)
+    import weakref as _ez_wr
+    try:
+        _bm_ref = _ez_wr.ref(base_model) if base_model is not None else None
+    except TypeError:
+        _bm_ref = None
+    try:
+        _bc_ref = _ez_wr.ref(clip_target) if clip_target is not None else None
+    except TypeError:
+        _bc_ref = None
+    setattr(stage1_model, '_ez_base_model', _bm_ref)
+    setattr(stage1_model, '_ez_base_clip', _bc_ref)
     setattr(stage1_model, '_ez_baked_in_turbo', bool(is_baked_krea_turbo))
     setattr(stage2_model, '_ez_baked_in_turbo', bool(is_baked_krea_turbo))
+    setattr(stage1_model, '_ez_minimax_image_native_6step', bool(is_minimax_img_arch))
+    setattr(stage2_model, '_ez_minimax_image_native_6step', bool(is_minimax_img_arch))
     setattr(stage1_model, '_ez_image_arch', resolved_arch_tag)
     setattr(stage2_model, '_ez_image_arch', resolved_arch_tag)
     setattr(stage1_model, '_ez_sdxl_dmd2_active', bool(sdxl_dmd2_active))
     setattr(stage2_model, '_ez_sdxl_dmd2_active', bool(sdxl_dmd2_active))
+    setattr(stage1_model, '_ez_flux_schnell_active', bool(is_flux_schnell))
+    setattr(stage2_model, '_ez_flux_schnell_active', bool(is_flux_schnell))
+    setattr(stage1_model, '_ez_flux_turbo_lora_active', bool(flux_turbo_lora_active))
+    setattr(stage2_model, '_ez_flux_turbo_lora_active', bool(flux_turbo_lora_active))
+    setattr(stage1_model, '_ez_moss_dmd_turbo_active', bool(moss_dmd_turbo_active))
+    setattr(stage2_model, '_ez_moss_dmd_turbo_active', bool(moss_dmd_turbo_active))
     setattr(stage1_model, '_ez_turbo_spec', (turbo_lora_name if has_valid_turbo else 'None', float(turbo_strength) if has_valid_turbo else 0.0, eff_sampling_mode, int(width), int(height), bool(is_sdxl_family)))
     setattr(patched_clip, '_ez_cond_cache', _IMAGE_CLIP_COND_CACHE)
     pos_clean = str(positive_text or '').strip()
@@ -941,6 +1544,10 @@ def scale_style_loras_for_target(raw_style_loras: list, style_low: str, age_year
             out_pairs.append(('None', 0.0, 0.0))
             continue
         ln_low = os.path.basename(str(l_name).replace('\\', '/')).lower()
+        role_info = inspect_image_lora_role_and_trigger(l_name)
+        if role_info['is_character_lora']:
+            out_pairs.append((l_name, round(m_w, 3), round(c_w, 3)))
+            continue
         is_2d_anime = any((tok in ln_low for tok in anime_2d_pat))
         is_pore_photo = any((tok in ln_low for tok in pore_photo_pat)) and not is_2d_anime
         is_snofs = any((tok in ln_low for tok in snofs_pat)) and not is_pore_photo and not is_2d_anime
@@ -966,10 +1573,8 @@ def scale_style_loras_for_target(raw_style_loras: list, style_low: str, age_year
             else:
                 out_pairs.append((l_name, round(m_w * 0.85 if ('illustrious' in str(l_name).lower() or 'ilxl' in str(l_name).lower()) else m_w * 0.55, 3), round(c_w * 0.85 if ('illustrious' in str(l_name).lower() or 'ilxl' in str(l_name).lower()) else c_w * 0.55, 3)))
         elif s_low == 'original':
-            if is_pore_photo:
-                out_pairs.append((l_name, round(min(1.0, m_w * 0.90 * age_pore_mult), 3), round(min(1.0, c_w * 0.90 * age_pore_mult), 3)))
-            elif is_snofs:
-                out_pairs.append((l_name, round(min(1.0, m_w * 0.88 * age_snofs_mult), 3), round(min(1.0, c_w * 0.88 * age_snofs_mult), 3)))
+            if is_pore_photo or is_snofs:
+                out_pairs.append(('None', 0.0, 0.0))
             else:
                 out_pairs.append((l_name, round(m_w * 0.90, 3), round(c_w * 0.90, 3)))
         elif s_low == 'unreal-engine-5':
@@ -1019,8 +1624,10 @@ def rebuild_models_for_style_target(stage1_model, stage2_model, image_clip, styl
     target_key = f'{s_low}:{yrs}:{tusk_flag}'
     if stage1_model is None or getattr(stage1_model, '_ez_applied_style_age_key', None) == target_key:
         return (stage1_model, stage2_model, image_clip)
-    base_model = getattr(stage1_model, '_ez_base_model', None)
-    base_clip = getattr(stage1_model, '_ez_base_clip', image_clip)
+    raw_bm = getattr(stage1_model, '_ez_base_model', None)
+    base_model = raw_bm() if callable(raw_bm) else raw_bm
+    raw_bc = getattr(stage1_model, '_ez_base_clip', image_clip)
+    base_clip = (raw_bc() if callable(raw_bc) else raw_bc) or image_clip
     raw_loras = getattr(stage1_model, '_ez_raw_style_loras', None)
     turbo_spec = getattr(stage1_model, '_ez_turbo_spec', None)
     if base_model is None or not isinstance(raw_loras, list) or not isinstance(turbo_spec, tuple):
@@ -1032,34 +1639,69 @@ def rebuild_models_for_style_target(stage1_model, stage2_model, image_clip, styl
     patched_clip = base_clip
     sdxl_lora_tokens = ('pony', 'pdxl', 'illustrious', 'ilxl', 'il-noob', 'il_noob', 'lora-ilxl', 'noobai', 'sdxl', 'dmd2', 'sdxl_lightning', 'wai_nsfw', 'flatline', 'bring_back_flat', 'anime_screencap')
     dit_lora_tokens = ('krea', 'qwen', 'flux', 'snofs')
+    non_moss_lora_tokens = ('krea', 'snofs', 'raw_to_turbo', 'qwen_image', 'qwen-image', 'flux', 'chroma', 'schnell', 'sdxl', 'pony', 'illustrious', 'ilxl', 'dmd2', 'minimax')
+    non_minimax_img_lora_tokens = ('krea', 'snofs', 'raw_to_turbo', 'qwen_image', 'qwen-image', 'flux', 'chroma', 'schnell', 'sdxl', 'pony', 'illustrious', 'ilxl', 'dmd2', 'moss')
+    baked_flag_rb = bool(getattr(stage1_model, '_ez_baked_in_turbo', False))
+    prev_unet_rb = str(getattr(stage1_model, '_ez_active_image_unet', '') or '')
+    prev_arch_tag = str(getattr(stage1_model, '_ez_image_arch', 'sdxl' if is_sdxl_family else 'krea2') or ('sdxl' if is_sdxl_family else 'krea2'))
+    is_moss_rb = (prev_arch_tag == 'moss_image')
+    is_minimax_img_rb = (prev_arch_tag == 'minimax_image')
+    ordered_scaled_loras = sorted(
+        list(scaled_loras or []),
+        key=lambda item: (0 if (isinstance(item, (list, tuple)) and len(item) >= 1 and inspect_image_lora_role_and_trigger(item[0])['is_character_lora']) else 1),
+    )
+    ordered_scaled_loras = _cap_stacked_image_lora_headroom(ordered_scaled_loras, is_baked_turbo=baked_flag_rb, unet_name=prev_unet_rb)
+    active_rb_cnt = sum(
+        1 for lp_i in ordered_scaled_loras
+        if isinstance(lp_i, (list, tuple)) and len(lp_i) >= 2 and lp_i[0] and str(lp_i[0]) != 'None' and (abs(float(lp_i[1])) > 1e-5 or abs(float(lp_i[2])) > 1e-5)
+    )
+    prism_rb_basis: dict = {}
     applied_cnt = 0
-    for lp in scaled_loras:
+    for lp in ordered_scaled_loras:
         l_file, m_str, c_str = lp[0], float(lp[1]), float(lp[2])
         if l_file and l_file != 'None' and (abs(m_str) > 1e-5 or abs(c_str) > 1e-5):
             l_low = str(l_file).lower()
             if (is_sdxl_family and any((kk in l_low for kk in dit_lora_tokens))) or (not is_sdxl_family and any((sk in l_low for sk in sdxl_lora_tokens))):
                 continue
+            if is_moss_rb and ('moss' not in l_low) and any((nt in l_low for nt in non_moss_lora_tokens)):
+                continue
+            if is_minimax_img_rb and ('minimax' not in l_low and 'h3' not in l_low) and any((nt in l_low for nt in non_minimax_img_lora_tokens)):
+                continue
             l_path = folder_paths.get_full_path('loras', l_file)
             if l_path:
-                lora_sd = lora_ram_cache.get(l_path)
-                if lora_sd is None:
-                    lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
-                    lora_sd = _ez_prism_denoise_and_orthogonalize_lora_sd(lora_sd, primary_basis_map=None, is_primary=(applied_cnt == 0), is_turbo=False, tail_threshold=0.0, orth_strength=0.0)
-                    lora_ram_cache[l_path] = lora_sd
-                if not _is_lora_sd_compatible_with_arch(lora_sd, is_sdxl_family):
+                raw_lora_sd = lora_ram_cache.get(l_path)
+                if raw_lora_sd is None:
+                    raw_lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
+                    lora_ram_cache[l_path] = raw_lora_sd
+                if not _is_lora_sd_compatible_with_arch(raw_lora_sd, is_sdxl_family):
                     continue
+                lora_sd = _strip_crossbase_dora_scale_for_unet(raw_lora_sd, unet_name=prev_unet_rb, is_stacked_multi=(active_rb_cnt >= 2))
+                if active_rb_cnt >= 2:
+                    lora_sd = _ez_prism_denoise_and_orthogonalize_lora_sd(
+                        lora_sd,
+                        primary_basis_map=prism_rb_basis,
+                        is_primary=(applied_cnt == 0),
+                        is_turbo=False,
+                        tail_threshold=0.035 if applied_cnt >= 1 else 0.0,
+                        orth_strength=0.48 if m_str >= 0.0 else 0.20,
+                    )
                 has_te = any(('lora_te' in str(k).lower() or 'text_model' in str(k).lower() or 'clip_' in str(k).lower() or 'te_' in str(k).lower()) for k in lora_sd.keys())
                 eff_c = patched_clip if (has_te and abs(c_str) > 1e-5) else None
                 (patched_model, next_c) = comfy.sd.load_lora_for_models(patched_model, eff_c, lora_sd, m_str, c_str if eff_c is not None else 0.0)
                 if next_c is not None:
                     patched_clip = next_c
                 applied_cnt += 1
-    new_s1 = apply_krea2_dynamic_shift_patch(patched_model.clone(), eff_sampling_mode, width, height, 1.15)
+    s1_rb_clone = patched_model.clone()
+    setattr(s1_rb_clone, '_ez_image_arch', prev_arch_tag)
+    new_s1 = apply_krea2_dynamic_shift_patch(s1_rb_clone, eff_sampling_mode, width, height, 5.0 if is_moss_rb else 1.15)
     new_s2 = patched_model.clone()
+    setattr(new_s2, '_ez_image_arch', prev_arch_tag)
     t_low = str(turbo_lora_name or '').lower()
-    bypass_krea_turbo_2d = bool((s_low in ('cartoonish', 'anime')) and (not is_sdxl_family))
+    bypass_krea_turbo_2d = bool((s_low in ('cartoonish', 'anime')) and (not is_sdxl_family) and (not is_moss_rb) and (not is_minimax_img_rb))
     sdxl_dmd2_active = False
-    has_valid_turbo = bool((not bypass_krea_turbo_2d) and turbo_lora_name and turbo_lora_name != 'None' and (abs(float(turbo_strength)) > 1e-05) and (not (is_sdxl_family and any((kk in t_low for kk in dit_lora_tokens)))) and (not (not is_sdxl_family and any((sk in t_low for sk in sdxl_lora_tokens)))))
+    moss_dmd_turbo_rb = False
+    cross_arch_turbo_rb = bool((is_moss_rb and ('moss' not in t_low)) or (is_minimax_img_rb and ('minimax' not in t_low and 'h3' not in t_low)))
+    has_valid_turbo = bool((not cross_arch_turbo_rb) and (not bypass_krea_turbo_2d) and turbo_lora_name and turbo_lora_name != 'None' and (abs(float(turbo_strength)) > 1e-05) and (not (is_sdxl_family and any((kk in t_low for kk in dit_lora_tokens)))) and (not (not is_sdxl_family and any((sk in t_low for sk in sdxl_lora_tokens)))))
     if has_valid_turbo:
         t_path = folder_paths.get_full_path('loras', turbo_lora_name)
         if t_path:
@@ -1071,24 +1713,42 @@ def rebuild_models_for_style_target(stage1_model, stage2_model, image_clip, styl
                 if is_sdxl_family:
                     (new_s1, _) = comfy.sd.load_lora_for_models(new_s1, None, turbo_sd, eff_t_str, 0.0)
                     sdxl_dmd2_active = True
+                elif is_moss_rb:
+                    (new_s1, _) = comfy.sd.load_lora_for_models(new_s1, None, turbo_sd, eff_t_str, 0.0)
+                    moss_dmd_turbo_rb = True
             else:
                 has_valid_turbo = False
         if has_valid_turbo:
             stage2_shift_mode = 'turbo_fixed' if eff_sampling_mode != 'bypass' else 'bypass'
-            new_s2 = apply_krea2_dynamic_shift_patch(new_s2, stage2_shift_mode, width, height, 1.15)
+            setattr(new_s2, '_ez_image_arch', prev_arch_tag)
+            new_s2 = apply_krea2_dynamic_shift_patch(new_s2, stage2_shift_mode, width, height, 5.0 if is_moss_rb else 1.15)
         else:
-            new_s2 = apply_krea2_dynamic_shift_patch(new_s2, eff_sampling_mode, width, height, 1.15)
+            setattr(new_s2, '_ez_image_arch', prev_arch_tag)
+            new_s2 = apply_krea2_dynamic_shift_patch(new_s2, eff_sampling_mode, width, height, 5.0 if is_moss_rb else 1.15)
     else:
-        new_s2 = apply_krea2_dynamic_shift_patch(new_s2, eff_sampling_mode, width, height, 1.15)
+        setattr(new_s2, '_ez_image_arch', prev_arch_tag)
+        new_s2 = apply_krea2_dynamic_shift_patch(new_s2, eff_sampling_mode, width, height, 5.0 if is_moss_rb else 1.15)
+    if is_moss_rb and not moss_dmd_turbo_rb:
+        new_s1 = _apply_moss_skip_layer_guidance_patch(new_s1, skip_layer_idx=22)
+        new_s2 = _apply_moss_skip_layer_guidance_patch(new_s2, skip_layer_idx=22)
     baked_flag = bool(getattr(stage1_model, '_ez_baked_in_turbo', False))
     prev_unet_name = str(getattr(stage1_model, '_ez_active_image_unet', '') or '')
-    prev_arch_tag = str(getattr(stage1_model, '_ez_image_arch', 'sdxl' if is_sdxl_family else 'krea2') or ('sdxl' if is_sdxl_family else 'krea2'))
+    import weakref as _ez_wr_rb
+    try:
+        _bm_rb_ref = _ez_wr_rb.ref(base_model) if base_model is not None else None
+    except TypeError:
+        _bm_rb_ref = None
+    try:
+        _bc_rb_ref = _ez_wr_rb.ref(base_clip) if base_clip is not None else None
+    except TypeError:
+        _bc_rb_ref = None
     for m_obj in (new_s1, new_s2):
-        setattr(m_obj, '_ez_base_model', base_model)
-        setattr(m_obj, '_ez_base_clip', base_clip)
+        setattr(m_obj, '_ez_base_model', _bm_rb_ref)
+        setattr(m_obj, '_ez_base_clip', _bc_rb_ref)
         setattr(m_obj, '_ez_baked_in_turbo', baked_flag)
         setattr(m_obj, '_ez_image_arch', prev_arch_tag)
         setattr(m_obj, '_ez_sdxl_dmd2_active', bool(sdxl_dmd2_active))
+        setattr(m_obj, '_ez_moss_dmd_turbo_active', bool(moss_dmd_turbo_rb))
         setattr(m_obj, '_ez_active_image_unet', prev_unet_name)
         setattr(m_obj, '_ez_active_style_loras', list(scaled_loras))
         setattr(m_obj, '_ez_raw_style_loras', list(raw_loras))

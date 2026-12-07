@@ -42,6 +42,12 @@ SUNO_MODEL_PRESETS = [
     'chirp-v3-0 (Suno v3.0)',
 ]
 
+SUNO_LYRICS_MV_PROMPT_MODES = [
+    'Auto (Use Lyrics When [02] Prompt Is Empty)',
+    'Always Merge Lyrics Storyboard Into [02] Scene',
+    'Off (Beat & Lip-Sync Only, Ignore Lyrics for Visual Scene)',
+]
+
 _UUID_PATTERN = re.compile(
     r'([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})'
 )
@@ -71,10 +77,13 @@ def _resolve_ffmpeg_binary() -> str:
             parent / 'ffmpeg' / 'bin' / 'ffmpeg.exe',
             parent / 'ffmpeg.exe',
             parent / 'python_embeded' / 'Scripts' / 'ffmpeg.exe',
+            parent / 'python_embeded' / 'Library' / 'bin' / 'ffmpeg.exe',
+            parent / 'python_embedded' / 'Scripts' / 'ffmpeg.exe',
+            parent / 'python_embedded' / 'Library' / 'bin' / 'ffmpeg.exe',
         ):
             if cand.exists():
                 return str(cand)
-    return 'ffmpeg'
+    return ''
 
 
 def discover_local_audio_files() -> list:
@@ -314,8 +323,9 @@ def _fetch_suno_song_by_url_or_id(
     lyrics_found = ''
     tags_found = ''
     title_found = ''
-    audio_url_found = f'https://cdn1.suno.ai/{song_uuid}.mp3'
+    audio_url_found = ''
     video_url_found = f'https://cdn1.suno.ai/{song_uuid}.mp4'
+    unencrypted_media_url = ''
     if not page_html:
         for page_cand in (
             f'https://suno.com/song/{song_uuid}',
@@ -344,29 +354,37 @@ def _fetch_suno_song_by_url_or_id(
         )
         schema_idx = unescaped.find('"entity_type":"song_schema"')
         schema_win = (
-            unescaped[max(0, schema_idx - 350):min(len(unescaped), schema_idx + 5000)]
+            unescaped[max(0, schema_idx - 450):min(len(unescaped), schema_idx + 14000)]
             if schema_idx != -1
             else unescaped
         )
         m_vurl = re.search(r'"video_url"\s*:\s*"(https://[^"]+\.mp4)"', schema_win)
         if m_vurl:
             video_url_found = m_vurl.group(1).strip()
-        m_aurl = re.search(r'"audio_url"\s*:\s*"(https://[^"]+\.mp3)"', schema_win)
+        m_aurl = re.search(r'"audio_url"\s*:\s*"(https://[^"]+\.(?:mp3|m4a|wav|ogg))"', schema_win)
         if m_aurl and 'forbidden' not in m_aurl.group(1).lower():
             audio_url_found = m_aurl.group(1).strip()
-        m_ti = re.search(r'"title"\s*:\s*"([^"]{1,200})"', schema_win)
+        for m_med in re.finditer(r'\{[^{}]{10,600}"url"\s*:\s*"(https://[^"]+)"[^{}]{0,400}\}', schema_win):
+            obj_txt = m_med.group(0)
+            cand_u = m_med.group(1).strip()
+            if '"encoding"' not in obj_txt and 'forbidden' not in cand_u.lower():
+                unencrypted_media_url = cand_u
+                break
+        m_ti = re.search(r'"title"\s*:\s*"((?:[^"\\]|\\.){1,240})"', schema_win)
         if m_ti:
-            title_found = _decode_unicode_escapes(m_ti.group(1))
-        m_tg = re.search(r'"tags"\s*:\s*"([^"]{2,600})"', schema_win)
+            raw_ti = _decode_unicode_escapes(m_ti.group(1)).replace('\\"', '"').strip()
+            title_found = _resolve_rsc_flight_pointer(raw_ti, unescaped).strip()
+        m_tg = re.search(r'"tags"\s*:\s*"((?:[^"\\]|\\.){2,800})"', schema_win)
         if m_tg:
-            tags_found = _decode_unicode_escapes(m_tg.group(1)).rstrip('\\').strip()
-        m_pr = re.search(r'"prompt"\s*:\s*"([^"]{1,4000})"', schema_win, re.DOTALL)
-        m_gpt = re.search(r'"gpt_description_prompt"\s*:\s*"([^"]{1,2000})"', schema_win, re.DOTALL)
+            raw_tg = _decode_unicode_escapes(m_tg.group(1)).replace('\\"', '"').rstrip('\\').strip()
+            tags_found = _resolve_rsc_flight_pointer(raw_tg, unescaped).strip()
+        m_pr = re.search(r'"prompt"\s*:\s*"((?:[^"\\]|\\.){1,8000})"', schema_win, re.DOTALL)
+        m_gpt = re.search(r'"gpt_description_prompt"\s*:\s*"((?:[^"\\]|\\.){1,3000})"', schema_win, re.DOTALL)
         if m_pr:
-            raw_pr = _decode_unicode_escapes(m_pr.group(1)).rstrip('\\').strip()
+            raw_pr = _decode_unicode_escapes(m_pr.group(1)).replace('\\"', '"').rstrip('\\').strip()
             lyrics_found = _clean_suno_lyrics_str(_resolve_rsc_flight_pointer(raw_pr, unescaped))
         if m_gpt:
-            raw_gpt = _decode_unicode_escapes(m_gpt.group(1)).replace('\\[', '[').rstrip('\\').strip()
+            raw_gpt = _decode_unicode_escapes(m_gpt.group(1)).replace('\\"', '"').replace('\\[', '[').rstrip('\\').strip()
             gpt_txt = _resolve_rsc_flight_pointer(raw_gpt, unescaped)
             if not lyrics_found or lyrics_found.lower() == '[instrumental]':
                 lyrics_found = f'[Instrumental]\n{gpt_txt}'.strip() if gpt_txt else '[Instrumental]'
@@ -393,19 +411,24 @@ def _fetch_suno_song_by_url_or_id(
             if lyrics_found.lower().startswith('[instrumental]'):
                 lyrics_found = re.sub(r'(?i)^\[instrumental\]\s*', '', lyrics_found).strip()
     active_cached = None
-    for cand_c in (cached_mp3, cached_mp4):
+    for cand_c in (cached_mp4, cached_mp3):
         if cand_c.exists() and cand_c.stat().st_size > 16384:
             active_cached = cand_c
             break
     if active_cached is None:
-        download_candidates = [
-            (audio_url_found, cached_mp3),
-            (f'https://cdn1.suno.ai/{song_uuid}.mp3', cached_mp3),
-            (f'https://cdn2.suno.ai/{song_uuid}.mp3', cached_mp3),
+        download_candidates = []
+        if audio_url_found and 'forbidden' not in audio_url_found.lower():
+            download_candidates.append((audio_url_found, cached_mp3))
+        if unencrypted_media_url:
+            ext_target = cached_mp4 if unencrypted_media_url.lower().endswith('.mp4') else cached_mp3
+            download_candidates.append((unencrypted_media_url, ext_target))
+        download_candidates.extend([
             (video_url_found, cached_mp4),
             (f'https://cdn1.suno.ai/{song_uuid}.mp4', cached_mp4),
             (f'https://cdn2.suno.ai/{song_uuid}.mp4', cached_mp4),
-        ]
+            (f'https://cdn1.suno.ai/{song_uuid}.mp3', cached_mp3),
+            (f'https://cdn2.suno.ai/{song_uuid}.mp3', cached_mp3),
+        ])
         seen_urls = set()
         for cdn_url, target_file in download_candidates:
             if not cdn_url or cdn_url in seen_urls or 'forbidden' in cdn_url.lower():
@@ -573,39 +596,57 @@ def _decode_audio_with_pyav_fallback(
             container.close()
             return False
         a_stream = container.streams.audio[0]
-        resampler = av.AudioResampler(format='s16', layout='stereo', rate=int(target_sr))
-        max_samples = int(req_dur_sec * target_sr)
-        skip_samples = int(offset_sec * target_sr)
+        resampler = av.AudioResampler(format='fltp', layout='stereo', rate=int(target_sr))
+        max_samples = max(256, int(round(req_dur_sec * target_sr)))
+        skip_samples = max(0, int(round(offset_sec * target_sr)))
         collected = []
         total_collected = 0
         seen_samples = 0
-        for frame in container.decode(a_stream):
-            out_frames = resampler.resample(frame)
+
+        def _drain_frames(out_frames) -> bool:
+            nonlocal total_collected, seen_samples
             if not isinstance(out_frames, list):
                 out_frames = [out_frames] if out_frames is not None else []
             for of in out_frames:
-                arr = of.to_ndarray()
-                if arr.ndim == 2 and arr.shape[0] == 2 and arr.shape[1] > 2:
-                    arr = arr.T
-                elif arr.ndim == 1:
-                    arr = arr.reshape(-1, 2)
-                n_s = int(arr.shape[0])
+                arr_f = np.asarray(of.to_ndarray(), dtype=np.float32)
+                if arr_f.ndim == 2 and arr_f.shape[0] == 2:
+                    arr_f = arr_f.T
+                elif arr_f.ndim == 2 and arr_f.shape[0] == 1 and arr_f.shape[1] % 2 == 0:
+                    arr_f = arr_f.reshape(-1, 2)
+                elif arr_f.ndim == 1:
+                    arr_f = arr_f.reshape(-1, 2) if arr_f.size % 2 == 0 else np.stack([arr_f, arr_f], axis=-1)
+                elif arr_f.ndim != 2 or arr_f.shape[1] != 2:
+                    flat = arr_f.reshape(-1)
+                    pair_n = (flat.size // 2) * 2
+                    if pair_n < 2:
+                        continue
+                    arr_f = flat[:pair_n].reshape(-1, 2)
+                n_s = int(arr_f.shape[0])
                 if seen_samples + n_s <= skip_samples:
                     seen_samples += n_s
                     continue
                 if seen_samples < skip_samples:
                     cut = skip_samples - seen_samples
-                    arr = arr[cut:]
+                    arr_f = arr_f[cut:]
                     seen_samples = skip_samples
                 need = max_samples - total_collected
-                if arr.shape[0] > need:
-                    arr = arr[:need]
-                collected.append(arr.astype(np.int16))
-                total_collected += int(arr.shape[0])
+                if arr_f.shape[0] > need:
+                    arr_f = arr_f[:need]
+                arr_i16 = np.clip(np.nan_to_num(arr_f, nan=0.0, posinf=1.0, neginf=-1.0) * 32767.0, -32768.0, 32767.0).astype(np.int16)
+                collected.append(arr_i16)
+                total_collected += int(arr_i16.shape[0])
                 if total_collected >= max_samples:
-                    break
-            if total_collected >= max_samples:
+                    return True
+            return False
+
+        for frame in container.decode(a_stream):
+            if _drain_frames(resampler.resample(frame)):
                 break
+        if total_collected < max_samples:
+            try:
+                _drain_frames(resampler.resample(None))
+            except Exception:
+                pass
         container.close()
         if not collected or total_collected < 256:
             return False
@@ -617,7 +658,8 @@ def _decode_audio_with_pyav_fallback(
             wf.setframerate(int(target_sr))
             wf.writeframes(pcm.tobytes())
         return out_wav.exists() and out_wav.stat().st_size > 1024
-    except Exception:
+    except Exception as pyav_exc:
+        print(f'[EZ-12-SUNO] ⚠️ PyAV ljudavkodning avbröts för {source_path}: {pyav_exc}')
         return False
 
 
@@ -637,28 +679,30 @@ def _decode_and_slice_audio_to_wav(
     master_wav = temp_dir / f'ez_suno_master_{sig}.wav'
     vae_wav = temp_dir / f'ez_suno_32k_{sig}.wav'
     if source_path and source_path.exists() and source_path.is_file():
-        try:
-            cmd_master = [
-                ffmpeg_bin, '-y', '-i', str(source_path),
-                '-ss', f'{offset:.3f}', '-t', f'{req_dur:.3f}',
-                '-vn', '-ac', '2', '-ar', '48000',
-                '-c:a', 'pcm_s16le', str(master_wav),
-            ]
-            subprocess.run(cmd_master, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            cmd_32k = [
-                ffmpeg_bin, '-y', '-i', str(source_path),
-                '-ss', f'{offset:.3f}', '-t', f'{req_dur:.3f}',
-                '-vn', '-ac', '2', '-ar', '32000',
-                '-c:a', 'pcm_s16le', str(vae_wav),
-            ]
-            subprocess.run(cmd_32k, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        except Exception:
-            pass
+        if ffmpeg_bin:
+            try:
+                cmd_master = [
+                    ffmpeg_bin, '-y', '-i', str(source_path),
+                    '-ss', f'{offset:.3f}', '-t', f'{req_dur:.3f}',
+                    '-vn', '-ac', '2', '-ar', '48000',
+                    '-c:a', 'pcm_s16le', str(master_wav),
+                ]
+                subprocess.run(cmd_master, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                cmd_32k = [
+                    ffmpeg_bin, '-y', '-i', str(source_path),
+                    '-ss', f'{offset:.3f}', '-t', f'{req_dur:.3f}',
+                    '-vn', '-ac', '2', '-ar', '32000',
+                    '-c:a', 'pcm_s16le', str(vae_wav),
+                ]
+                subprocess.run(cmd_32k, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            except Exception:
+                pass
         if not master_wav.exists() or master_wav.stat().st_size < 1024:
             _decode_audio_with_pyav_fallback(source_path, master_wav, offset, req_dur, target_sr=48000)
         if not vae_wav.exists() or vae_wav.stat().st_size < 1024:
             _decode_audio_with_pyav_fallback(source_path, vae_wav, offset, req_dur, target_sr=32000)
     if not master_wav.exists() or master_wav.stat().st_size < 1024:
+        print(f'[EZ-12-SUNO] ⚠️ Kunde inte avkoda ljudfil {source_path} — faller tillbaka på tyst WAV.')
         _write_silent_pcm_wav(master_wav, req_dur, sr=48000)
     if not vae_wav.exists() or vae_wav.stat().st_size < 1024:
         _write_silent_pcm_wav(vae_wav, req_dur, sr=32000)
@@ -805,6 +849,329 @@ def _classify_acoustic_voice_and_scene_blueprint(
     }
 
 
+_LYRIC_VISUAL_MOTIF_LEXICON = [
+    (
+        r'\b(?:ocean|sea|waves?|tide|shore|coast|harbor|deep\s+blue|hav|havet|vågor|strand|stranden|kust|djupet)\b',
+        'wind-swept coastal horizon with rolling dark ocean waves, sea mist, and shimmering moonlit water reflections',
+    ),
+    (
+        r'\b(?:rain|raining|storm|thunder|lightning|downpour|wet\s+streets?|regn|regnar|stormen|åska|blixt|oväder|våta\s+gator)\b',
+        'rain-slicked surfaces with glistening water droplets, dark storm clouds, and crisp specular reflections',
+    ),
+    (
+        r'\b(?:neon|city|skyline|streetlights?|highway|asphalt|downtown|streets|stad|staden|gator|gatljus|motorväg|asfalt)\b',
+        'nocturnal urban skyline with glowing neon signage, wet street reflections, and deep anamorphic bokeh lights',
+    ),
+    (
+        r'\b(?:fire|flames?|burning|burn|ashes|embers?|smoke|sparks?|eld|elden|lågor|brinner|aska|glöd|rök|gnistor)\b',
+        'drifting golden embers, atmospheric volumetric smoke haze, and dramatic warm amber firelight contrast',
+    ),
+    (
+        r'\b(?:snow|snowing|ice|icy|frost|winter|frozen|blizzard|snö|snöar|is|frost|vinter|frusen|kallt)\b',
+        'drifting snow particles in crisp winter air, crystalline frost textures, and cool steel-blue rim lighting',
+    ),
+    (
+        r'\b(?:forest|woods|trees|pine|mountain|valley|meadow|dawn|sunrise|golden\s+hour|skog|skogen|träd|berg|bergen|gryning|soluppgång|äng)\b',
+        'misty atmospheric forest and mountain horizon with volumetric golden sunbeams filtering through foliage',
+    ),
+    (
+        r'\b(?:stars?|starlight|moon|moonlight|galaxy|cosmos|space|eclipse|orbit|midnight|natt|natten|midnatt|stjärna|stjärnor|måne|månen|rymden|kosmos|natthimmel)\b',
+        'vast starlit night sky with luminous silver lunar rim lighting and deep nocturnal atmospheric haze',
+    ),
+    (
+        r'\b(?:shadow|shadows|throne|crown|cathedral|ruins|castle|sword|gothic|abyss|skugga|skuggor|tron|krona|katedral|ruiner|slott|svärd|mörker)\b',
+        'monumental gothic stone architecture with chiaroscuro shafts of light and drifting low floor mist',
+    ),
+    (
+        r'\b(?:dance|dancing|club|strobe|laser|bass|stage|spotlight|crowd|dansa|dansar|klubb|scen|strålkastare|publik)\b',
+        'concert-grade music video stage with synchronized volumetric spotlight beams and pulsing atmospheric haze',
+    ),
+    (
+        r'\b(?:mirror|bedroom|window|lonely|tears|whisper|memory|heartbreak|spegel|fönster|ensam|tårar|viskar|minnen|hjärta)\b',
+        'intimate moody interior lit by warm tungsten practical lamps near a rain-misted window with shallow f/1.4 bokeh',
+    ),
+    (
+        r'\b(?:drive|driving|car|headlights|train|run|running|escape|chasing|kör|bil|strålkastare|tåg|springer|flyr|jagar)\b',
+        'kinetic forward motion along a lit night corridor with streaking ambient lights and wind-swept movement',
+    ),
+    (
+        r'\b(?:cyber|cyberpunk|chrome|digital|machine|matrix|future|wires|hologram|framtid|maskin|krom)\b',
+        'sleek futuristic cyberpunk architecture with cyan-and-magenta volumetric fog and brushed chrome reflections',
+    ),
+]
+
+
+def _parse_suno_lyric_sections(lyrics_text: str) -> list:
+    cleaned = _clean_suno_lyrics_str(lyrics_text)
+    if not cleaned:
+        return []
+    sections = []
+    cur_label = 'Opening'
+    cur_role = 'verse'
+    cur_lines = []
+
+    def _classify_tag(tag_raw: str) -> tuple:
+        t_low = tag_raw.strip('[]() ').lower()
+        if any(k in t_low for k in ('chorus', 'refräng', 'hook', 'drop', 'climax')):
+            return (tag_raw.strip('[] '), 'chorus')
+        if any(k in t_low for k in ('pre-chorus', 'pre chorus', 'build', 'brygga')):
+            return (tag_raw.strip('[] '), 'pre_chorus')
+        if any(k in t_low for k in ('bridge', 'stick', 'interlude', 'solo', 'break')):
+            return (tag_raw.strip('[] '), 'bridge')
+        if any(k in t_low for k in ('intro', 'opening', 'prelude')):
+            return (tag_raw.strip('[] '), 'intro')
+        if any(k in t_low for k in ('outro', 'ending', 'fade', 'coda')):
+            return (tag_raw.strip('[] '), 'outro')
+        return (tag_raw.strip('[] ') or 'Verse', 'verse')
+
+    for raw_ln in cleaned.splitlines():
+        ln = raw_ln.strip()
+        if not ln:
+            if len(cur_lines) >= 3:
+                sections.append({'label': cur_label, 'role': cur_role, 'lines': list(cur_lines)})
+                cur_lines = []
+                cur_label = 'Verse'
+                cur_role = 'verse'
+            continue
+        if re.match(r'^\[[^\]]{1,48}\]$', ln):
+            if cur_lines:
+                sections.append({'label': cur_label, 'role': cur_role, 'lines': list(cur_lines)})
+                cur_lines = []
+            if re.search(r'(?i)\b(?:instrumental|guitar\s+solo|synth\s+solo|drum\s+break|drop)\b', ln):
+                lbl, rl = _classify_tag(ln)
+                sections.append({'label': lbl, 'role': 'instrumental_break', 'lines': []})
+                cur_label, cur_role = ('Verse', 'verse')
+            else:
+                cur_label, cur_role = _classify_tag(ln)
+            continue
+        stripped_adlib = re.sub(r'\((?:x\d+|\d+x|repeat|ooh+|aah+|yeah+|oh+)\)', '', ln, flags=re.IGNORECASE).strip()
+        if stripped_adlib:
+            cur_lines.append(stripped_adlib)
+    if cur_lines:
+        sections.append({'label': cur_label, 'role': cur_role, 'lines': list(cur_lines)})
+    return sections
+
+
+def _extract_visual_motifs_from_lyrics(lyrics_text: str, song_style_tags: str = '', song_title: str = '') -> list:
+    lyric_corpus = f'{song_title or ""}\n{lyrics_text or ""}'.lower()
+    full_corpus = f'{lyric_corpus}\n{song_style_tags or ""}'.lower()
+    scored = []
+    for idx, (pat, visual_desc) in enumerate(_LYRIC_VISUAL_MOTIF_LEXICON):
+        lyr_hits = len(re.findall(pat, lyric_corpus, flags=re.IGNORECASE))
+        all_hits = len(re.findall(pat, full_corpus, flags=re.IGNORECASE))
+        if all_hits > 0:
+            scored.append((lyr_hits * 3 + all_hits, -idx, visual_desc))
+    scored.sort(reverse=True)
+    motifs = [desc for _, _, desc in scored[:4]]
+    if not motifs:
+        tags_low = str(song_style_tags or '').lower()
+        if any(g in tags_low for g in ('rock', 'metal', 'punk', 'grunge')):
+            motifs.append('dramatic concert stage backlighting, atmospheric haze, and high-contrast anamorphic lens flares')
+        elif any(g in tags_low for g in ('pop', 'dance', 'disco', 'edm', 'house')):
+            motifs.append('stylized contemporary music video set with dynamic architectural lighting and rich color contrast')
+        elif any(g in tags_low for g in ('acoustic', 'folk', 'indie', 'ballad', 'country', 'visa')):
+            motifs.append('warm golden-hour natural light, organic textures, and intimate shallow depth-of-field cinematography')
+        else:
+            motifs.append('atmospheric 35mm anamorphic music video lighting, deep spatial depth, and moody color grading')
+    return motifs
+
+
+def _summarize_section_visual_action(sec: dict, motif_str: str, bpm_val: float, is_locked_stage: bool, wants_lipsync: bool) -> str:
+    role = str(sec.get('role', 'verse'))
+    sec_text = ' '.join(sec.get('lines', [])).lower()
+    sec_scored = []
+    for idx, (pat, v_desc) in enumerate(_LYRIC_VISUAL_MOTIF_LEXICON):
+        hits = len(re.findall(pat, sec_text, flags=re.IGNORECASE))
+        if hits > 0:
+            sec_scored.append((hits, -idx, v_desc))
+    sec_scored.sort(reverse=True)
+    local_motifs = [d for _, _, d in sec_scored[:2]]
+    env_clause = ' paired with '.join(local_motifs) if local_motifs else motif_str
+    perf_tail = (
+        '<Subject 1> sings expressively on camera with natural open-mouth vocal articulation synchronized to the 32kHz audio waveform'
+        if wants_lipsync else
+        f'<Subject 1> moves with expressive cinematic presence locked to the {bpm_val:.0f} BPM rhythm'
+    )
+    if is_locked_stage:
+        if role == 'chorus':
+            return f'Peak chorus intensity ({bpm_val:.0f} BPM) inside {env_clause} with heightened rim lighting while maintaining constant camera framing; {perf_tail}.'
+        if role in ('intro', 'bridge', 'outro'):
+            return f'Moody atmospheric {role} lighting across {env_clause} at constant camera distance; {perf_tail}.'
+        return f'Steady rhythmic {role} performance framed in {env_clause} maintaining consistent shot scale; {perf_tail}.'
+    if role == 'chorus':
+        return f'High-energy chorus visual crescendo set in {env_clause} with sweeping cinematic camera energy ({bpm_val:.0f} BPM) and dramatic lighting intensity; {perf_tail}.'
+    if role == 'pre_chorus':
+        return f'Rising visual tension across {env_clause} with subtle push-in momentum building toward the chorus; {perf_tail}.'
+    if role == 'bridge':
+        return f'Atmospheric contrast bridge scene in {env_clause} with intimate dramatic lighting shift; {perf_tail}.'
+    if role == 'instrumental_break':
+        return f'Dynamic instrumental visual interlude showcasing {env_clause} and beat-locked physical choreography ({bpm_val:.0f} BPM).'
+    if role == 'intro':
+        return f'Atmospheric opening establishing shot of {env_clause} introducing <Subject 1> as the music begins; {perf_tail}.'
+    if role == 'outro':
+        return f'Lingering cinematic finale in {env_clause} with soft atmospheric light falloff; {perf_tail}.'
+    return f'Narrative verse scene unfolding within {env_clause} paced to {bpm_val:.0f} BPM; {perf_tail}.'
+
+
+def compile_music_video_prompt_from_lyrics(
+    lyrics_or_prompt: str,
+    song_style_tags: str = '',
+    song_title: str = '',
+    performance_mode: str = '',
+    duration_sec: float = 20.0,
+    bpm: float = 124.0,
+    start_offset_sec: float = 0.0,
+    mv_visual_style: str = 'auto',
+    lm_studio_endpoint: str = '',
+    vlm_model_name: str = '',
+    has_reference_subject: bool = False,
+    use_llm: bool = False,
+) -> dict:
+    clean_lyrics = _clean_suno_lyrics_str(lyrics_or_prompt)
+    clean_tags = _decode_unicode_escapes(song_style_tags).strip()
+    clean_title = _decode_unicode_escapes(song_title).strip()
+    eff_dur = max(5.0, float(duration_sec or 20.0))
+    eff_bpm = float(bpm or 124.0)
+    bpm_m = re.search(r'(\d{2,3})\s*bpm', clean_tags, re.IGNORECASE)
+    if bpm_m and (not bpm or abs(eff_bpm - 124.0) < 0.05):
+        eff_bpm = float(bpm_m.group(1))
+    perf_low = str(performance_mode or '').lower()
+    is_inst = ('[instrumental]' in clean_lyrics.lower()) or ('no vocals' in clean_tags.lower())
+    wants_lipsync = (not is_inst) and not perf_low.startswith(('rhythm_and_dance', 'cinematic_story_soundtrack'))
+    style_low = str(mv_visual_style or 'auto').strip().lower()
+    if style_low in ('locked_stage', 'stage', 'performance', 'locked'):
+        is_locked_stage = True
+    elif style_low in ('story_cuts', 'story', 'multi_scene', 'narrative'):
+        is_locked_stage = False
+    else:
+        is_locked_stage = bool(has_reference_subject and perf_low.startswith('lead_vocal_lipsync'))
+    sections = _parse_suno_lyric_sections(clean_lyrics)
+    motifs = _extract_visual_motifs_from_lyrics(clean_lyrics, clean_tags, clean_title)
+    primary_motif = motifs[0]
+    secondary_motif = motifs[1] if len(motifs) > 1 else primary_motif
+    n_beats = 3 if eff_dur >= 12.0 else (2 if eff_dur >= 8.0 else 1)
+    selected_secs = []
+    if sections:
+        total_secs = len(sections)
+        est_song_len = max(eff_dur + float(start_offset_sec or 0.0), total_secs * 18.0, 90.0)
+        start_ratio = min(0.85, max(0.0, float(start_offset_sec or 0.0) / est_song_len))
+        base_idx = int(start_ratio * total_secs)
+        rem_secs = sections[base_idx:] if base_idx < total_secs else sections
+        for b_i in range(n_beats):
+            pick_i = min(len(rem_secs) - 1, int(b_i * len(rem_secs) / max(1, n_beats)))
+            selected_secs.append(rem_secs[pick_i])
+    else:
+        selected_secs = [{'label': 'Main Performance', 'role': 'chorus' if eff_bpm >= 118 else 'verse', 'lines': []}]
+    ref_clause = (
+        'preserving the exact character identity, facial features, species, and outfit from the reference image while '
+        if has_reference_subject else ''
+    )
+    raw_genre_label = clean_tags if clean_tags else (clean_title if clean_title else 'cinematic modern music video')
+    genre_with_bpm = raw_genre_label if re.search(r'\bbpm\b', raw_genre_label, re.IGNORECASE) else f'{raw_genre_label}, {eff_bpm:.0f} BPM'
+    used_llm = False
+    llm_prompt_out = ''
+    if use_llm and clean_lyrics and str(lm_studio_endpoint or '').strip().startswith('http'):
+        ep_url = str(lm_studio_endpoint).strip()
+        try:
+            models_url = re.sub(r'/chat/completions/?$', '/models', ep_url)
+            resolved_model = ''
+            with urllib.request.urlopen(urllib.request.Request(models_url, method='GET'), timeout=1.8) as m_resp:
+                if m_resp.status == 200:
+                    m_list = json.loads(m_resp.read().decode('utf-8')).get('data', [])
+                    if isinstance(m_list, list) and m_list:
+                        stem_h = Path(str(vlm_model_name or '').replace('\\', '/')).stem.lower()
+                        matched = next((m.get('id') for m in m_list if isinstance(m, dict) and stem_h and stem_h[:12] in str(m.get('id', '')).lower()), None)
+                        resolved_model = str(matched or m_list[0].get('id', '') or '')
+            if resolved_model or '/chat/completions' in ep_url:
+                mode_instr = (
+                    'Write ONE continuous locked-stage performance music video scene keeping constant camera framing and cohesive environment.'
+                    if is_locked_stage else
+                    f'Write a {int(round(eff_dur))}-second cinematic music video visual treatment across {n_beats} chronological visual acts (Opening -> Development -> Chorus Crescendo) inspired by the imagery, emotions, and story of the lyrics.'
+                )
+                sys_dir = (
+                    'You are an elite Music Video Director translating song lyrics and musical style tags into pure visual cinema descriptions in English for an AI video generator. '
+                    f'{mode_instr} '
+                    'CRITICAL RULES: (1) Translate lyrical themes and metaphors into concrete visual environments, lighting, weather, camera movement, and expressive physical performance by <Subject 1>. '
+                    '(2) NEVER quote raw lyrics, NEVER include quotation marks with spoken/sung words, and NEVER request on-screen text, titles, or subtitles. '
+                    f"{'(3) State that <Subject 1> sings expressively on camera synchronized to the vocal soundtrack. ' if wants_lipsync else '(3) Focus on purely visual storytelling and rhythmic motion without singing lip-sync. '}"
+                    f"{'(4) Preserve the exact character identity and outfit from the reference image. ' if has_reference_subject else ''}"
+                    'Output ONLY the clean visual scene prompt paragraph(s) with no markdown commentary.'
+                )
+                usr_dir = (
+                    f"Song Title: {clean_title or 'Untitled'}\n"
+                    f"Musical Style & Tempo: {genre_with_bpm}\n"
+                    f"Target Clip Duration: {eff_dur:.0f}s (starting at {float(start_offset_sec or 0.0):.1f}s)\n"
+                    f"Lyrics:\n{clean_lyrics[:2400]}"
+                )
+                payload = {
+                    'messages': [{'role': 'system', 'content': sys_dir}, {'role': 'user', 'content': usr_dir}],
+                    'temperature': 0.35,
+                    'max_tokens': 420,
+                }
+                if resolved_model:
+                    payload['model'] = resolved_model
+                req = urllib.request.Request(ep_url, data=json.dumps(payload).encode('utf-8'), headers={'Content-Type': 'application/json'}, method='POST')
+                with urllib.request.urlopen(req, timeout=18) as c_resp:
+                    if c_resp.status == 200:
+                        c_data = json.loads(c_resp.read().decode('utf-8'))
+                        cand = str(c_data.get('choices', [{}])[0].get('message', {}).get('content', '') or '').strip()
+                        cand = re.sub(r'(?is)<think>.*?</think>', '', cand).strip()
+                        cand = re.sub(r'"[^"\n]{4,120}"', '', cand)
+                        cand = re.sub(r'\s{2,}', ' ', cand).strip()
+                        if len(cand) >= 45:
+                            llm_prompt_out = cand
+                            used_llm = True
+        except Exception:
+            llm_prompt_out = ''
+            used_llm = False
+    beat_summaries = []
+    for idx, sec in enumerate(selected_secs):
+        m_pick = motifs[min(idx, len(motifs) - 1)]
+        beat_summaries.append(_summarize_section_visual_action(sec, m_pick, eff_bpm, is_locked_stage, wants_lipsync))
+    if llm_prompt_out:
+        mv_prompt = llm_prompt_out
+    elif is_locked_stage:
+        safe_title = clean_title.replace('"', '').replace("'", '').strip()
+        title_clause = f' inspired by {safe_title}' if safe_title else ''
+        mv_prompt = (
+            f'Cinematic 35mm music video performance{title_clause} ({genre_with_bpm}), {ref_clause}'
+            f'set within {primary_motif}. {" ".join(beat_summaries)} '
+            f'Pure visual cinematography with zero on-screen text or subtitles.'
+        ).strip()
+    else:
+        act_clauses = []
+        for a_i, b_sum in enumerate(beat_summaries):
+            act_lbl = 'Opening Scene' if a_i == 0 else ('Chorus Crescendo' if a_i == len(beat_summaries) - 1 and len(beat_summaries) > 1 else f'Scene {a_i + 1}')
+            act_clauses.append(f'{act_lbl}: {b_sum}')
+        atmosphere_bridge = f' seamlessly connecting {primary_motif} with {secondary_motif}' if secondary_motif != primary_motif else f' anchored in {primary_motif}'
+        mv_prompt = (
+            f'Cinematic {int(round(eff_dur))}-second music video storyboard ({genre_with_bpm}), {ref_clause}'
+            f'visually driven by the song\'s lyrical mood and imagery{atmosphere_bridge}.\n'
+            + '\n'.join(act_clauses)
+            + '\nPure visual storytelling with expressive performance and zero on-screen text, titles, or subtitles.'
+        ).strip()
+    rec_cont = (
+        'locked_stage_environment (Locked Stage & Environment — Music Video / Studio / Dialogue)'
+        if is_locked_stage else
+        'hollywood_multi_scene_cuts (Hollywood Multi-Scene — Automatic Scene Cuts)'
+    )
+    rec_audio = (
+        'instrumental_bgm_no_vocals (Instrumental Soundtrack — No Vocals)'
+        if is_inst else
+        'bgm_with_vocals (Music Video / Vocals with Lip-Sync)'
+    )
+    return {
+        'mv_prompt': mv_prompt,
+        'section_breakdown': [{'label': s['label'], 'role': s['role'], 'line_count': len(s['lines'])} for s in selected_secs],
+        'visual_motifs': motifs,
+        'used_llm': used_llm,
+        'is_locked_stage': is_locked_stage,
+        'wants_lipsync': wants_lipsync,
+        'recommended_continuity_mode': rec_cont,
+        'recommended_audio_mode': rec_audio,
+    }
+
+
 def extract_4band_viseme_and_beat_envelope(waveform_32k: torch.Tensor, sr: int = 32000, fps: float = 24.0) -> torch.Tensor:
     if not isinstance(waveform_32k, torch.Tensor) or waveform_32k.numel() < 256:
         return torch.zeros((4, 24), dtype=torch.float32)
@@ -842,6 +1209,7 @@ def _analyze_waveform_bpm_and_acts(
     performance_mode: str,
     song_style_tags: str,
     song_title: str = '',
+    continuity_hint: str = '',
 ) -> dict:
     w = waveform_32k[0].detach().cpu().numpy() if (isinstance(waveform_32k, torch.Tensor) and waveform_32k.ndim >= 3) else np.zeros((2, 32000), dtype=np.float32)
     mono = waveform_32k[0].mean(dim=0).detach().cpu().numpy()
@@ -978,14 +1346,26 @@ def _analyze_waveform_bpm_and_acts(
     for s_idx in range(3):
         shot_vocal_cues.append('')
         shot_lyrics.append('')
-    lipsync_rule = (
-        '\nCRITICAL AUDIO-WAVEFORM VOCAL SYNC & CONSTANT SHOT DISTANCE LOCK: Synchronize <Subject 1>\'s natural singing expression strictly to the conditioned 32kHz audio latent waveform while keeping the camera 100% locked at the exact medium-wide shot distance and posture scale of <Picture 1> from start to finish (strictly zero zoom-in and zero close-up cuts).'
-        if is_lipsync else ''
-    )
-    prompt_injection = (
-        f"[SUNO RHYTHMIC & VOCAL TIMING SYNC — {voice_scene['modality']} // {bpm_est} BPM // Timbre: {voice_scene['voice_profile']}]\n"
-        f"STRICT VISUAL STYLE & CAMERA DISTANCE LOCK: Visual style, constant medium-wide camera distance, environment, and subject anatomy/species are governed strictly by <Picture 1> in one continuous unbroken shot.{lipsync_rule}"
-    )
+    cont_hint_low = str(continuity_hint or '').strip().lower()
+    is_dynamic_mv_cont = any(k in cont_hint_low for k in ('hollywood_multi_scene', 'multi_scene', 'story_cuts', 'continuous_one_shot'))
+    if is_dynamic_mv_cont:
+        lipsync_rule = (
+            '\nCRITICAL AUDIO-WAVEFORM VOCAL SYNC: Synchronize on-camera vocal phrasing and natural mouth articulation strictly to the conditioned 32kHz audio latent waveform while keeping lips naturally at rest during silent or instrumental beats.'
+            if is_lipsync else ''
+        )
+        prompt_injection = (
+            f"[SUNO RHYTHMIC & VOCAL TIMING SYNC — {voice_scene['modality']} // {bpm_est} BPM // Timbre: {voice_scene['voice_profile']}]\n"
+            f"VISUAL STYLE & IDENTITY CONTINUITY: Preserve the visual medium, lighting mood, and character identity/species of <Picture 1> across every scene.{lipsync_rule}"
+        )
+    else:
+        lipsync_rule = (
+            '\nCRITICAL AUDIO-WAVEFORM VOCAL SYNC & CONSTANT SHOT DISTANCE LOCK: Synchronize <Subject 1>\'s natural vocal phrasing strictly to the conditioned 32kHz audio latent waveform (keeping lips naturally closed in silence) while keeping the camera locked at the medium-wide shot distance and posture scale of <Picture 1> (strictly zero zoom-in and zero close-up cuts).'
+            if is_lipsync else ''
+        )
+        prompt_injection = (
+            f"[SUNO RHYTHMIC & VOCAL TIMING SYNC — {voice_scene['modality']} // {bpm_est} BPM // Timbre: {voice_scene['voice_profile']}]\n"
+            f"STRICT VISUAL STYLE & CAMERA DISTANCE LOCK: Visual style, constant medium-wide camera distance, environment, and subject anatomy/species are governed strictly by <Picture 1> in one continuous unbroken shot.{lipsync_rule}"
+        )
     return {
         'bpm': bpm_est,
         'beat_count': len(beat_times),
@@ -1032,12 +1412,26 @@ def get_active_suno_session_package() -> dict:
     return get_active_suno_session_packet()
 
 
-def resolve_or_preexecute_active_suno_packet(bus: dict = None, target_duration_sec: float = 0.0) -> dict:
-    if isinstance(bus, dict) and isinstance(bus.get('suno_music_studio'), dict) and bus['suno_music_studio'].get('active'):
-        pkt = dict(bus['suno_music_studio'])
-        if target_duration_sec > 0.0 and not bool(pkt.get('lock_video_duration')):
-            pkt = reslice_suno_packet_to_duration(pkt, target_duration_sec)
-        return pkt
+def _detect_active_reference_and_gen_mode_from_bus_or_graph(bus: dict = None) -> tuple:
+    def _is_nonempty_media_str(val) -> bool:
+        if not isinstance(val, str):
+            return False
+        s = val.strip()
+        return bool(s and not s.lower().startswith('none') and not s.startswith('('))
+
+    if isinstance(bus, dict):
+        if bool(bus.get('canvas_01_executed', False)) and str(bus.get('canvas_01_generation_mode', '') or '').strip().upper().startswith('T2I'):
+            return (False, 'T2I')
+        bypass_omni = bool(bus.get('bypass_omni_reference', False))
+        bus_omni = {} if bypass_omni else (bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {})
+        ing_t = bus.get('ingest_image')
+        has_ing_px = isinstance(ing_t, torch.Tensor) and ing_t.numel() > 0 and float(ing_t.detach().abs().max().item()) > 1e-04
+        has_omni_px = bool(bus_omni.get('active') and bus_omni.get('has_image_slots', False) and not bus_omni.get('suppressed_by_01_t2i', False))
+        if bool(bus.get('has_source_image', False)) or has_ing_px or has_omni_px:
+            return (True, 'I2I')
+        if bool(bus.get('canvas_01_executed', False)):
+            return (False, str(bus.get('canvas_01_generation_mode') or 'I2I'))
+
     try:
         from server import PromptServer
         ps = getattr(PromptServer, 'instance', None)
@@ -1045,64 +1439,255 @@ def resolve_or_preexecute_active_suno_packet(bus: dict = None, target_duration_s
         running = getattr(pq, 'currently_running', None) if pq is not None else None
         if isinstance(running, dict) and len(running) > 0:
             active_item = next(iter(running.values()))
-            prompt_graph = active_item[2] if isinstance(active_item, (list, tuple)) and len(active_item) > 2 and isinstance(active_item[2], dict) else None
+            prompt_graph = None
+            if isinstance(active_item, (list, tuple)):
+                for elem in active_item:
+                    if isinstance(elem, dict) and any(isinstance(v, dict) and 'class_type' in v for v in elem.values()):
+                        prompt_graph = elem
+                        break
+            elif hasattr(active_item, 'prompt') and isinstance(getattr(active_item, 'prompt'), dict):
+                prompt_graph = getattr(active_item, 'prompt')
             if isinstance(prompt_graph, dict):
-                suno_node_inputs = None
+                sw_disables_omni = bool(bus.get('bypass_omni_reference', False)) if isinstance(bus, dict) else False
+                ingest_inputs = None
+                omni_inputs = None
+                qwen_inputs = None
                 for node_def in prompt_graph.values():
                     if not isinstance(node_def, dict):
                         continue
                     ct = str(node_def.get('class_type', '') or '')
-                    if 'SunoMusic' in ct or 'EZ_12' in ct or 'Suno_Music' in ct:
-                        suno_node_inputs = node_def.get('inputs') if isinstance(node_def.get('inputs'), dict) else {}
+                    n_inp = node_def.get('inputs') if isinstance(node_def.get('inputs'), dict) else {}
+                    if 'PipelineSwitchboard' in ct or 'EZ_14' in ct:
+                        if n_inp.get('enable_omni_reference_13') is False:
+                            sw_disables_omni = True
+                    elif 'CanvasIngest' in ct or 'StudioIngestAndCanvas' in ct or 'EZ_01' in ct:
+                        ingest_inputs = n_inp
+                    elif 'OmniReferenceLoader' in ct or 'EZ_13' in ct:
+                        omni_inputs = n_inp
+                    elif 'QwenVL' in ct or 'EZ_02' in ct:
+                        qwen_inputs = n_inp
+                omni_has_any_slot = False
+                if omni_inputs is not None and not sw_disables_omni:
+                    for s_key in ('slot1_master_image', 'slot2_person_image', 'slot3_clothing_image', 'slot4_background_image', 'slot5_reference_video', 'slot1_image'):
+                        if _is_nonempty_media_str(omni_inputs.get(s_key)):
+                            omni_has_any_slot = True
+                            break
+                    if not omni_has_any_slot:
+                        for opt_key in ('opt_slot1_image', 'opt_slot2_person', 'opt_slot3_clothing', 'opt_slot4_background', 'opt_slot5_video'):
+                            if isinstance(omni_inputs.get(opt_key), list):
+                                omni_has_any_slot = True
+                                break
+                if ingest_inputs is not None:
+                    gm_raw = ingest_inputs.get('generation_mode')
+                    gm_str = gm_raw.strip() if isinstance(gm_raw, str) else ''
+                    if gm_str.upper().startswith('T2I'):
+                        return (False, 'T2I')
+                    if _is_nonempty_media_str(ingest_inputs.get('source_image')) or _is_nonempty_media_str(ingest_inputs.get('image')):
+                        return (True, 'I2I')
+                    for link_k in ('optional_image', 'ref_image_2_person', 'ref_image_3_clothing', 'ref_image_4_background'):
+                        lk = ingest_inputs.get(link_k)
+                        if isinstance(lk, list) and len(lk) >= 1:
+                            src_nid = str(lk[0])
+                            src_ndef = prompt_graph.get(src_nid) if isinstance(prompt_graph.get(src_nid), dict) else {}
+                            src_ct = str(src_ndef.get('class_type', '') or '')
+                            if 'OmniReferenceLoader' in src_ct or 'EZ_13' in src_ct:
+                                if omni_has_any_slot:
+                                    return (True, 'I2I')
+                            else:
+                                return (True, 'I2I')
+                    if gm_str.upper().startswith('I2I') and omni_has_any_slot:
+                        return (True, 'I2I')
+                    return (False, gm_str or 'I2I')
+                if omni_has_any_slot:
+                    return (True, 'I2I')
+                if qwen_inputs is not None and isinstance(qwen_inputs.get('reference_image'), list) and len(qwen_inputs['reference_image']) >= 1:
+                    ref_nid = str(qwen_inputs['reference_image'][0])
+                    ref_ndef = prompt_graph.get(ref_nid) if isinstance(prompt_graph.get(ref_nid), dict) else {}
+                    ref_ct = str(ref_ndef.get('class_type', '') or '')
+                    if not ('CanvasIngest' in ref_ct or 'StudioIngestAndCanvas' in ref_ct or 'EZ_01' in ref_ct or 'OmniReferenceLoader' in ref_ct or 'EZ_13' in ref_ct):
+                        return (True, 'I2I')
+    except Exception:
+        pass
+    fallback_gm = str(bus.get('generation_mode') or 'T2I') if isinstance(bus, dict) else 'T2I'
+    return (False, fallback_gm)
+
+
+def resolve_or_preexecute_active_suno_packet(bus: dict = None, target_duration_sec: float = 0.0) -> dict:
+    bus_aud_low = str(bus.get('audio_soundtrack_mode', '') or '').strip().lower() if isinstance(bus, dict) else ''
+    if isinstance(bus, dict):
+        if bool(bus.get('suno_bypassed', False)) or bool(bus.get('bypass_suno_music', False)):
+            _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
+            bus['suno_bypassed'] = True
+            bus.pop('suno_music_studio', None)
+            return {}
+        if isinstance(bus.get('suno_music_studio'), dict) and bus['suno_music_studio'].get('active'):
+            pkt = dict(bus['suno_music_studio'])
+            pkt_mod = str(pkt.get('audio_modality', '')).upper()
+            pkt_is_inst = bool(pkt.get('instrumental_only', False)) or pkt_mod == 'INSTRUMENTAL_MUSIC'
+            pkt_is_speech_or_ref = (pkt_mod == 'SPOKEN_WORD') or bool(pkt.get('is_reference_video_audio', False))
+            pkt_wired = bool(bus.get('suno_wired_active', False) or pkt.get('suno_wired_active', False))
+            pkt_allows_bgm = pkt_is_inst or (not bool(pkt.get('wants_lipsync', True))) or pkt_wired or bool(pkt.get('is_reference_video_audio', False))
+            if (bus_aud_low.startswith(('sfx_only', 'sfx_and_speech')) or ('no_music' in bus_aud_low)) and not pkt_is_speech_or_ref and not pkt_wired:
+                _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
+                bus['suno_bypassed'] = True
+                bus.pop('suno_music_studio', None)
+                return {}
+            if bus_aud_low.startswith('instrumental_bgm') and not pkt_allows_bgm:
+                bus['suno_bypassed'] = True
+                bus.pop('suno_music_studio', None)
+                return {}
+            if bus_aud_low.startswith('instrumental_bgm'):
+                pkt['wants_lipsync'] = False
+            if target_duration_sec > 0.0 and not bool(pkt.get('lock_video_duration')) and not bool(pkt.get('is_reference_video_audio', False)):
+                pkt = reslice_suno_packet_to_duration(pkt, target_duration_sec)
+            bus['suno_music_studio'] = pkt
+            return pkt
+    try:
+        from server import PromptServer
+        ps = getattr(PromptServer, 'instance', None)
+        pq = getattr(ps, 'prompt_queue', None) if ps is not None else None
+        running = getattr(pq, 'currently_running', None) if pq is not None else None
+        if isinstance(running, dict) and len(running) > 0:
+            active_item = next(iter(running.values()))
+            prompt_graph = None
+            if isinstance(active_item, (list, tuple)):
+                for elem in active_item:
+                    if isinstance(elem, dict) and any(isinstance(v, dict) and 'class_type' in v for v in elem.values()):
+                        prompt_graph = elem
                         break
-                if suno_node_inputs is None:
+            elif hasattr(active_item, 'prompt') and isinstance(getattr(active_item, 'prompt'), dict):
+                prompt_graph = getattr(active_item, 'prompt')
+            if isinstance(prompt_graph, dict):
+                suno_node_id = None
+                suno_node_inputs = None
+                sw_disables_suno = False
+                for nid_k, node_def in prompt_graph.items():
+                    if not isinstance(node_def, dict):
+                        continue
+                    ct = str(node_def.get('class_type', '') or '')
+                    n_inp = node_def.get('inputs') if isinstance(node_def.get('inputs'), dict) else {}
+                    if 'PipelineSwitchboard' in ct or 'EZ_14' in ct:
+                        if n_inp.get('enable_suno_music_12') is False:
+                            sw_disables_suno = True
+                    if 'SunoMusic' in ct or 'EZ_12' in ct or 'Suno_Music' in ct:
+                        suno_node_id = str(nid_k)
+                        suno_node_inputs = n_inp
+                suno_is_wired_downstream = False
+                if suno_node_id is not None:
+                    for other_id, other_def in prompt_graph.items():
+                        if str(other_id) == suno_node_id or not isinstance(other_def, dict):
+                            continue
+                        o_inp = other_def.get('inputs') if isinstance(other_def.get('inputs'), dict) else {}
+                        for val_in in o_inp.values():
+                            if isinstance(val_in, (list, tuple)) and len(val_in) >= 1 and str(val_in[0]) == suno_node_id:
+                                suno_is_wired_downstream = True
+                                break
+                        if suno_is_wired_downstream:
+                            break
+                if sw_disables_suno or suno_node_inputs is None or not suno_is_wired_downstream:
                     _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
                     if isinstance(bus, dict):
                         bus['suno_bypassed'] = True
+                        bus.pop('suno_music_studio', None)
+                        bus.pop('suno_wired_active', None)
                     return {}
                 src_m = str(suno_node_inputs.get('source_mode', '') or '').strip()
                 if src_m.lower().startswith('bypass'):
                     _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
                     if isinstance(bus, dict):
                         bus['suno_bypassed'] = True
+                        bus.pop('suno_music_studio', None)
+                        bus.pop('suno_wired_active', None)
                     return {}
                 eff_dur = float(target_duration_sec or (bus.get('duration_seconds', 0.0) if isinstance(bus, dict) else 0.0) or suno_node_inputs.get('custom_duration_sec', 20.0) or 20.0)
                 cached_p = get_active_suno_session_packet()
-                url_val = str(suno_node_inputs.get('suno_song_url_or_id', '') or '').strip()
-                loc_val = str(suno_node_inputs.get('local_audio_file', '') or '').strip()
-                cpath_val = str(suno_node_inputs.get('custom_audio_path', '') or '').strip()
-                off_val = float(suno_node_inputs.get('start_offset_sec', 0.0) or 0.0)
-                if cached_p.get('active') and abs(float(cached_p.get('start_offset_sec', 0.0)) - off_val) < 0.05:
-                    if target_duration_sec > 0.0 and not bool(cached_p.get('lock_video_duration')):
-                        return reslice_suno_packet_to_duration(cached_p, target_duration_sec)
-                    return cached_p
+                url_val = str(suno_node_inputs.get('suno_song_url_or_id', '') or '').strip() if not isinstance(suno_node_inputs.get('suno_song_url_or_id'), list) else ''
+                loc_val = str(suno_node_inputs.get('local_audio_file', '') or '').strip() if not isinstance(suno_node_inputs.get('local_audio_file'), list) else ''
+                cpath_val = str(suno_node_inputs.get('custom_audio_path', '') or '').strip() if not isinstance(suno_node_inputs.get('custom_audio_path'), list) else ''
+                inst_val = bool(suno_node_inputs.get('instrumental_only', False)) if not isinstance(suno_node_inputs.get('instrumental_only'), list) else False
+                off_val = float(suno_node_inputs.get('start_offset_sec', 0.0) or 0.0) if not isinstance(suno_node_inputs.get('start_offset_sec'), list) else 0.0
+                lyr_val = str(suno_node_inputs.get('lyrics_or_prompt', '') or '') if not isinstance(suno_node_inputs.get('lyrics_or_prompt'), list) else ''
+                tag_val = str(suno_node_inputs.get('song_style_tags', '') or '') if not isinstance(suno_node_inputs.get('song_style_tags'), list) else ''
+                perf_val = str(suno_node_inputs.get('performance_mode', SUNO_PERFORMANCE_MODES[0]) or SUNO_PERFORMANCE_MODES[0]) if not isinstance(suno_node_inputs.get('performance_mode'), list) else SUNO_PERFORMANCE_MODES[0]
+                mv_mode_val = str(suno_node_inputs.get('lyrics_to_mv_prompt_mode', SUNO_LYRICS_MV_PROMPT_MODES[0]) or SUNO_LYRICS_MV_PROMPT_MODES[0]) if not isinstance(suno_node_inputs.get('lyrics_to_mv_prompt_mode'), list) else SUNO_LYRICS_MV_PROMPT_MODES[0]
+                has_ref_sig, gen_m_sig = _detect_active_reference_and_gen_mode_from_bus_or_graph(bus)
+                meta_hash = hashlib.md5(f'{lyr_val.strip()}|{tag_val.strip()}|{perf_val}|{mv_mode_val}|{int(has_ref_sig)}|{gen_m_sig[:3].upper()}'.encode('utf-8')).hexdigest()[:10]
+                cur_sig = f'{src_m or SUNO_SOURCE_MODES[0]}|{url_val}|{loc_val}|{cpath_val}|{inst_val}|{meta_hash}'
+                loc_has_media = bool(loc_val and not loc_val.startswith('None') and not loc_val.startswith('('))
+                api_key_val = str(suno_node_inputs.get('suno_api_key', '') or '').strip() if not isinstance(suno_node_inputs.get('suno_api_key'), list) else ''
+                has_graph_media = bool(url_val or loc_has_media or cpath_val or ((src_m or '').lower().startswith('suno api') and api_key_val))
+                if (bus_aud_low.startswith(('sfx_only', 'sfx_and_speech')) or ('no_music' in bus_aud_low)) and not has_graph_media:
+                    _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
+                    if isinstance(bus, dict):
+                        bus['suno_bypassed'] = True
+                        bus.pop('suno_music_studio', None)
+                        bus.pop('suno_wired_active', None)
+                    return {}
+                if cached_p.get('active') and cached_p.get('request_signature') == cur_sig and abs(float(cached_p.get('start_offset_sec', 0.0)) - off_val) < 0.05:
+                    ret_cached = dict(cached_p)
+                    ret_cached['suno_wired_active'] = True
+                    if bus_aud_low.startswith('instrumental_bgm'):
+                        ret_cached['wants_lipsync'] = False
+                    if isinstance(bus, dict):
+                        bus['suno_wired_active'] = True
+                        bus['suno_bypassed'] = False
+                    if target_duration_sec > 0.0 and not bool(ret_cached.get('lock_video_duration')):
+                        return reslice_suno_packet_to_duration(ret_cached, target_duration_sec)
+                    return ret_cached
                 sim_bus = dict(bus) if isinstance(bus, dict) else {}
+                if has_graph_media and (bus_aud_low.startswith(('sfx_only', 'sfx_and_speech')) or ('no_music' in bus_aud_low)):
+                    sim_bus['audio_soundtrack_mode'] = 'auto_from_prompt_or_suno (Auto from Prompt / Suno [12])'
                 if eff_dur > 0.0:
                     sim_bus['duration_seconds'] = eff_dur
                 _, _, _, _, out_bus, _ = execute_suno_music_video_studio(
                     source_mode=src_m or SUNO_SOURCE_MODES[0],
-                    performance_mode=str(suno_node_inputs.get('performance_mode', SUNO_PERFORMANCE_MODES[0]) or SUNO_PERFORMANCE_MODES[0]),
+                    performance_mode=perf_val,
                     duration_sync_mode=str(suno_node_inputs.get('duration_sync_mode', SUNO_DURATION_SYNC_MODES[0]) or SUNO_DURATION_SYNC_MODES[0]),
-                    local_audio_file=loc_val if not isinstance(suno_node_inputs.get('local_audio_file'), list) else '',
-                    suno_song_url_or_id=url_val if not isinstance(suno_node_inputs.get('suno_song_url_or_id'), list) else '',
-                    custom_audio_path=cpath_val if not isinstance(suno_node_inputs.get('custom_audio_path'), list) else '',
-                    start_offset_sec=off_val if not isinstance(suno_node_inputs.get('start_offset_sec'), list) else 0.0,
+                    local_audio_file=loc_val,
+                    suno_song_url_or_id=url_val,
+                    custom_audio_path=cpath_val,
+                    start_offset_sec=off_val,
                     custom_duration_sec=float(suno_node_inputs.get('custom_duration_sec', 20.0) or 20.0) if not isinstance(suno_node_inputs.get('custom_duration_sec'), list) else 20.0,
                     suno_model=str(suno_node_inputs.get('suno_model', SUNO_MODEL_PRESETS[0]) or SUNO_MODEL_PRESETS[0]),
-                    song_style_tags=str(suno_node_inputs.get('song_style_tags', '') or '') if not isinstance(suno_node_inputs.get('song_style_tags'), list) else '',
-                    lyrics_or_prompt=str(suno_node_inputs.get('lyrics_or_prompt', '') or '') if not isinstance(suno_node_inputs.get('lyrics_or_prompt'), list) else '',
-                    instrumental_only=bool(suno_node_inputs.get('instrumental_only', False)) if not isinstance(suno_node_inputs.get('instrumental_only'), list) else False,
+                    song_style_tags=tag_val,
+                    lyrics_or_prompt=lyr_val,
+                    instrumental_only=inst_val,
                     suno_api_endpoint=str(suno_node_inputs.get('suno_api_endpoint', 'https://api.sunoapi.org/api/v1/generate') or ''),
-                    suno_api_key=str(suno_node_inputs.get('suno_api_key', '') or ''),
+                    suno_api_key=api_key_val,
                     cinematrix_bus=sim_bus,
+                    lyrics_to_mv_prompt_mode=mv_mode_val,
                 )
                 if isinstance(out_bus, dict) and isinstance(out_bus.get('suno_music_studio'), dict) and out_bus['suno_music_studio'].get('active'):
-                    return dict(out_bus['suno_music_studio'])
+                    ret_pkt = dict(out_bus['suno_music_studio'])
+                    ret_pkt['suno_wired_active'] = True
+                    if bus_aud_low.startswith('instrumental_bgm'):
+                        ret_pkt['wants_lipsync'] = False
+                    if isinstance(bus, dict):
+                        bus['suno_wired_active'] = True
+                        bus['suno_bypassed'] = False
+                    return ret_pkt
     except Exception:
         pass
-    if isinstance(bus, dict) and bool(bus.get('suno_bypassed', False)):
+    if isinstance(bus, dict) and (bus_aud_low.startswith(('sfx_only', 'sfx_and_speech')) or ('no_music' in bus_aud_low)):
+        _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
+        bus['suno_bypassed'] = True
+        bus.pop('suno_music_studio', None)
         return {}
-    return get_active_suno_session_packet()
+    if isinstance(bus, dict) and (bool(bus.get('suno_bypassed', False)) or bool(bus.get('bypass_suno_music', False)) or not bool(bus.get('suno_wired_active', False))):
+        return {}
+    fallback_pkt = get_active_suno_session_packet()
+    if isinstance(bus, dict) and fallback_pkt.get('active'):
+        fb_aud_low = str(bus.get('audio_soundtrack_mode', '') or '').strip().lower()
+        fb_is_inst = bool(fallback_pkt.get('instrumental_only', False)) or str(fallback_pkt.get('audio_modality', '')).upper() == 'INSTRUMENTAL_MUSIC'
+        fb_wired = bool(bus.get('suno_wired_active', False) or fallback_pkt.get('suno_wired_active', False))
+        fb_allows_bgm = fb_is_inst or (not bool(fallback_pkt.get('wants_lipsync', True))) or fb_wired or bool(fallback_pkt.get('is_reference_video_audio', False))
+        if fb_aud_low.startswith('instrumental_bgm') and not fb_allows_bgm:
+            bus['suno_bypassed'] = True
+            return {}
+        if fb_aud_low.startswith('instrumental_bgm'):
+            fallback_pkt = dict(fallback_pkt)
+            fallback_pkt['wants_lipsync'] = False
+    return fallback_pkt
 
 
 def execute_suno_music_video_studio(
@@ -1121,6 +1706,7 @@ def execute_suno_music_video_studio(
     suno_api_endpoint: str = 'https://api.sunoapi.org/api/v1/generate',
     suno_api_key: str = '',
     cinematrix_bus: dict = None,
+    lyrics_to_mv_prompt_mode: str = SUNO_LYRICS_MV_PROMPT_MODES[0],
 ) -> tuple:
     bus = dict(cinematrix_bus) if isinstance(cinematrix_bus, dict) else {}
     has_suno_link = bool(str(suno_song_url_or_id or '').strip())
@@ -1130,6 +1716,12 @@ def execute_suno_music_video_studio(
         or (loc_file_str and not loc_file_str.startswith('None') and not loc_file_str.startswith('('))
     )
     eff_source_mode = str(source_mode or '').strip()
+    has_explicit_suno_media = (
+        has_suno_link
+        or has_local_override
+        or (eff_source_mode.lower().startswith('suno api') and bool(str(suno_api_key or '').strip()))
+    )
+    explicit_bus_bypass = bool(bus.get('suno_bypassed', False) or bus.get('bypass_suno_music', False))
     timeline_aud_mode = str(bus.get('audio_soundtrack_mode', '') or '').strip().lower()
     if not timeline_aud_mode:
         try:
@@ -1154,13 +1746,12 @@ def execute_suno_music_video_studio(
                         break
         except Exception:
             pass
-    if timeline_aud_mode.startswith(('sfx_only', 'sfx_and_speech')) or 'no_music' in timeline_aud_mode:
+    if (timeline_aud_mode.startswith(('sfx_only', 'sfx_and_speech')) or 'no_music' in timeline_aud_mode) and (explicit_bus_bypass or not has_explicit_suno_media):
         eff_source_mode = 'Bypass / Off (Standard Video)'
-    elif timeline_aud_mode.startswith(('instrumental_bgm', 'bgm_with_vocals', 'auto_from_prompt_or_suno')) and eff_source_mode.lower().startswith('bypass'):
-        eff_source_mode = 'Suno Song URL or ID (Auto-Fetch Audio + Lyrics)'
 
     def _return_clean_bypass(status_msg: str):
         bus.pop('suno_music_studio', None)
+        bus.pop('suno_wired_active', None)
         bus['suno_bypassed'] = True
         _ACTIVE_SUNO_SESSION_CACHE['packet'] = None
         empty_audio = {'waveform': torch.zeros((1, 2, 32000), dtype=torch.float32), 'sample_rate': 32000}
@@ -1178,6 +1769,7 @@ def execute_suno_music_video_studio(
             'source_name': '',
             'lyrics': '',
             'tags': '',
+            'music_video_prompt': '',
         }
         return (empty_audio, '', '', 0.0, bus, ui_meta)
 
@@ -1272,6 +1864,7 @@ def execute_suno_music_video_studio(
         if (is_inst_track and str(performance_mode or '').startswith('Lead_Vocal_LipSync'))
         else performance_mode
     )
+    bus_cont_hint = str(bus.get('resolved_scene_continuity_mode') or bus.get('scene_continuity_mode') or '').strip()
     analysis = _analyze_waveform_bpm_and_acts(
         waveform_32k=waveform_32k,
         duration_sec=actual_dur,
@@ -1279,26 +1872,50 @@ def execute_suno_music_video_studio(
         performance_mode=eff_perf_mode,
         song_style_tags=eff_tags,
         song_title=song_title,
+        continuity_hint=bus_cont_hint,
     )
     viseme_env_4d = extract_4band_viseme_and_beat_envelope(waveform_32k, sr=int(sr_32k), fps=24.0)
+    eff_mv_mode = str(lyrics_to_mv_prompt_mode or SUNO_LYRICS_MV_PROMPT_MODES[0]).strip()
+    has_bus_ref, resolved_gen_m = _detect_active_reference_and_gen_mode_from_bus_or_graph(bus)
+    mv_compiled = (
+        compile_music_video_prompt_from_lyrics(
+            lyrics_or_prompt=eff_lyrics,
+            song_style_tags=eff_tags,
+            song_title=song_title,
+            performance_mode=eff_perf_mode,
+            duration_sec=actual_dur,
+            bpm=float(analysis['bpm']),
+            start_offset_sec=float(start_offset_sec or 0.0),
+            mv_visual_style='auto',
+            has_reference_subject=has_bus_ref,
+            use_llm=False,
+        )
+        if (not eff_mv_mode.lower().startswith('off') and (eff_lyrics or eff_tags))
+        else {'mv_prompt': '', 'visual_motifs': [], 'section_breakdown': []}
+    )
+    compiled_mv_prompt = str(mv_compiled.get('mv_prompt', '') or '').strip()
+    meta_sig_hash = hashlib.md5(f'{str(lyrics_or_prompt or "").strip()}|{str(song_style_tags or "").strip()}|{performance_mode}|{eff_mv_mode}|{int(has_bus_ref)}|{resolved_gen_m[:3].upper()}'.encode('utf-8')).hexdigest()[:10]
     suno_packet = {
         'active': True,
+        'suno_wired_active': True,
         'source_mode': str(source_mode),
         'performance_mode': str(eff_perf_mode),
         'duration_sync_mode': sync_mode_str,
+        'lyrics_to_mv_prompt_mode': eff_mv_mode,
         'lock_video_duration': bool(lock_video_dur),
         'wants_lipsync': bool(analysis['wants_lipsync']) and not is_inst_track,
         'instrumental_only': bool(is_inst_track),
         'song_title': str(song_title or (src_path.stem if src_path and src_path.name else 'Suno_Track')),
         'song_style_tags': str(eff_tags),
         'lyrics_or_prompt': str(eff_lyrics),
+        'music_video_prompt': compiled_mv_prompt,
         'bpm': float(analysis['bpm']),
         'beat_times': list(analysis['beat_times']),
         'acts': list(analysis['acts']),
         'shot_lyrics': list(analysis.get('shot_lyrics', [])),
         'shot_vocal_cues': list(analysis.get('shot_vocal_cues', [])),
         'prompt_injection': str(analysis['prompt_injection']),
-        'auto_scene_prompt': str(analysis['auto_scene_prompt']),
+        'auto_scene_prompt': str(compiled_mv_prompt or analysis['auto_scene_prompt']),
         'audio_modality': str(analysis['audio_modality']),
         'voice_profile': str(analysis['voice_profile']),
         'master_wav_path': str(master_wav),
@@ -1308,9 +1925,15 @@ def execute_suno_music_video_studio(
         'sample_rate_32k': int(sr_32k),
         'duration_sec': round(float(actual_dur), 2),
         'start_offset_sec': float(start_offset_sec or 0.0),
+        'audio_hash': hashlib.md5(f'{master_wav}|{compiled_mv_prompt}'.encode('utf-8')).hexdigest()[:12],
+        'request_signature': f'{source_mode}|{str(suno_song_url_or_id or "").strip()}|{loc_file_str}|{str(custom_audio_path or "").strip()}|{bool(instrumental_only)}|{meta_sig_hash}',
     }
     _ACTIVE_SUNO_SESSION_CACHE['packet'] = dict(suno_packet)
     bus['suno_music_studio'] = suno_packet
+    bus['suno_wired_active'] = True
+    cur_bus_aud_low = str(bus.get('audio_soundtrack_mode', '') or '').strip().lower()
+    if cur_bus_aud_low.startswith(('sfx_only', 'sfx_and_speech')) or 'no_music' in cur_bus_aud_low:
+        bus['audio_soundtrack_mode'] = 'auto_from_prompt_or_suno (Auto from Prompt / Suno [12])'
     if lock_video_dur:
         bus['duration_seconds'] = round(float(actual_dur), 2)
         bus['master_duration'] = f'{int(round(actual_dur))}-second'
@@ -1327,6 +1950,7 @@ def execute_suno_music_video_studio(
         'source_name': str(song_title or (src_path.name if src_path and src_path.name else master_wav.name)),
         'lyrics': str(eff_lyrics or analysis['auto_scene_prompt']),
         'tags': str(eff_tags),
+        'music_video_prompt': compiled_mv_prompt or str(analysis['auto_scene_prompt']),
     }
     return (comfy_audio, str(analysis['prompt_injection']), str(eff_lyrics or analysis['auto_scene_prompt']), float(analysis['bpm']), bus, ui_meta)
 
@@ -1348,12 +1972,85 @@ def register_suno_promptserver_routes() -> None:
                 if not url_or_id:
                     return web.json_response({'status': 'empty', 'tags': '', 'lyrics': '', 'title': ''})
                 src_p, lyr, tags, title = await asyncio.to_thread(_fetch_suno_song_by_url_or_id, url_or_id)
+                preview_filename = ''
+                preview_dur = 20.0
+                if src_p and str(src_p).strip() and src_p.exists() and src_p.is_file():
+                    try:
+                        p_wav, _, p_dur, _ = await asyncio.to_thread(_decode_and_slice_audio_to_wav, src_p, 0.0, 45.0)
+                        if p_wav and p_wav.exists():
+                            preview_filename = str(p_wav.name)
+                            preview_dur = round(float(p_dur or 20.0), 2)
+                    except Exception:
+                        preview_filename = ''
                 return web.json_response({
                     'status': 'ok',
                     'title': str(title or ''),
                     'tags': str(tags or ''),
                     'lyrics': _clean_suno_lyrics_str(lyr),
                     'cached_file': str(src_p.name) if src_p and src_p.name else '',
+                    'filename': preview_filename,
+                    'type': 'temp',
+                    'duration_sec': preview_dur,
+                })
+            except Exception as exc:
+                return web.json_response({'status': 'error', 'message': str(exc)}, status=500)
+
+        @PromptServer.instance.routes.post('/ez_cinematrix/suno/compile_mv_prompt')
+        async def _ez_suno_compile_mv_prompt(request):
+            try:
+                body = await request.json()
+                url_or_id = str(body.get('suno_song_url_or_id') or '').strip()
+                lyr = str(body.get('lyrics_or_prompt') or '').strip()
+                tags = str(body.get('song_style_tags') or '').strip()
+                title = str(body.get('song_title') or '').strip()
+                perf_m = str(body.get('performance_mode') or SUNO_PERFORMANCE_MODES[0])
+                dur_s = float(body.get('custom_duration_sec') or 20.0)
+                off_s = float(body.get('start_offset_sec') or 0.0)
+                mv_style = str(body.get('mv_visual_style') or 'auto')
+                lm_ep = str(body.get('lm_studio_endpoint') or '')
+                vlm_m = str(body.get('vlm_model_name') or '')
+                has_ref = bool(body.get('has_reference_subject', False))
+                use_llm = bool(body.get('use_llm', True))
+                if not lyr and url_or_id:
+                    _, fetched_lyr, fetched_tags, fetched_title = await asyncio.to_thread(_fetch_suno_song_by_url_or_id, url_or_id)
+                    if fetched_lyr:
+                        lyr = _clean_suno_lyrics_str(fetched_lyr)
+                    if fetched_tags and not tags:
+                        tags = _decode_unicode_escapes(fetched_tags)
+                    if fetched_title and not title:
+                        title = str(fetched_title)
+                if not lyr and not tags:
+                    return web.json_response({
+                        'status': 'empty',
+                        'message': 'Skriv eller hämta låttext (eller stiltaggar) i Suno [12] först.',
+                        'mv_prompt': '',
+                    })
+                compiled = await asyncio.to_thread(
+                    compile_music_video_prompt_from_lyrics,
+                    lyr,
+                    tags,
+                    title,
+                    perf_m,
+                    dur_s,
+                    124.0,
+                    off_s,
+                    mv_style,
+                    lm_ep,
+                    vlm_m,
+                    has_ref,
+                    use_llm,
+                )
+                return web.json_response({
+                    'status': 'ok',
+                    'mv_prompt': compiled['mv_prompt'],
+                    'lyrics': _clean_suno_lyrics_str(lyr),
+                    'tags': tags,
+                    'title': title,
+                    'used_llm': compiled['used_llm'],
+                    'is_locked_stage': compiled['is_locked_stage'],
+                    'recommended_continuity_mode': compiled['recommended_continuity_mode'],
+                    'recommended_audio_mode': compiled['recommended_audio_mode'],
+                    'visual_motifs': compiled['visual_motifs'],
                 })
             except Exception as exc:
                 return web.json_response({'status': 'error', 'message': str(exc)}, status=500)

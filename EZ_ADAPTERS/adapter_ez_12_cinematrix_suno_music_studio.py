@@ -4,9 +4,11 @@ from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import (
     SUNO_PERFORMANCE_MODES,
     SUNO_DURATION_SYNC_MODES,
     SUNO_MODEL_PRESETS,
+    SUNO_LYRICS_MV_PROMPT_MODES,
     discover_local_audio_files,
     extract_4band_viseme_and_beat_envelope,
     reslice_suno_packet_to_duration,
+    compile_music_video_prompt_from_lyrics,
     execute_suno_music_video_studio,
 )
 
@@ -31,6 +33,7 @@ class EzCinematrixSunoMusicStudioAdapter:
         suno_api_endpoint: str = 'https://api.sunoapi.org/api/v1/generate',
         suno_api_key: str = '',
         cinematrix_bus=None,
+        lyrics_to_mv_prompt_mode: str = SUNO_LYRICS_MV_PROMPT_MODES[0],
     ):
         comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus, ui_meta = execute_suno_music_video_studio(
             source_mode=source_mode,
@@ -48,8 +51,10 @@ class EzCinematrixSunoMusicStudioAdapter:
             suno_api_endpoint=suno_api_endpoint,
             suno_api_key=suno_api_key,
             cinematrix_bus=cinematrix_bus if isinstance(cinematrix_bus, dict) else None,
+            lyrics_to_mv_prompt_mode=lyrics_to_mv_prompt_mode,
         )
+        mv_prompt_out = str((ui_meta or {}).get('music_video_prompt', '') or '')
         return {
             'ui': {'ez_suno_studio': [ui_meta]},
-            'result': (comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus),
+            'result': (comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus, mv_prompt_out),
         }

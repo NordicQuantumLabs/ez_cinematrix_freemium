@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from ..EZ_ENGINES.engine_ez_04_cinematrix_krea2_sampler import _sigma_schedule, _percent_schedule_index, _nearest_schedule_index, build_three_stage_sigma_triplet, _zero_out_conditioning, _maybe_upscale_latent, _create_empty_krea2_latent, _apply_tier_optimized_native_controlnet, _evict_stage1_controlnet_from_vram, sample_stage_with_sigmas, _gaussian_blur_2d, _capsule_sdf_2d, _detect_skeletal_keypoints_rcnn, _compute_neural_anatomy_zones, compute_downscaled_latent_anatomy_zones, _render_anatomy_preview_bhwc, _stabilize_latent_anatomy_outliers, _anchor_original_style_latent, _anchor_orc_tusk_mouth_latent, _apply_2d_cel_and_ink_stylization_bchw, _detect_crimson_orc_reference_bhwc, _precondition_i2i_source_for_style_bhwc, _restore_i2i_orc_tusks_bhwc, _harmonize_2d_i2i_skin_albedo_bhwc, _blend_i2i_reference_beauty_bhwc, _apply_live_action_photographic_physics_bhwc, _apply_frequency_separation_polish, _compose_multi_reference_canvas, _compute_krea2_generation_signature, _try_load_cached_krea2_keyframe, _store_cached_krea2_keyframe, _resolve_pipeline_video_model_metadata, _sanitize_bus_for_video_handoff, _resolve_date_subfolder_path, UPSCALE_METHODS, DATE_FOLDER_FORMAT_PRESETS, _KEYPOINT_RCNN_CACHE, _KREA2_KEYFRAME_VAULT
+from ..EZ_ENGINES.engine_ez_04_cinematrix_krea2_sampler import _sigma_schedule, _percent_schedule_index, _nearest_schedule_index, build_three_stage_sigma_triplet, _zero_out_conditioning, attach_native_reference_latents_to_conditioning, _maybe_upscale_latent, _create_empty_krea2_latent, _apply_tier_optimized_native_controlnet, _evict_stage1_controlnet_from_vram, apply_normalized_attention_guidance, attach_nag_model_wrapper, sample_stage_with_sigmas, _gaussian_blur_2d, _capsule_sdf_2d, _detect_skeletal_keypoints_rcnn, _compute_neural_anatomy_zones, compute_downscaled_latent_anatomy_zones, _render_anatomy_preview_bhwc, _stabilize_latent_anatomy_outliers, _anchor_original_style_latent, _anchor_orc_tusk_mouth_latent, _apply_2d_cel_and_ink_stylization_bchw, _detect_crimson_orc_reference_bhwc, _apply_frequency_separation_polish, _compose_multi_reference_canvas, _build_slot1_pose_background_preserve_noise_mask, _compute_face_foreground_occlusion_shield_bchw, _apply_zero_ghost_slot2_face_identity_swap_bhwc, _run_krea2_adetailer_face_refine_pass_bhwc, _compute_krea2_generation_signature, _try_load_cached_krea2_keyframe, _store_cached_krea2_keyframe, _resolve_pipeline_video_model_metadata, _sanitize_bus_for_video_handoff, _resolve_date_subfolder_path, _resolve_metadata_export_policy, _format_metadata_as_text, UPSCALE_METHODS, DATE_FOLDER_FORMAT_PRESETS, METADATA_SAVE_MODE_PRESETS, METADATA_STORAGE_PRESETS, _KEYPOINT_RCNN_CACHE, _KREA2_KEYFRAME_VAULT
 
 import math
 import gc
@@ -12,11 +12,184 @@ import comfy.utils
 import latent_preview
 import nodes
 
+def _clamp_sdxl_4ch_resolution_pair(width: int, height: int, max_area: int = 1380000, target_area: int = 1100000) -> tuple:
+    w_in = int(width or 0)
+    h_in = int(height or 0)
+    if w_in <= 0 or h_in <= 0 or (w_in * h_in) <= int(max_area):
+        return (w_in, h_in, False)
+    scale = math.sqrt(float(target_area) / float(max(1, w_in * h_in)))
+    w_clamped = max(512, int(round((float(w_in) * scale) / 16.0) * 16))
+    h_clamped = max(512, int(round((float(h_in) * scale) / 16.0) * 16))
+    return (w_clamped, h_clamped, True)
+
+
+def _apply_beginner_multi_arch_sampler_autopilot(
+    img_arch: str,
+    style_low: str,
+    stage1_steps: int,
+    stage1_cfg: float,
+    stage1_sampler_name: str,
+    stage1_scheduler: str,
+    stage2_steps: int,
+    stage2_cfg: float,
+    handoff_percent: float,
+    final_width: int,
+    final_height: int,
+    is_baked_img_turbo: bool = False,
+    is_sdxl_dmd2: bool = False,
+    is_flux_schnell: bool = False,
+    has_flux_turbo_lora: bool = False,
+    has_moss_turbo_lora: bool = False,
+) -> dict:
+    arch = str(img_arch or 'krea2').strip().lower()
+    s1_steps = int(stage1_steps)
+    s1_cfg = float(stage1_cfg)
+    s1_sampler = str(stage1_sampler_name or 'euler')
+    s1_sched = str(stage1_scheduler or 'beta')
+    s2_steps = int(stage2_steps)
+    s2_cfg = float(stage2_cfg)
+    ho_pct = float(handoff_percent)
+    fw = int(final_width or 0)
+    fh = int(final_height or 0)
+    log_msg = ''
+    is_sdxl_arch = arch in ('illustrious', 'pony', 'sdxl')
+    if is_sdxl_arch:
+        (fw_new, fh_new, did_clamp_res) = _clamp_sdxl_4ch_resolution_pair(fw, fh)
+        if did_clamp_res:
+            fw, fh = fw_new, fh_new
+        if is_sdxl_dmd2:
+            if s1_steps > 14 or s1_cfg > 2.2 or s1_sched in ('beta', 'simple') or s2_steps > 0:
+                s1_steps = min(12, max(6, s1_steps if s1_steps <= 14 else 8))
+                s1_cfg = 1.2 if s1_cfg > 2.2 else s1_cfg
+                s2_steps = 0
+                ho_pct = 100.0
+                if s1_sched in ('beta', 'simple'):
+                    s1_sampler = 'euler_ancestral'
+                    s1_sched = 'normal'
+                log_msg = f'[EZ-04-MULTIARCH-DMD2] ⚡ {arch.upper()} + DMD2/Lightning 4ch -> Single-Stage ({s1_steps} steg, CFG {s1_cfg:.2f}, {s1_sampler}/{s1_sched}, {fw}x{fh}).'
+        elif s1_steps >= 40 or (s1_steps > 12 and s1_cfg <= 3.8) or s1_sched == 'beta' or s2_steps > 0:
+            is_user_low_turbo = (s1_steps <= 12) and (s1_cfg <= 2.2)
+            s1_steps = 28 if (s1_steps >= 40) else s1_steps
+            target_cfg = 4.5 if arch == 'illustrious' else (5.5 if arch == 'pony' else 5.0)
+            if (not is_user_low_turbo) and (s1_cfg <= 3.8 or s1_cfg > 7.5):
+                s1_cfg = target_cfg
+            s2_steps = 0
+            ho_pct = 100.0
+            if s1_sched == 'beta' or (s1_sampler == 'euler' and s1_sched in ('beta', 'simple')):
+                s1_sampler = 'dpmpp_2m_sde' if arch == 'sdxl' else 'euler_ancestral'
+                s1_sched = 'karras'
+            log_msg = f'[EZ-04-MULTIARCH-AUTO] 🎨 {arch.upper()} 4ch -> Optimal Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}, {fw}x{fh}).'
+        elif did_clamp_res:
+            log_msg = f'[EZ-04-MULTIARCH-RES] 📐 {arch.upper()} 4ch -> Skalar ner upplösning till optimal {fw}x{fh} (~1.1 MP) mot kontrastbränning.'
+    elif arch == 'flux':
+        if is_flux_schnell:
+            if s1_steps > 6 or s1_cfg > 1.2 or s2_steps > 0 or s1_sched == 'beta':
+                s1_steps = 4
+                s1_cfg = 1.0
+                s1_sampler = 'euler'
+                s1_sched = 'simple'
+                s2_steps = 0
+                ho_pct = 100.0
+                log_msg = f'[EZ-04-FLUX-SCHNELL] ⚡ FLUX.1 Schnell -> Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}).'
+        elif has_flux_turbo_lora:
+            if s1_steps > 12 or s1_cfg > 1.35 or s2_steps > 0 or s1_sched == 'beta':
+                s1_steps = 8
+                s1_cfg = 1.0
+                s1_sampler = 'euler'
+                s1_sched = 'simple'
+                s2_steps = 0
+                ho_pct = 100.0
+                log_msg = f'[EZ-04-FLUX-TURBO] ⚡ FLUX.1 + Turbo-LoRA -> Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}).'
+        elif s1_steps >= 40 or s1_cfg >= 2.0 or s2_steps > 0 or s1_sched == 'beta':
+            s1_steps = 24 if (s1_steps >= 40) else s1_steps
+            s1_cfg = 1.0 if s1_cfg >= 2.0 else s1_cfg
+            s1_sampler = 'euler' if s1_sched == 'beta' else s1_sampler
+            s1_sched = 'simple' if s1_sched == 'beta' else s1_sched
+            s2_steps = 0
+            ho_pct = 100.0
+            log_msg = f'[EZ-04-FLUX-AUTO] ⚡ FLUX.1 Dev -> Optimal Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}).'
+    elif arch == 'moss_image':
+        if has_moss_turbo_lora:
+            if s1_steps > 12 or s1_cfg > 1.35 or s2_steps > 0 or s1_sched == 'beta' or s1_sampler != 'euler':
+                s1_steps = min(10, max(4, s1_steps if s1_steps <= 10 else 8))
+                s1_cfg = 1.0
+                s1_sampler = 'euler'
+                s1_sched = 'simple' if s1_sched == 'beta' else s1_sched
+                s2_steps = 0
+                ho_pct = 100.0
+                log_msg = f'[EZ-04-MOSS-TURBO] ⚡ MOSS-IMAGE 5B + DMD Turbo -> Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}, AuraFlow Shift 5.0).'
+        elif s1_cfg > 6.5 or s2_steps > 0 or s1_sched == 'beta' or s1_sampler != 'euler':
+            if s1_steps > 12 and (s1_cfg <= 1.5 or s1_cfg > 6.5):
+                s1_cfg = 3.0
+            s1_sampler = 'euler'
+            s1_sched = 'simple' if s1_sched == 'beta' else s1_sched
+            s2_steps = 0
+            ho_pct = 100.0
+            log_msg = f'[EZ-04-MOSS-IMAGE] 🧬 MOSS-IMAGE 5B -> Optimal Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}, AuraFlow Shift 5.0 + SLG L22).'
+    elif arch == 'minimax_image':
+        if s1_steps > 12 or s1_cfg > 1.25 or s2_steps > 0 or s1_sched == 'beta' or s1_sampler != 'euler':
+            s1_steps = min(12, max(4, s1_steps if s1_steps <= 12 else 6))
+            s1_cfg = 1.0
+            s1_sampler = 'euler'
+            s1_sched = 'simple'
+            s2_steps = 0
+            ho_pct = 100.0
+            log_msg = f'[EZ-04-MINIMAX-IMAGE] 🖼️ MINIMAX-H3 IMAGE 24ch -> Optimal Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}).'
+    elif arch == 'qwen_image':
+        if not is_baked_img_turbo and (s1_steps >= 40 or s2_steps > 0 or s1_sched == 'beta'):
+            s1_steps = 24 if s1_steps >= 40 else s1_steps
+            s1_cfg = 2.5 if s1_cfg >= 2.8 else s1_cfg
+            s1_sched = 'simple' if s1_sched == 'beta' else s1_sched
+            s2_steps = 0
+            ho_pct = 100.0
+            log_msg = f'[EZ-04-QWEN-AUTO] 🎨 QWEN-IMAGE -> Optimal Single-Stage ({s1_steps} steg, CFG {s1_cfg:.1f}, {s1_sampler}/{s1_sched}).'
+    elif is_baked_img_turbo and style_low not in ('cartoonish', 'anime'):
+        target_s1_t = min(8, max(7, s1_steps if s1_steps <= 10 else 8))
+        if s1_cfg > 1.35 or s1_steps > 10 or s1_sched == 'beta':
+            log_msg = f'[EZ-04-TURBO-GUARD] ⚡ Inbakad Krea 2 Turbo aktiv -> Justerar automatiskt CFG ({s1_cfg:.2f} -> 1.00), steg ({s1_steps} -> {target_s1_t}) och scheduler ({s1_sched} -> simple) för skarp mikrotextur.'
+        s1_cfg = min(1.15, s1_cfg) if s1_cfg <= 1.35 else 1.0
+        s2_cfg = min(1.15, s2_cfg) if s2_cfg <= 1.35 else 1.0
+        s1_steps = target_s1_t
+        if s1_sched == 'beta':
+            s1_sched = 'simple'
+        if s2_steps > 0:
+            s2_steps = min(6, max(5, s2_steps))
+    return {
+        'stage1_steps': s1_steps,
+        'stage1_cfg': s1_cfg,
+        'stage1_sampler_name': s1_sampler,
+        'stage1_scheduler': s1_sched,
+        'stage2_steps': s2_steps,
+        'stage2_cfg': s2_cfg,
+        'handoff_percent': ho_pct,
+        'final_width': fw,
+        'final_height': fh,
+        'log_msg': log_msg,
+    }
+
+
+def _has_moss_edit_capability_04(active_unet: str = '', active_loras=None, active_turbo: str = '') -> bool:
+    """Returns True ONLY when the active MOSS-Image UNet or an active non-zero LoRA is explicitly trained for native reference_latents editing (prevents transparent double-exposure ghosting on standard T2I MOSS checkpoints)."""
+    edit_tokens = ('edit', 'kontext', 'ostris', 'instruct', 'refmod', 'inpaint', 'i2i_edit', 'imgedit')
+    names = [str(active_unet or ''), str(active_turbo or '')]
+    if isinstance(active_loras, (list, tuple)):
+        for item in active_loras:
+            if isinstance(item, (list, tuple)) and len(item) >= 1:
+                lname = str(item[0] or '').strip()
+                lstr = float(item[1]) if len(item) >= 2 and item[1] is not None else 1.0
+                if lname and lname.lower() != 'none' and abs(lstr) > 1e-04:
+                    names.append(lname)
+            elif isinstance(item, str) and item.strip() and item.strip().lower() != 'none':
+                names.append(item)
+    joined = ' '.join(names).lower()
+    return any(tok in joined for tok in edit_tokens)
+
+
 class EzCinematrixThreeStageAdapter:
     """Adapter executing Krea 2 3-stage sampling (Stage 1 -> Bislerp Upscale -> Stage 2 Turbo -> Stage 3 Polish) and VAE keyframe decoding."""
 
     @staticmethod
-    def run_three_stage(stage1_model, stage2_model, image_vae, source_image, seed, handoff_percent, stage3_handoff_percent, stage1_steps, stage1_cfg, stage1_sampler_name, stage1_scheduler, stage2_steps, stage2_cfg, stage2_sampler_name, stage2_scheduler, final_width, final_height, upscale_method, positive=None, negative=None, image_clip=None, krea2_image_prompt='', adaptive_negative_prompt='', save_keyframe_to_disk=True, save_metadata=True, date_folder_format='YYYY-MM-DD', seed_mode='auto_from_bus_or_local', i2i_denoise=0.75, enable_frequency_polish=True, skin_blur_radius=3.5, skin_texture_strength=1.08, skin_polish_opacity=0.65, anatomy_dock=None, cinematrix_bus=None, **_extra_kwargs):
+    def run_three_stage(stage1_model, stage2_model, image_vae, source_image, seed, handoff_percent, stage3_handoff_percent, stage1_steps, stage1_cfg, stage1_sampler_name, stage1_scheduler, stage2_steps, stage2_cfg, stage2_sampler_name, stage2_scheduler, final_width, final_height, upscale_method, positive=None, negative=None, image_clip=None, krea2_image_prompt='', adaptive_negative_prompt='', save_keyframe_to_disk=True, save_metadata='Save With Metadata (With_Metadata/)', date_folder_format='YYYY-MM-DD', metadata_storage='Embedded + JSON & Text (.json + .txt)', seed_mode='auto_from_bus_or_local', i2i_denoise=0.75, enable_frequency_polish=False, skin_blur_radius=3.5, skin_texture_strength=1.08, skin_polish_opacity=0.65, anatomy_dock=None, cinematrix_bus=None, image_negative_prompt='', enable_nag=False, nag_scale=3.5, nag_tau=2.5, nag_alpha=0.25, **_extra_kwargs):
         from datetime import datetime
         from pathlib import Path
         import numpy as np
@@ -83,23 +256,30 @@ class EzCinematrixThreeStageAdapter:
         style_low = 'original' if (not raw_style or raw_style.startswith('original')) else raw_style
         bus['style_target'] = style_low
         style_slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', style_low).strip('_-') or 'original'
-        default_core_neg = '(text, logo, watermark, signature, censored, mosaic censorship:1.5), 色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, JPEG压缩残留, 丑陋的, 残缺的, 多余的手指, 画得不好的手部, 画得不好的脸部, 畸形的, 毁容的, 形态畸形的肢体, 手指融合, 静止不动的画面, 杂乱的背景, 三条腿, 背景人很多, 倒着走,'
-        if rating_tier == 'sfw':
-            default_core_neg = f'(nsfw, nude, naked, nipples, cum, white cum, milky liquid:1.5), {default_core_neg}'
-        eff_pos_str = str(krea2_image_prompt or bus.get('krea2_image_prompt', '') or '').strip()
-        trig_words = str(bus.get('image_trigger_words', '') or '').strip()
-        if eff_pos_str and trig_words and (trig_words.lower() not in eff_pos_str.lower()):
-            eff_pos_str = f'{trig_words}, {eff_pos_str}'.strip(', ')
         from ..EZ_ENGINES.engine_ez_02_cinematrix_qwenvl_timeline import (
             _parse_subject_age_years,
             _build_age_authority_profile,
             _has_explicit_facial_metal_request,
             _scrub_unrequested_facial_metal,
             _extract_prompt_morphology_profile,
+            _scrub_leaked_reference_slot_meta_from_image_prompt,
+            get_negative_prompt_entry,
+            sanitize_modern_dit_negative_prompt,
         )
+        neg_fb_04 = get_negative_prompt_entry('IMAGE_NEGATIVE', 'fallback')
+        neg_sfw_04 = get_negative_prompt_entry('IMAGE_NEGATIVE', 'sfw_extra') if rating_tier == 'sfw' else ''
+        default_core_neg = ', '.join([p for p in (neg_sfw_04, neg_fb_04) if p])
+        eff_pos_str = str(krea2_image_prompt or bus.get('krea2_image_prompt', '') or '').strip()
+        trig_words = str(bus.get('image_trigger_words', '') or '').strip()
+        if eff_pos_str and trig_words and (trig_words.lower() not in eff_pos_str.lower()):
+            eff_pos_str = f'{trig_words}, {eff_pos_str}'.strip(', ')
+        if eff_pos_str:
+            eff_pos_str = _scrub_leaked_reference_slot_meta_from_image_prompt(eff_pos_str, strip_subject_xml_tags=True)
         wants_face_metal = _has_explicit_facial_metal_request(eff_pos_str)
-        omni_probe_04 = bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {}
-        ref_probe_04 = source_image if (isinstance(source_image, torch.Tensor) and source_image.numel() > 0 and float(source_image.detach().abs().max().item()) > 1e-04) else (omni_probe_04.get('raw_slot1_fullres') if isinstance(omni_probe_04.get('raw_slot1_fullres'), torch.Tensor) else (omni_probe_04.get('master_composite_image') if isinstance(omni_probe_04.get('master_composite_image'), torch.Tensor) else bus.get('ingest_image')))
+        bypass_omni_04 = bool(bus.get('bypass_omni_reference', False))
+        is_explicit_01_t2i_04 = bool(bus.get('canvas_01_executed', False)) and str(bus.get('canvas_01_generation_mode', '') or '').strip().upper().startswith('T2I')
+        omni_probe_04 = {} if (bypass_omni_04 or is_explicit_01_t2i_04) else (bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {})
+        ref_probe_04 = None if is_explicit_01_t2i_04 else (source_image if (isinstance(source_image, torch.Tensor) and source_image.numel() > 0 and float(source_image.detach().abs().max().item()) > 1e-04) else (omni_probe_04.get('raw_slot1_fullres') if isinstance(omni_probe_04.get('raw_slot1_fullres'), torch.Tensor) else (omni_probe_04.get('master_composite_image') if isinstance(omni_probe_04.get('master_composite_image'), torch.Tensor) else bus.get('ingest_image'))))
         raw_user_04 = str(bus.get('raw_user_scene_input', '') or '').strip()
         morph_04 = _extract_prompt_morphology_profile(raw_user_04 if raw_user_04 else eff_pos_str)
         has_orc_tusks_04 = bool(morph_04['has_tusks'])
@@ -150,36 +330,51 @@ class EzCinematrixThreeStageAdapter:
                 eff_pos_str = f'Featuring a {ref_subj_04} with deep crimson-red skin and {feat_04}, {eff_pos_str}'
             elif has_orc_tusks_04 and feat_04 and 'tusk' not in eff_pos_str[:320].lower() and 'boar' not in eff_pos_str[:320].lower():
                 eff_pos_str = f'Featuring {feat_04}, {eff_pos_str}'
-        eff_neg_str = str(adaptive_negative_prompt or bus.get('adaptive_negative_prompt', '') or default_core_neg).strip()
+        explicit_img_neg_in = str(image_negative_prompt or '').strip()
+        bus_img_neg_04 = str(bus.get('image_negative_prompt', '') or '').strip()
+        bus_vid_neg_04 = str(bus.get('video_negative_prompt', '') or bus.get('adaptive_negative_prompt', '') or '').strip()
+        wired_adapt_neg = str(adaptive_negative_prompt or '').strip()
+        if explicit_img_neg_in:
+            eff_neg_str = explicit_img_neg_in
+        elif bus_img_neg_04 and (not wired_adapt_neg or wired_adapt_neg == bus_vid_neg_04):
+            eff_neg_str = bus_img_neg_04
+        else:
+            eff_neg_str = wired_adapt_neg or bus_img_neg_04 or default_core_neg
         if not has_orc_tusks_04 and eff_neg_str:
             eff_neg_str = re.sub(r'(?i)\([^()]*missing\s+tusks[^()]*\),\s*', '', eff_neg_str).strip()
         eff_neg_str = re.sub(r'(?i)\bmale\s+orc\s+face\b', 'masculine male jaw', eff_neg_str)
-        if age_prof_04['neg_tokens'][:24].lower() not in eff_neg_str.lower():
-            eff_neg_str = f"{age_prof_04['neg_tokens']}, {eff_neg_str}"
+        age_neg_clean_04 = sanitize_modern_dit_negative_prompt(age_prof_04['neg_tokens'], strip_audio_video=True, strip_cjk=True, max_terms=6)
+        if age_neg_clean_04 and age_neg_clean_04[:20].lower() not in eff_neg_str.lower():
+            eff_neg_str = f'{age_neg_clean_04}, {eff_neg_str}'
         if has_orc_tusks_04 and 'missing tusks' not in eff_neg_str[:260].lower():
             orc_skin_neg = 'tan human skin, brown human skin, peach human skin, elf without tusks, ' if is_crimson_orc_ref_04 else ''
-            base_tusk_neg = morph_04['neg_guard'].strip('()').split(':')[0] if morph_04['neg_guard'] else 'missing tusks, no tusks, mouth without tusks, hidden tusks, closed lips hiding tusks, human teeth without tusks'
-            eff_neg_str = f'({orc_skin_neg}{base_tusk_neg}:1.95), {eff_neg_str}'
+            base_tusk_neg = sanitize_modern_dit_negative_prompt(morph_04['neg_guard'], strip_audio_video=True, strip_cjk=True) if morph_04['neg_guard'] else 'missing tusks, no tusks, mouth without tusks, hidden tusks, human teeth without tusks'
+            eff_neg_str = f'{orc_skin_neg}{base_tusk_neg}, {eff_neg_str}'
         eff_neg_head_04 = eff_neg_str[:260].lower()
-        if style_low in ('cartoonish', 'anime') and 'photorealistic' not in eff_neg_head_04:
-            eff_neg_str = f'(photorealistic, semi-realistic, 2.5d, 3d shading, soft airbrushed gradients, glossy 3d skin, raw photo, live-action photograph, 3d render, 3d cgi, unreal engine, octane render, rotoscoped photo filter, traced photo, muddy brown colors, double mouth, smudged lips, realistic 3d nose bridge, realistic skin pores, subsurface scattering, 35mm film:1.92), {eff_neg_str}'
-        elif style_low in ('realism', 'cinematic-film-35mm', 'dark-fantasy-real', 'dark-fantasy', 'original') and not any(tok in eff_neg_head_04 for tok in ('semi-realistic', '2d illustration', '2d digital painting')):
-            eff_neg_str = f'(2d illustration, 2d painted, flat 2d, digital painting, fantasy painting, fantasy book cover, wlop style, oil painting, concept art, semi-realistic, stylized 3d, 3d cgi, airbrushed skin, plastic doll skin, smooth porcelain skin, anime, manga, cel-shading, cartoon, cartoonish, lineart:1.95), {eff_neg_str}'
-        elif style_low == 'dark-fantasy-cgi' and not any(tok in eff_neg_head_04 for tok in ('fantasy book cover', '2d digital painting', '2d illustration')):
-            eff_neg_str = f'(2d illustration, 2d painted, flat 2d, 2d digital painting, fantasy book cover, concept art, oil painting, wlop style, painterly brushwork, flat canvas, painted 2d background, raw candid documentary photo, anime, manga, cel-shading, cartoon, cartoonish, lineart:1.90), {eff_neg_str}'
+        style_neg_04 = get_negative_prompt_entry('STYLE_NEGATIVES', style_low)
+        if style_neg_04:
+            style_probe_04 = style_neg_04.split(',')[0].strip().lower()
+            if style_probe_04 and style_probe_04 not in eff_neg_head_04:
+                eff_neg_str = f'{style_neg_04}, {eff_neg_str}' if eff_neg_str else style_neg_04
+        # Always strip SD1.5 (:1.6–:1.95) weight inflation, audio/camera-motion noise, and CJK Wan spam for Krea 2 / Flux / MOSS / Qwen-Image
+        eff_neg_str = sanitize_modern_dit_negative_prompt(eff_neg_str, strip_audio_video=True, strip_cjk=True, max_terms=0 if is_sdxl_arch_04 else 32)
         bus['krea2_image_prompt'] = eff_pos_str
-        bus['adaptive_negative_prompt'] = eff_neg_str
-        omni_b = bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {}
-        has_vid_scene_04 = bool(omni_b.get('has_video_scene_template', False))
+        bus['image_negative_prompt'] = eff_neg_str
+        if not bus.get('adaptive_negative_prompt'):
+            bus['adaptive_negative_prompt'] = eff_neg_str
+        omni_b = {} if bypass_omni_04 else (bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {})
+        has_vid_scene_04 = bool(omni_b.get('has_video_scene_template', False)) and not is_explicit_01_t2i_04
         s5_two_p_04 = bool(omni_b.get('s5_has_two_people', False))
         sat_str_04 = float(bus.get('color_saturation_strength', dock_cfg.get('color_saturation_strength', 0.80)) or 0.80)
         bus['color_saturation_strength'] = sat_str_04
         dock_cfg['color_saturation_strength'] = sat_str_04
         dock_cfg['s5_has_two_people'] = s5_two_p_04
-        has_active_inpaint_mask = isinstance(omni_b.get('inpaint_mask'), torch.Tensor) and omni_b.get('inpaint_mask').numel() > 0
-        has_direct_src = isinstance(source_image, torch.Tensor) and source_image.numel() > 0 and float(source_image.detach().abs().max().item()) > 1e-04
-        has_omni_src = bool(omni_b.get('active') and omni_b.get('has_image_slots', True) and isinstance(omni_b.get('master_composite_image'), torch.Tensor) and float(omni_b['master_composite_image'].detach().abs().max().item()) > 1e-04)
-        is_t2i_mode = (
+        def _valid_px_04(t_cand):
+            return t_cand if (isinstance(t_cand, torch.Tensor) and t_cand.numel() > 0 and float(t_cand.detach().abs().max().item()) > 1e-04) else None
+        has_active_inpaint_mask = (not is_explicit_01_t2i_04) and bool(omni_b.get('has_inpaint_mask', False)) and _valid_px_04(omni_b.get('inpaint_mask')) is not None
+        has_direct_src = (not is_explicit_01_t2i_04) and (_valid_px_04(source_image) is not None)
+        has_omni_src = (not is_explicit_01_t2i_04) and bool(omni_b.get('active') and omni_b.get('has_image_slots', True) and not omni_b.get('suppressed_by_01_t2i', False)) and (_valid_px_04(omni_b.get('master_composite_image')) is not None or _valid_px_04(omni_b.get('raw_slot1_fullres')) is not None)
+        is_t2i_mode = is_explicit_01_t2i_04 or (
             str(bus.get('generation_mode', 'I2I') or 'I2I').upper().startswith('T2I')
             and not bool(bus.get('has_source_image', False))
             and not has_direct_src
@@ -187,45 +382,61 @@ class EzCinematrixThreeStageAdapter:
             and not has_active_inpaint_mask
             and not has_vid_scene_04
         )
-        raw_src = source_image if (has_direct_src and not is_t2i_mode) else (omni_b.get('master_composite_image') if (has_omni_src and not is_t2i_mode) else bus.get('ingest_image'))
-        ref_p = omni_b.get('slot2_person_image') if omni_b.get('active') and omni_b.get('slot2_person_image') is not None else bus.get('ref_image_2_person')
-        ref_c = omni_b.get('slot3_clothing_image') if omni_b.get('active') and omni_b.get('slot3_clothing_image') is not None else bus.get('ref_image_3_clothing')
-        ref_bg = omni_b.get('slot4_background_image') if omni_b.get('active') and omni_b.get('slot4_background_image') is not None else bus.get('ref_image_4_background')
+        if is_t2i_mode:
+            raw_src = None
+            ref_p = None
+            ref_p_full = None
+            ref_c = None
+            ref_bg = None
+        else:
+            omni_src_cand = _valid_px_04(omni_b.get('master_composite_image')) if _valid_px_04(omni_b.get('master_composite_image')) is not None else _valid_px_04(omni_b.get('raw_slot1_fullres'))
+            raw_src = source_image if has_direct_src else (omni_src_cand if (has_omni_src and omni_src_cand is not None) else _valid_px_04(bus.get('ingest_image')))
+            ref_p = _valid_px_04(omni_b.get('slot2_person_image')) if (omni_b.get('active') and _valid_px_04(omni_b.get('slot2_person_image')) is not None) else _valid_px_04(bus.get('ref_image_2_person'))
+            ref_p_full = _valid_px_04(omni_b.get('slot2_raw_fullres_image')) if _valid_px_04(omni_b.get('slot2_raw_fullres_image')) is not None else ref_p
+            ref_c = _valid_px_04(omni_b.get('slot3_clothing_image')) if (omni_b.get('active') and _valid_px_04(omni_b.get('slot3_clothing_image')) is not None) else _valid_px_04(bus.get('ref_image_3_clothing'))
+            ref_bg = _valid_px_04(omni_b.get('slot4_background_image')) if (omni_b.get('active') and _valid_px_04(omni_b.get('slot4_background_image')) is not None) else _valid_px_04(bus.get('ref_image_4_background'))
+        s2_focus_04 = str(omni_b.get('slot2_focus_mode', '') or '').strip().lower()
+        s2_id_str_04 = float(omni_b.get('slot2_identity_strength', 0.88) or 0.88)
+        s2_ad_denoise_04 = float(omni_b.get('slot2_adetailer_denoise', 0.32) or 0.32)
+        has_slot2_single_identity_04 = bool(ref_p is not None and not has_multi_cast_04 and 'dual_subject' not in s2_focus_04)
         s3_ootd_str = float(omni_b.get('slot3_ootd_strength', 0.85) or 0.85)
         s3_pres_nh = bool(omni_b.get('slot3_preserve_neck_and_hands', True))
         s4_relight = float(omni_b.get('slot4_horizon_relight_match', 0.55) or 0.55) if (ref_bg is not None) else 0.0
-        eff_src_img = raw_src if (isinstance(raw_src, torch.Tensor) and raw_src.numel() > 0 and float(raw_src.detach().abs().max().item()) > 1e-04 and not is_t2i_mode) else None
+        eff_src_img = _valid_px_04(raw_src) if not is_t2i_mode else None
         is_baked_img_turbo = bool(bus.get('baked_in_image_turbo', False) or getattr(stage1_model, '_ez_baked_in_turbo', False))
         is_sdxl_dmd2_04 = bool(is_sdxl_arch_04 and (bus.get('sdxl_dmd2_active', False) or getattr(stage1_model, '_ez_sdxl_dmd2_active', False) or getattr(stage1_model, '_ez_baked_sdxl_turbo', False)))
-        if is_sdxl_arch_04:
-            if is_sdxl_dmd2_04:
-                if int(stage1_steps) > 14 or float(stage1_cfg) > 2.2 or str(stage1_scheduler) == 'beta' or int(stage2_steps) > 0:
-                    stage1_steps = min(12, max(6, int(stage1_steps) if int(stage1_steps) <= 14 else 8))
-                    stage1_cfg = 1.2 if float(stage1_cfg) > 2.2 else float(stage1_cfg)
-                    stage2_steps = 0
-                    handoff_percent = 100.0
-                    if str(stage1_sampler_name) == 'euler' and str(stage1_scheduler) == 'beta':
-                        stage1_sampler_name = 'euler_ancestral'
-                        stage1_scheduler = 'normal'
-                    print(f'[EZ-04-ILLUSTRIOUS-DMD2] ⚡ {img_arch_04.upper()} + DMD2/Lightning 4ch aktiv -> Autokonfigurerar Single-Stage ({int(stage1_steps)} steg, CFG {float(stage1_cfg):.2f}, {stage1_sampler_name}/{stage1_scheduler}).')
-            elif int(stage1_steps) >= 40 or float(stage1_cfg) <= 3.8 or str(stage1_scheduler) == 'beta' or (int(stage2_steps) > 0 and float(stage2_cfg) <= 1.5):
-                stage1_steps = 28 if (int(stage1_steps) >= 40 or int(stage1_steps) < 16) else int(stage1_steps)
-                stage1_cfg = (5.5 if img_arch_04 == 'illustrious' else 6.0) if float(stage1_cfg) <= 3.8 else float(stage1_cfg)
-                if int(stage2_steps) > 0 and float(stage2_cfg) <= 1.5:
-                    stage2_steps = 0
-                    handoff_percent = 100.0
-                if str(stage1_sampler_name) == 'euler' and str(stage1_scheduler) == 'beta':
-                    stage1_sampler_name = 'euler_ancestral'
-                    stage1_scheduler = 'karras'
-                print(f'[EZ-04-ILLUSTRIOUS-AUTO] 🎨 {img_arch_04.upper()} 4ch detekterad -> Autokonfigurerar Krea2-parametrar till optimal SDXL Single-Stage ({int(stage1_steps)} steg, CFG {float(stage1_cfg):.1f}, {stage1_sampler_name}/{stage1_scheduler}).')
-        elif is_baked_img_turbo and style_low not in ('cartoonish', 'anime'):
-            if float(stage1_cfg) > 1.35 or int(stage1_steps) > 10:
-                print(f'[EZ-04-TURBO-GUARD] ⚡ Inbakad Krea 2 Turbo aktiv -> Justerar automatiskt CFG ({float(stage1_cfg):.2f} -> 1.00) och stegbudget ({int(stage1_steps)} -> {min(8, max(4, int(stage1_steps)))}) för ren Blackwell/Turbo-exponering.')
-            stage1_cfg = min(1.20, float(stage1_cfg)) if float(stage1_cfg) <= 1.35 else 1.0
-            stage2_cfg = min(1.20, float(stage2_cfg)) if float(stage2_cfg) <= 1.35 else 1.0
-            stage1_steps = min(8, max(4, int(stage1_steps)))
-            if int(stage2_steps) > 0:
-                stage2_steps = min(6, max(4, int(stage2_steps)))
+        is_flux_schnell_04 = bool(img_arch_04 == 'flux' and (bus.get('flux_schnell_active', False) or getattr(stage1_model, '_ez_flux_schnell_active', False)))
+        has_flux_turbo_04 = bool(img_arch_04 == 'flux' and (bus.get('flux_turbo_lora_active', False) or getattr(stage1_model, '_ez_flux_turbo_lora_active', False)))
+        has_moss_turbo_04 = bool(img_arch_04 == 'moss_image' and (bus.get('moss_dmd_turbo_active', False) or getattr(stage1_model, '_ez_moss_dmd_turbo_active', False)))
+        auto_cfg_04 = _apply_beginner_multi_arch_sampler_autopilot(
+            img_arch=img_arch_04,
+            style_low=style_low,
+            stage1_steps=stage1_steps,
+            stage1_cfg=stage1_cfg,
+            stage1_sampler_name=stage1_sampler_name,
+            stage1_scheduler=stage1_scheduler,
+            stage2_steps=stage2_steps,
+            stage2_cfg=stage2_cfg,
+            handoff_percent=handoff_percent,
+            final_width=final_width,
+            final_height=final_height,
+            is_baked_img_turbo=is_baked_img_turbo,
+            is_sdxl_dmd2=is_sdxl_dmd2_04,
+            is_flux_schnell=is_flux_schnell_04,
+            has_flux_turbo_lora=has_flux_turbo_04,
+            has_moss_turbo_lora=has_moss_turbo_04,
+        )
+        stage1_steps = auto_cfg_04['stage1_steps']
+        stage1_cfg = auto_cfg_04['stage1_cfg']
+        stage1_sampler_name = auto_cfg_04['stage1_sampler_name']
+        stage1_scheduler = auto_cfg_04['stage1_scheduler']
+        stage2_steps = auto_cfg_04['stage2_steps']
+        stage2_cfg = auto_cfg_04['stage2_cfg']
+        handoff_percent = auto_cfg_04['handoff_percent']
+        final_width = auto_cfg_04['final_width']
+        final_height = auto_cfg_04['final_height']
+        if auto_cfg_04['log_msg']:
+            print(auto_cfg_04['log_msg'])
         krea_sig = _compute_krea2_generation_signature(bus=bus, eff_pos_str=eff_pos_str, style_low=style_low, rating_tier=rating_tier, eff_seed=eff_seed, seed_mode=seed_mode, handoff_percent=handoff_percent, stage3_handoff_percent=stage3_handoff_percent, stage1_steps=stage1_steps, stage1_cfg=stage1_cfg, stage1_sampler_name=stage1_sampler_name, stage1_scheduler=stage1_scheduler, stage2_steps=stage2_steps, stage2_cfg=stage2_cfg, stage2_sampler_name=stage2_sampler_name, stage2_scheduler=stage2_scheduler, final_width=final_width, final_height=final_height, upscale_method=upscale_method, i2i_denoise=i2i_denoise, enable_frequency_polish=enable_frequency_polish, skin_blur_radius=skin_blur_radius, skin_texture_strength=skin_texture_strength, skin_polish_opacity=skin_polish_opacity, dock_cfg=dock_cfg, ref_tensors=(eff_src_img, ref_p, ref_c, ref_bg))
         cached_hit = _try_load_cached_krea2_keyframe(krea_sig, force_reuse_latest=('reuse_latest' in mode_low))
         if cached_hit is not None:
@@ -305,8 +516,20 @@ class EzCinematrixThreeStageAdapter:
                 comfy.model_management.soft_empty_cache()
         if positive is None or negative is None:
             raise ValueError('Anslut antingen (image_clip + krea2_image_prompt) eller (positive + negative) till EZ [04] Krea 2 Sampler.')
+        slot2_free_t2i_canvas_04 = (
+            (not is_t2i_mode)
+            and bool(omni_b.get('active'))
+            and (omni_b.get('has_slot1_or_slot4_canvas') is False)
+            and (not has_active_inpaint_mask)
+            and (not has_vid_scene_04)
+            and (ref_p is not None or ref_c is not None)
+        )
         has_extra_refs = any(isinstance(x, torch.Tensor) and x.ndim >= 3 and float(x.abs().max().item()) > 1e-04 for x in (ref_p, ref_c, ref_bg))
-        has_real_i2i = (isinstance(eff_src_img, torch.Tensor) and eff_src_img.ndim >= 3 and (float(eff_src_img.abs().max().item()) > 1e-04)) or has_extra_refs
+        if slot2_free_t2i_canvas_04:
+            has_real_i2i = False
+            print('[EZ-04-SLOT2-FREE-CANVAS] 🧍 Slot #1 & Slot #4 tomma + Slot #2 Person aktiv -> Startar ren fri T2I-komposition (noll närbildslås) och låser identiteten i ReActor + ADetailer Face-Pass efteråt.')
+        else:
+            has_real_i2i = (isinstance(eff_src_img, torch.Tensor) and eff_src_img.ndim >= 3 and (float(eff_src_img.abs().max().item()) > 1e-04)) or has_extra_refs
         base_w = int(bus.get('base_width', 0) or 0)
         base_h = int(bus.get('base_height', 0) or 0)
         if base_w <= 0 or base_h <= 0:
@@ -315,30 +538,55 @@ class EzCinematrixThreeStageAdapter:
                 base_w = int(eff_src_img.shape[-2])
             else:
                 (base_w, base_h) = (1248, 832)
+        if is_sdxl_arch_04:
+            (base_w, base_h, _) = _clamp_sdxl_4ch_resolution_pair(base_w, base_h)
         single_stage_mode = int(stage2_steps) <= 0 or float(handoff_percent) >= 99.9
         active_s2_turbo_name = str(bus.get('active_turbo_lora', '') or '').strip()
         s2_t_low = active_s2_turbo_name.lower()
         is_dmd2_or_lcm_04 = bool(is_sdxl_dmd2_04 or any((tk in s2_t_low for tk in ('dmd2', 'lcm', 'lightning', 'hyper', '4step', '8step'))))
-        has_s2_turbo = bool(is_baked_img_turbo or (active_s2_turbo_name and active_s2_turbo_name != 'None' and (is_dmd2_or_lcm_04 or style_low not in ('cartoonish', 'anime'))))
+        has_s2_turbo = bool(is_baked_img_turbo or is_flux_schnell_04 or has_flux_turbo_04 or (active_s2_turbo_name and active_s2_turbo_name != 'None' and (is_dmd2_or_lcm_04 or style_low not in ('cartoonish', 'anime'))))
         eff_s2_cfg = float(stage2_cfg) if has_s2_turbo else (max(3.2, float(stage1_cfg), float(stage2_cfg)) if style_low in ('cartoonish', 'anime') else float(stage2_cfg))
-        s2_neg = _zero_out_conditioning(negative) if math.isclose(eff_s2_cfg, 1.0) else negative
+        eff_nag_on_04 = bool(enable_nag) and float(nag_scale or 1.0) > 1.001
+        if eff_nag_on_04 and img_arch_04 == 'moss_image' and float(stage1_cfg) > 1.35:
+            eff_nag_on_04 = False
+            print(f'[EZ-04-MOSS-NAG-GUARD] 🛡️ Pausar NAG vid MOSS-Image CFG {float(stage1_cfg):.1f} + SLG L22 för att förhindra dubbel-negativ urtvättning/ghosting (NAG körs automatiskt vid MOSS DMD CFG 1.0).')
+        nag_kw_04 = {
+            'enable_nag': eff_nag_on_04,
+            'nag_scale': float(nag_scale or 3.5),
+            'nag_tau': float(nag_tau or 2.5),
+            'nag_alpha': float(nag_alpha or 0.25),
+            'nag_sigma_floor': 0.28 if img_arch_04 == 'moss_image' else 0.08,
+        }
+        if eff_nag_on_04:
+            print(f"[EZ-04-NAG] 🎯 Normalized Attention Guidance AKTIV (scale={nag_kw_04['nag_scale']:.2f}, tau={nag_kw_04['nag_tau']:.2f}, alpha={nag_kw_04['nag_alpha']:.2f}, floor={nag_kw_04['nag_sigma_floor']:.2f}) -> Negativ prompt verkar även vid CFG 1.0 utan hudfläckar!")
+        s2_neg = _zero_out_conditioning(negative) if (math.isclose(eff_s2_cfg, 1.0) and not eff_nag_on_04) else negative
+        moss_final_upscale_wh = None
         if has_real_i2i:
             eff_final_w = int(final_width) if int(final_width) > 0 else int(bus.get('final_width', base_w) or base_w)
             eff_final_h = int(final_height) if int(final_height) > 0 else int(bus.get('final_height', base_h) or base_h)
+            if is_sdxl_arch_04:
+                (eff_final_w, eff_final_h, _) = _clamp_sdxl_4ch_resolution_pair(eff_final_w, eff_final_h)
             i2i_w = max(64, int(round(float(eff_final_w) / 16.0) * 16))
             i2i_h = max(64, int(round(float(eff_final_h) / 16.0) * 16))
+            c01_explicit_ar_04 = bool(bus.get('canvas_01_executed', False)) and not str(bus.get('aspect_ratio', '') or '').strip().lower().startswith(('match', 'auto'))
             if omni_b.get('active') and isinstance(omni_b.get('master_composite_image'), torch.Tensor):
                 from ..EZ_ENGINES.engine_ez_13_cinematrix_omni_reference_loader import resize_bhwc
                 full_s1 = omni_b.get('raw_slot1_fullres')
                 use_raw_s1 = (not has_extra_refs and not has_vid_scene_04 and isinstance(full_s1, torch.Tensor) and float(full_s1.abs().max().item()) > 1e-04)
                 src_tensor = full_s1 if use_raw_s1 else omni_b['master_composite_image']
-                if isinstance(src_tensor, torch.Tensor) and src_tensor.ndim >= 3 and int(src_tensor.shape[-3]) >= 16 and int(src_tensor.shape[-2]) >= 16:
+                respect_c01_ar_04 = c01_explicit_ar_04 and (omni_b.get('has_slot1_image') is False)
+                if (not respect_c01_ar_04) and isinstance(src_tensor, torch.Tensor) and src_tensor.ndim >= 3 and int(src_tensor.shape[-3]) >= 16 and int(src_tensor.shape[-2]) >= 16:
                     src_aspect = float(src_tensor.shape[-2]) / max(1.0, float(src_tensor.shape[-3]))
                     ui_aspect = float(i2i_w) / max(1.0, float(i2i_h))
                     if abs(math.log(max(0.05, ui_aspect) / max(0.05, src_aspect))) > 0.08:
                         mp_area = float(i2i_w * i2i_h)
                         i2i_w = max(64, int(round(math.sqrt(mp_area * src_aspect) / 16.0) * 16))
                         i2i_h = max(64, int(round(math.sqrt(mp_area / src_aspect) / 16.0) * 16))
+                if img_arch_04 == 'moss_image' and (i2i_w * i2i_h) > 1_500_000:
+                    moss_final_upscale_wh = (i2i_w, i2i_h)
+                    m_sc = math.sqrt(1_310_720.0 / float(max(1, i2i_w * i2i_h)))
+                    i2i_w = max(256, int(round((float(i2i_w) * m_sc) / 16.0) * 16))
+                    i2i_h = max(256, int(round((float(i2i_h) * m_sc) / 16.0) * 16))
                 src_bhwc = resize_bhwc(src_tensor, i2i_w, i2i_h)
             else:
                 ref_probe = eff_src_img if (isinstance(eff_src_img, torch.Tensor) and eff_src_img.ndim >= 3) else (ref_bg if isinstance(ref_bg, torch.Tensor) else ref_p)
@@ -349,18 +597,13 @@ class EzCinematrixThreeStageAdapter:
                         mp_area = float(i2i_w * i2i_h)
                         i2i_w = max(64, int(round(math.sqrt(mp_area * src_aspect) / 16.0) * 16))
                         i2i_h = max(64, int(round(math.sqrt(mp_area / src_aspect) / 16.0) * 16))
+                if img_arch_04 == 'moss_image' and (i2i_w * i2i_h) > 1_500_000:
+                    moss_final_upscale_wh = (i2i_w, i2i_h)
+                    m_sc = math.sqrt(1_310_720.0 / float(max(1, i2i_w * i2i_h)))
+                    i2i_w = max(256, int(round((float(i2i_w) * m_sc) / 16.0) * 16))
+                    i2i_h = max(256, int(round((float(i2i_h) * m_sc) / 16.0) * 16))
                 src_bhwc = _compose_multi_reference_canvas(eff_src_img, ref_p, ref_c, ref_bg, target_w=i2i_w, target_h=i2i_h, ootd_strength=s3_ootd_str, preserve_neck_and_hands=s3_pres_nh, horizon_relight_match=s4_relight)
-            vae_src_bhwc = _precondition_i2i_source_for_style_bhwc(
-                src_bhwc,
-                style_low=style_low,
-                seed=eff_seed,
-                dock_cfg=dock_cfg,
-                has_multi_cast=has_multi_cast_04,
-                has_vid_scene=has_vid_scene_04,
-                has_ref_p=(ref_p is not None),
-                raw_denoise=float(i2i_denoise),
-                has_orc_tusks=has_orc_tusks_04,
-            )
+            vae_src_bhwc = src_bhwc
             try:
                 enc_lat = image_vae.encode(vae_src_bhwc)
             except Exception:
@@ -381,8 +624,32 @@ class EzCinematrixThreeStageAdapter:
                     m_t = torch.nn.functional.interpolate(m_t.unsqueeze(1), size=(i2i_h, i2i_w), mode='bilinear', align_corners=False).squeeze(1)
                 latent_input['noise_mask'] = m_t
             raw_ui_denoise = max(0.08, min(1.0, float(i2i_denoise)))
+            has_s1_img_04_pre = bool(omni_b.get('has_slot1_image', True)) if isinstance(omni_b, dict) else True
+            s1_s4_comp_04 = bool(omni_b.get('slot1_slot4_composited', False)) if isinstance(omni_b, dict) else False
+            s1_s4_pure_bg_04 = bool(omni_b.get('slot1_slot4_pure_bg_fallback', False)) if isinstance(omni_b, dict) else False
+            s4_dt_04 = max(0.0, min(1.0, float(omni_b.get('slot4_depth_and_tile_strength', 0.70) if (isinstance(omni_b, dict) and omni_b.get('slot4_depth_and_tile_strength') is not None) else 0.70)))
+            s4_denoise_cap_04 = round(max(0.54, min(0.98, 0.98 - 0.42 * s4_dt_04)), 3)
+            s4_denoise_floor_04 = round(max(0.45, 0.78 - 0.30 * s4_dt_04), 3) if s1_s4_comp_04 else round(max(0.45, 0.68 - 0.22 * s4_dt_04), 3)
+            slot4_owns_bg_latent_04 = bool(ref_bg is not None and ((not has_s1_img_04_pre) or s1_s4_comp_04 or s1_s4_pure_bg_04))
             if has_multi_cast_04:
-                eff_rf_denoise = max(0.78, min(1.0, raw_ui_denoise))
+                if slot4_owns_bg_latent_04:
+                    eff_rf_denoise = min(max(s4_denoise_floor_04, raw_ui_denoise), s4_denoise_cap_04)
+                    print(f'[EZ-04-SLOT4-BG-LOCK] 🛡️ Slot #4 Referens (styrka={s4_dt_04:.2f}) + Multi-Cast (s1_s4_comp={s1_s4_comp_04}, pure_bg={s1_s4_pure_bg_04}) -> Denoise {eff_rf_denoise:.2f} (cap={s4_denoise_cap_04:.2f}).')
+                else:
+                    eff_rf_denoise = max(0.78, min(1.0, raw_ui_denoise))
+            elif has_slot2_single_identity_04:
+                if slot4_owns_bg_latent_04:
+                    eff_rf_denoise = min(max(s4_denoise_floor_04, raw_ui_denoise), s4_denoise_cap_04)
+                    print(f'[EZ-04-SLOT4-BG-LOCK] 🛡️ Slot #4 Referens (styrka={s4_dt_04:.2f}) + Slot #2 Karaktär (s1_s4_comp={s1_s4_comp_04}, pure_bg={s1_s4_pure_bg_04}) -> Denoise {eff_rf_denoise:.2f} (cap={s4_denoise_cap_04:.2f}).')
+                elif eff_src_img is not None and raw_ui_denoise <= 0.62:
+                    eff_rf_denoise = raw_ui_denoise
+                    print(f'[EZ-04-SLOT2-DECOUPLE] 🛡️ Slot #1 + Slot #2 aktiv med låg i2i_denoise ({eff_rf_denoise:.2f}) -> Bevarar Slot #1 pose/komposition och låser ansikte via ReActor + ADetailer.')
+                else:
+                    eff_rf_denoise = max(raw_ui_denoise, min(0.88, 0.72 + 0.12 * min(1.0, max(0.0, s2_id_str_04))))
+                    print(f'[EZ-04-SLOT2-DECOUPLE] 🛡️ Slot #2 Karaktärsidentitet aktiv -> Frikopplar Slot #1-ansiktslås (Denoise {eff_rf_denoise:.2f}, 0% latent-blend/ghosting).')
+            elif slot4_owns_bg_latent_04:
+                eff_rf_denoise = min(max(s4_denoise_floor_04, raw_ui_denoise), s4_denoise_cap_04)
+                print(f'[EZ-04-SLOT4-BG-LOCK] 🛡️ Slot #4 Referensstyrka={s4_dt_04:.2f} (s1_s4_comp={s1_s4_comp_04}, pure_bg={s1_s4_pure_bg_04}) -> Naturlig bakgrundsintegration (Denoise {eff_rf_denoise:.2f}, cap={s4_denoise_cap_04:.2f}).')
             elif has_vid_scene_04:
                 eff_rf_denoise = max(0.08, min(0.92, raw_ui_denoise))
             elif style_low in ('cartoonish', 'anime'):
@@ -392,42 +659,179 @@ class EzCinematrixThreeStageAdapter:
             else:
                 eff_rf_denoise = raw_ui_denoise
             ref_lat_zones = compute_downscaled_latent_anatomy_zones(src_bhwc, int(enc_lat_cpu.shape[-2]), int(enc_lat_cpu.shape[-1]), dock_cfg=dock_cfg) if 'noise_mask' not in latent_input else {}
-            face_m_lat = ref_lat_zones.get('face') if isinstance(ref_lat_zones, dict) else None
-            torso_m_lat = ref_lat_zones.get('torso') if isinstance(ref_lat_zones, dict) else None
-            mouth_m_lat = ref_lat_zones.get('mouth') if (has_orc_tusks_04 and isinstance(ref_lat_zones, dict)) else None
+            if has_slot2_single_identity_04 and 'noise_mask' not in latent_input and eff_src_img is not None and ref_bg is None and raw_ui_denoise > 0.62:
+                latent_input['noise_mask'] = _build_slot1_pose_background_preserve_noise_mask(
+                    src_bhwc,
+                    s1_subject_mask=omni_b.get('slot1_subject_mask'),
+                    ref_lat_zones=ref_lat_zones,
+                    target_h=i2i_h,
+                    target_w=i2i_w,
+                    slot1_strength=float(omni_b.get('slot1_strength', 0.85) or 0.85),
+                )
+            face_m_lat = None if has_slot2_single_identity_04 else (ref_lat_zones.get('face') if isinstance(ref_lat_zones, dict) else None)
+            torso_m_lat = None if has_slot2_single_identity_04 else (ref_lat_zones.get('torso') if isinstance(ref_lat_zones, dict) else None)
+            mouth_m_lat = ref_lat_zones.get('mouth') if (has_orc_tusks_04 and not has_slot2_single_identity_04 and isinstance(ref_lat_zones, dict)) else None
             anat_core_lat = ref_lat_zones.get('anat_core') if isinstance(ref_lat_zones, dict) else None
             prop_blood_lat = ref_lat_zones.get('prop_blood') if isinstance(ref_lat_zones, dict) else None
             dock_lock_str = float(dock_cfg.get('reference_face_lock_strength', 0.78)) if isinstance(dock_cfg, dict) else 0.78
             lock_mult = max(0.0, min(1.30, dock_lock_str / 0.78))
             is_2d_style = style_low in ('anime', 'cartoonish')
-            if not has_vid_scene_04:
+            if has_slot2_single_identity_04:
+                anc_str = 0.0
+                eff_face_anc_lat = None
+            elif not has_vid_scene_04:
                 base_anc = 0.32 if is_2d_style else (0.26 if style_low == 'semi-real' else (0.42 if style_low == 'original' else 0.28))
                 anc_str = base_anc * lock_mult
                 eff_face_anc_lat = face_m_lat if (age_years <= 35 and not is_2d_style) else None
             else:
                 anc_str = (0.14 if is_2d_style else 0.16) * lock_mult
                 eff_face_anc_lat = None
-            if 'noise_mask' not in latent_input and anc_str > 0.01:
+            if 'noise_mask' not in latent_input and anc_str > 0.01 and (not is_sdxl_arch_04) and (not has_slot2_single_identity_04) and (img_arch_04 not in ('moss_image', 'minimax_image')):
                 latent_input['reactor_ref_latent'] = enc_lat_cpu
                 latent_input['reactor_struct_weight'] = min(0.34, anc_str * 0.90)
                 latent_input['reactor_struct_mask'] = (torch.clamp(1.0 - co_star_t2i_mask, 0.0, 1.0) if isinstance(co_star_t2i_mask, torch.Tensor) else anat_core_lat)
                 latent_input['reactor_2d_style'] = bool(is_2d_style)
+                latent_input['reactor_focus_mode'] = str(omni_b.get('slot1_focus_mode', '') or '')
                 if has_orc_tusks_04 and isinstance(mouth_m_lat, torch.Tensor):
                     latent_input['reactor_mouth_mask'] = mouth_m_lat
-            (s1_pos_cn, s1_neg_cn, active_cnet) = _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, image_vae, src_bhwc, omni_b=omni_b, tier_profile=tier_prof, co_star_t2i_mask=co_star_t2i_mask, style_low=style_low)
+            native_ref_lats_04 = []
+            is_native_edit_arch_04 = False
+            if img_arch_04 in ('moss_image', 'minimax_image'):
+                active_u_04_chk = str(bus.get('active_image_unet') or getattr(stage1_model, '_ez_active_image_unet', '') or '')
+                active_l_04_chk = bus.get('active_style_loras') if bus.get('active_style_loras') else list(getattr(stage1_model, '_ez_active_style_loras', []) or [])
+                active_t_04_chk = str(bus.get('active_turbo_lora') or '')
+                has_moss_edit_04 = True if img_arch_04 == 'minimax_image' else _has_moss_edit_capability_04(active_u_04_chk, active_l_04_chk, active_t_04_chk)
+                if img_arch_04 == 'moss_image' and not has_moss_edit_04:
+                    if slot4_owns_bg_latent_04 and 'noise_mask' not in latent_input:
+                        eff_rf_denoise = min(max(s4_denoise_floor_04, raw_ui_denoise), s4_denoise_cap_04)
+                        print(f'[EZ-04-SLOT4-BG-LOCK] 🛡️ MOSS-Image Slot #4 referens (styrka={s4_dt_04:.2f}, multi_cast={has_multi_cast_04}, s1_s4_comp={s1_s4_comp_04}, pure_bg={s1_s4_pure_bg_04}, denoise={eff_rf_denoise:.2f}).')
+                    print(f'[EZ-04-MOSS-T2I-I2I] 🛡️ MOSS-Image T2I-modell utan Edit-LoRA -> kör ren SDEdit I2I utan reference_latents (denoise={eff_rf_denoise:.2f}, {i2i_w}x{i2i_h}, 0% transparent ghosting).')
+                    if moss_final_upscale_wh is not None:
+                        print(f'[EZ-04-MOSS-SPEED] ⚡ MOSS-Image 5B snabb-sampling {i2i_w}x{i2i_h} -> skarp slutuppskalning till {moss_final_upscale_wh[0]}x{moss_final_upscale_wh[1]}.')
+                else:
+                    is_native_edit_arch_04 = True
+                    from ..EZ_ENGINES.engine_ez_13_cinematrix_omni_reference_loader import resize_bhwc
+
+                    def _encode_native_ref_lat_04(ref_img_t):
+                        rw_in = int(ref_img_t.shape[-2]) if ref_img_t.ndim >= 3 else i2i_w
+                        rh_in = int(ref_img_t.shape[-3]) if ref_img_t.ndim >= 3 else i2i_h
+                        if img_arch_04 == 'moss_image':
+                            max_ref_px = 589824.0
+                            ref_ar = float(max(16, rw_in)) / float(max(16, rh_in))
+                            target_px = min(float(max(1, rw_in * rh_in)), max_ref_px)
+                            rw = max(256, int(round(math.sqrt(target_px * ref_ar) / 16.0) * 16))
+                            rh = max(256, int(round(math.sqrt(target_px / ref_ar) / 16.0) * 16))
+                        else:
+                            rw, rh = i2i_w, i2i_h
+                        r_bhwc = resize_bhwc(ref_img_t, rw, rh)
+                        r_lat = image_vae.encode(r_bhwc)
+                        if r_lat.ndim == 5:
+                            r_lat = r_lat[:, :, 0, :, :]
+                        return r_lat.detach().cpu()
+
+                    used_composite_src_04 = bool(omni_b.get('active') and isinstance(omni_b.get('master_composite_image'), torch.Tensor) and has_extra_refs)
+                    raw_s1_clean_04 = omni_b.get('raw_slot1_fullres') if isinstance(omni_b, dict) else None
+                    has_raw_s1_clean_04 = bool(isinstance(raw_s1_clean_04, torch.Tensor) and raw_s1_clean_04.ndim >= 3 and float(raw_s1_clean_04.abs().max().item()) > 1e-04)
+                    if img_arch_04 == 'moss_image':
+                        primary_ref_t = raw_s1_clean_04 if (used_composite_src_04 and has_raw_s1_clean_04) else src_bhwc
+                        try:
+                            native_ref_lats_04.append(_encode_native_ref_lat_04(primary_ref_t))
+                        except Exception:
+                            native_ref_lats_04.append(enc_lat_cpu)
+                    else:
+                        native_ref_lats_04.append(enc_lat_cpu)
+                    ref_p_unpadded = omni_b.get('slot2_raw_fullres_image') if (isinstance(omni_b, dict) and isinstance(omni_b.get('slot2_raw_fullres_image'), torch.Tensor)) else ref_p
+                    ref_c_unpadded = omni_b.get('slot3_raw_image') if (isinstance(omni_b, dict) and isinstance(omni_b.get('slot3_raw_image'), torch.Tensor)) else ref_c
+                    extra_candidates_04 = [ref_p_unpadded, ref_c_unpadded]
+                    if s1_s4_comp_04 or s1_s4_pure_bg_04 or not (img_arch_04 == 'moss_image' and used_composite_src_04 and not has_raw_s1_clean_04):
+                        extra_candidates_04.append(ref_bg)
+                    for extra_ref_t in extra_candidates_04:
+                        if isinstance(extra_ref_t, torch.Tensor) and extra_ref_t.ndim >= 3 and float(extra_ref_t.abs().max().item()) > 1e-04:
+                            try:
+                                native_ref_lats_04.append(_encode_native_ref_lat_04(extra_ref_t))
+                            except Exception:
+                                pass
+                    h3_rm_spec_04 = bus.get('h3_refmod_spec') if isinstance(bus.get('h3_refmod_spec'), dict) else None
+                    rm_curve_04 = 'constant'
+                    rm_lats_04 = []
+                    if img_arch_04 == 'minimax_image' and h3_rm_spec_04:
+                        try:
+                            from ..EZ_ENGINES.engine_ez_h3_refmod import resolve_h3_refmod_bundle
+                            rm_res_04 = resolve_h3_refmod_bundle(h3_rm_spec_04, vae=image_vae, source_images=src_bhwc, arch='minimax_image')
+                            rm_lats_04 = list(rm_res_04.get('latents') or [])
+                            rm_curve_04 = str(rm_res_04.get('step_curve', 'constant') or 'constant')
+                            if rm_lats_04 and rm_curve_04 == 'constant':
+                                native_ref_lats_04.extend(rm_lats_04)
+                        except Exception:
+                            rm_lats_04 = []
+                            rm_curve_04 = 'constant'
+                    (positive, negative) = attach_native_reference_latents_to_conditioning(
+                        positive,
+                        negative,
+                        native_ref_lats_04,
+                        img_arch=img_arch_04,
+                        ref_latents_method='index_timestep_zero_text_start',
+                    )
+                    if img_arch_04 == 'minimax_image' and rm_lats_04 and rm_curve_04 != 'constant':
+                        try:
+                            from ..EZ_ENGINES.engine_ez_h3_refmod import inject_h3_refmods_into_conditioning
+                            positive = inject_h3_refmods_into_conditioning(positive, rm_lats_04, step_curve=rm_curve_04, is_video=False)
+                            negative = inject_h3_refmods_into_conditioning(negative, rm_lats_04, step_curve=rm_curve_04, is_video=False)
+                        except Exception:
+                            pass
+                    s2_neg = _zero_out_conditioning(negative) if (math.isclose(eff_s2_cfg, 1.0) and not eff_nag_on_04) else negative
+                    if img_arch_04 == 'moss_image' and 'noise_mask' not in latent_input and (raw_ui_denoise >= 0.68 or len(native_ref_lats_04) >= 2):
+                        latent_input = _create_empty_krea2_latent(stage1_model, i2i_w, i2i_h)
+                        eff_rf_denoise = 1.0
+                        print(f'[EZ-04-MOSS-I2I] ✨ MOSS-Image Clean Native Edit-I2I aktiv ({len(native_ref_lats_04)} ref-latenter <=0.59MP, {i2i_w}x{i2i_h}, index_timestep_zero_text_start, rent brus denoise=1.0, 0% dubbel-exponering).')
+                    elif img_arch_04 == 'moss_image':
+                        print(f'[EZ-04-MOSS-I2I] ✨ MOSS-Image Hybrid I2I+Edit aktiv ({len(native_ref_lats_04)} ref-latenter <=0.59MP, {i2i_w}x{i2i_h}, index_timestep_zero_text_start, denoise={eff_rf_denoise:.2f}, 0% reactor-blend).')
+                    else:
+                        print(f'[EZ-04-MINIMAX-I2I] 🖼️ MiniMax-H3 Image Native Reference I2I aktiv ({len(native_ref_lats_04)} ref-latenter, denoise={eff_rf_denoise:.2f}).')
+                    if moss_final_upscale_wh is not None:
+                        print(f'[EZ-04-MOSS-SPEED] ⚡ MOSS-Image 5B snabb-sampling {i2i_w}x{i2i_h} (ref-latenter <= 0.59 MP) -> skarp slutuppskalning till {moss_final_upscale_wh[0]}x{moss_final_upscale_wh[1]}.')
+            if (not is_native_edit_arch_04) and s1_s4_comp_04 and 'noise_mask' not in latent_input:
+                bg_nm_floor_04 = max(0.35, min(1.0, 1.05 - 0.70 * s4_dt_04))
+                s1_fg_m_04 = omni_b.get('slot1_subject_mask') if isinstance(omni_b, dict) else None
+                if bg_nm_floor_04 < 0.95 and isinstance(s1_fg_m_04, torch.Tensor) and s1_fg_m_04.ndim >= 2:
+                    try:
+                        fm_4d = s1_fg_m_04.detach().cpu().float()
+                        if fm_4d.ndim == 2:
+                            fm_4d = fm_4d.unsqueeze(0).unsqueeze(0)
+                        elif fm_4d.ndim == 3:
+                            fm_4d = fm_4d.unsqueeze(1)
+                        fm_res = torch.nn.functional.interpolate(fm_4d, size=(i2i_h, i2i_w), mode='bilinear', align_corners=False)
+                        k_dil = max(7, (min(i2i_h, i2i_w) // 24) | 1)
+                        fm_halo = torch.nn.functional.max_pool2d(fm_res, kernel_size=k_dil, stride=1, padding=k_dil // 2)
+                        fm_soft = torch.nn.functional.avg_pool2d(fm_halo, kernel_size=k_dil, stride=1, padding=k_dil // 2).clamp(0.0, 1.0)
+                        relight_nm = torch.clamp(bg_nm_floor_04 + (1.0 - bg_nm_floor_04) * fm_soft[:, 0, :, :], bg_nm_floor_04, 1.0)
+                        latent_input['noise_mask'] = relight_nm
+                        print(f'[EZ-04-SLOT4-RELIGHT-MASK] 🌆 Slot #4 referensstyrka={s4_dt_04:.2f} -> Slider-styrd relighting noise_mask (bakgrund={bg_nm_floor_04:.2f}, förgrund+skarv=1.00, 0% photoshop-klistermärke).')
+                    except Exception:
+                        pass
+            omni_b_cn = ({**omni_b, 'slot1_focus_mode': 'OpenPose_Depth_Scene_Only'} if has_slot2_single_identity_04 else omni_b)
+            (s1_pos_cn, s1_neg_cn, active_cnet) = _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, image_vae, src_bhwc, omni_b=omni_b_cn, tier_profile=tier_prof, co_star_t2i_mask=co_star_t2i_mask, style_low=style_low)
+            if img_arch_04 in ('moss_image', 'minimax_image') or aggressive_purge:
+                if hasattr(comfy.model_management, 'unload_all_models'):
+                    comfy.model_management.unload_all_models()
+                if hasattr(comfy.model_management, 'soft_empty_cache'):
+                    comfy.model_management.soft_empty_cache()
+                gc.collect()
+                if img_arch_04 == 'moss_image':
+                    print('[EZ-04-MOSS-VRAM] 🧹 Evakuerade Text Encoder/VAE/Depth ur VRAM före MOSS-Image 5B sampling (100% VRAM-residens, 0% PCIe-thrashing).')
             tusk_w_s1 = 0.52 if is_2d_style else 0.58
             tusk_w_s2 = 0.42 if is_2d_style else 0.52
             tusk_w_s3 = 0.28 if is_2d_style else 0.58
-            min_s1_single = 4 if (is_baked_img_turbo or is_sdxl_dmd2_04) else 12
-            min_s1_triplet = 6 if (is_baked_img_turbo or is_sdxl_dmd2_04) else 16
-            min_s2_triplet = 4 if (is_baked_img_turbo or is_sdxl_dmd2_04) else 8
+            min_s1_single = 1
+            min_s1_triplet = 2
+            min_s2_triplet = 1
             if single_stage_mode:
                 s1_sig = _sigma_schedule(stage1_model, max(min_s1_single, int(stage1_steps)), stage1_sampler_name, stage1_scheduler, denoise=eff_rf_denoise)
                 try:
-                    s1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, s1_pos_cn, s1_neg_cn, latent_input, s1_sig, disable_noise=False, tier_profile=tier_prof)
+                    s1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, s1_pos_cn, s1_neg_cn, latent_input, s1_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
                 finally:
                     _evict_stage1_controlnet_from_vram(active_cnet, tier_profile=tier_prof)
-                if anc_str > 0.01 and 'noise_mask' not in latent_input:
+                if anc_str > 0.01 and 'noise_mask' not in latent_input and img_arch_04 not in ('moss_image', 'minimax_image'):
                     if not is_2d_style:
                         s1_out = _anchor_original_style_latent(s1_out, enc_lat_cpu, anchor_strength=anc_str * 0.45, face_mask_lat=eff_face_anc_lat, torso_mask_lat=torso_m_lat, mouth_mask_lat=mouth_m_lat, prop_blood_mask_lat=prop_blood_lat, anat_core_mask_lat=anat_core_lat, co_star_t2i_mask_lat=co_star_t2i_mask, dock_cfg=dock_cfg, ref_lat_zones=ref_lat_zones)
                     if has_orc_tusks_04 and isinstance(mouth_m_lat, torch.Tensor):
@@ -454,7 +858,7 @@ class EzCinematrixThreeStageAdapter:
                 )
                 print(f'[EZ-KREA2-3STAGE] 🎨 I2I Steg 1/3 (Raw 0% -> {eff_s1_ho:.0f}% | {max(1, len(s1_sig)-1)} stp @ {stage1_sampler_name}/{stage1_scheduler}, CFG {stage1_cfg})')
                 try:
-                    s1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, s1_pos_cn, s1_neg_cn, latent_input, s1_sig, disable_noise=False, tier_profile=tier_prof)
+                    s1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, s1_pos_cn, s1_neg_cn, latent_input, s1_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
                 finally:
                     _evict_stage1_controlnet_from_vram(active_cnet, tier_profile=tier_prof)
                 if anc_str > 0.01 and 'noise_mask' not in latent_input:
@@ -464,12 +868,12 @@ class EzCinematrixThreeStageAdapter:
                     if has_orc_tusks_04 and isinstance(mouth_m_lat, torch.Tensor):
                         s1_out = _anchor_orc_tusk_mouth_latent(s1_out, enc_lat_cpu, mouth_mask_lat=mouth_m_lat, style_low=style_low, stage_weight=tusk_w_s1, co_star_t2i_mask_lat=co_star_t2i_mask)
                 print(f'[EZ-KREA2-3STAGE] ⚡ I2I Steg 2/3 (Turbo {eff_s1_ho:.0f}% -> {eff_s3_ho:.0f}% | {max(1, len(s2_sig)-1)} stp @ {stage2_sampler_name}/{stage2_scheduler}, CFG {eff_s2_cfg})')
-                s2_out = sample_stage_with_sigmas(stage2_model, eff_seed, eff_s2_cfg, stage2_sampler_name, stage2_scheduler, positive, s2_neg, s1_out, s2_sig, disable_noise=True, tier_profile=tier_prof)
+                s2_out = sample_stage_with_sigmas(stage2_model, eff_seed, eff_s2_cfg, stage2_sampler_name, stage2_scheduler, positive, s2_neg, s1_out, s2_sig, disable_noise=True, tier_profile=tier_prof, **nag_kw_04)
                 if has_orc_tusks_04 and 'noise_mask' not in latent_input and isinstance(mouth_m_lat, torch.Tensor):
                     s2_out = _anchor_orc_tusk_mouth_latent(s2_out, enc_lat_cpu, mouth_mask_lat=mouth_m_lat, style_low=style_low, stage_weight=tusk_w_s2, co_star_t2i_mask_lat=co_star_t2i_mask)
                 s2_out = _stabilize_latent_anatomy_outliers(s2_out, dock_cfg=dock_cfg, anatomy_mask_lat=anat_core_lat, ref_lat_zones=ref_lat_zones)
                 print(f'[EZ-KREA2-3STAGE] 💎 I2I Steg 3/3 (Polish {eff_s3_ho:.0f}% -> 100% | {max(1, len(s3_sig)-1)} stp @ {stage1_sampler_name}/{stage1_scheduler}, CFG {stage1_cfg})')
-                s3_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, s2_out, s3_sig, disable_noise=True, tier_profile=tier_prof)
+                s3_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, s2_out, s3_sig, disable_noise=True, tier_profile=tier_prof, **nag_kw_04)
                 if anc_str > 0.01 and 'noise_mask' not in latent_input:
                     s3_anc_mult = 0.0 if is_2d_style else (0.50 if style_low == 'original' else 0.18)
                     if s3_anc_mult > 0.01:
@@ -482,30 +886,63 @@ class EzCinematrixThreeStageAdapter:
                 comfy.model_management.unload_all_models()
             if hasattr(comfy.model_management, 'soft_empty_cache'):
                 comfy.model_management.soft_empty_cache()
-            min_s1_t2i = 4 if (is_baked_img_turbo or is_sdxl_dmd2_04) else 12
+            min_s1_t2i = 1
+            upscale_requested = int(final_width) > 0 and int(final_height) > 0 and (int(final_width) != int(base_w) or int(final_height) != int(base_h))
             if single_stage_mode:
+                ss_max_px = 1_500_000 if img_arch_04 == 'moss_image' else 2_359_296
+                ss_w = max(64, int(round(float(final_width) / 16.0) * 16)) if (int(final_width) > 0 and int(final_width) * max(64, int(final_height)) <= ss_max_px) else base_w
+                ss_h = max(64, int(round(float(final_height) / 16.0) * 16)) if (int(final_height) > 0 and max(64, int(final_width)) * int(final_height) <= ss_max_px) else base_h
+                if img_arch_04 == 'moss_image' and int(final_width) > 0 and int(final_height) > 0 and (int(final_width) * int(final_height)) > ss_max_px:
+                    moss_final_upscale_wh = (max(64, int(round(float(final_width) / 16.0) * 16)), max(64, int(round(float(final_height) / 16.0) * 16)))
+                    m_sc_t2i = math.sqrt(1_310_720.0 / float(max(1, moss_final_upscale_wh[0] * moss_final_upscale_wh[1])))
+                    ss_w = max(256, int(round((float(moss_final_upscale_wh[0]) * m_sc_t2i) / 16.0) * 16))
+                    ss_h = max(256, int(round((float(moss_final_upscale_wh[1]) * m_sc_t2i) / 16.0) * 16))
+                    print(f'[EZ-04-MOSS-SPEED] ⚡ MOSS-Image 5B T2I snabb-sampling {ss_w}x{ss_h} -> skarp slutuppskalning till {moss_final_upscale_wh[0]}x{moss_final_upscale_wh[1]}.')
                 s1_run_sig = _sigma_schedule(stage1_model, max(min_s1_t2i, int(stage1_steps)), stage1_sampler_name, stage1_scheduler, denoise=1.0)
+                if img_arch_04 == 'minimax_image' and isinstance(bus.get('h3_refmod_spec'), dict):
+                    try:
+                        from ..EZ_ENGINES.engine_ez_h3_refmod import resolve_h3_refmod_bundle, inject_h3_refmods_into_conditioning
+                        rm_t2i_04 = resolve_h3_refmod_bundle(bus['h3_refmod_spec'], vae=image_vae, source_images=None)
+                        if rm_t2i_04.get('latents'):
+                            positive = inject_h3_refmods_into_conditioning(positive, rm_t2i_04['latents'], step_curve=rm_t2i_04.get('step_curve', 'constant'), is_video=False)
+                            negative = inject_h3_refmods_into_conditioning(negative, rm_t2i_04['latents'], step_curve=rm_t2i_04.get('step_curve', 'constant'), is_video=False)
+                            print(f"[EZ-04-H3-REFMOD] 🧬 Injicerade {len(rm_t2i_04['latents'])} MiniMaxH3Mod RefMod-latenter i MiniMax-Image T2I (curve={rm_t2i_04.get('step_curve', 'constant')}).")
+                    except Exception:
+                        pass
+                latent_input = _create_empty_krea2_latent(stage1_model, ss_w, ss_h)
+                stage1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, latent_input, s1_run_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
+                if int(final_width) > 0 and int(final_height) > 0 and (ss_w != int(final_width) or ss_h != int(final_height)) and img_arch_04 != 'moss_image':
+                    (up_lat, _) = _maybe_upscale_latent(stage1_model, stage1_out, final_width, final_height, upscale_method)
+                    stage3_out = _stabilize_latent_anatomy_outliers(up_lat, dock_cfg=dock_cfg)
+                else:
+                    stage3_out = _stabilize_latent_anatomy_outliers(stage1_out, dock_cfg=dock_cfg)
+            elif is_baked_img_turbo and upscale_requested:
+                s1_full_steps = max(6, min(8, int(stage1_steps)))
+                hr_refine_steps = max(4, min(6, int(stage2_steps)))
+                s1_run_sig = _sigma_schedule(stage1_model, s1_full_steps, stage1_sampler_name, 'simple', denoise=1.0)
+                latent_input = _create_empty_krea2_latent(stage1_model, base_w, base_h)
+                print(f'[EZ-KREA2-TURBO-HR] 🎨 T2I Steg 1/2 (Full Base {base_w}x{base_h} | {s1_full_steps} stp @ {stage1_sampler_name}/simple, CFG {stage1_cfg})')
+                stage1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, 'simple', positive, negative, latent_input, s1_run_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
+                (stage2_input, did_upscale) = _maybe_upscale_latent(stage1_model, stage1_out, final_width, final_height, upscale_method)
+                hr_sig = _sigma_schedule(stage2_model, hr_refine_steps, stage2_sampler_name, 'simple', denoise=0.45)
+                print(f'[EZ-KREA2-TURBO-HR] 💎 T2I Steg 2/2 (Hires-Refine {final_width}x{final_height} | {max(1, len(hr_sig)-1)} stp @ denoise=0.45 {stage2_sampler_name}/simple, CFG {eff_s2_cfg})')
+                stage2_out = sample_stage_with_sigmas(stage2_model, eff_seed + 17, eff_s2_cfg, stage2_sampler_name, 'simple', positive, s2_neg, stage2_input, hr_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
+                stage3_out = _stabilize_latent_anatomy_outliers(stage2_out, dock_cfg=dock_cfg)
             else:
                 (s1_sig, s2_sig, s3_sig) = build_three_stage_sigma_triplet(stage1_model, stage2_model, stage1_steps, stage2_steps, stage1_sampler_name, stage1_scheduler, stage2_sampler_name, stage2_scheduler, handoff_percent, stage3_handoff_percent, denoise=1.0)
-                upscale_requested = int(final_width) > 0 and int(final_height) > 0
                 s1_run_sig = s1_sig.clone()
                 if upscale_requested:
                     s1_run_sig[-1] = 0.0
-            latent_input = _create_empty_krea2_latent(stage1_model, base_w, base_h)
-            if not single_stage_mode:
+                latent_input = _create_empty_krea2_latent(stage1_model, base_w, base_h)
                 print(f'[EZ-KREA2-3STAGE] 🎨 T2I Steg 1/3 (Raw 0% -> {float(handoff_percent):.0f}% | {max(1, len(s1_run_sig)-1)} stp @ {stage1_sampler_name}/{stage1_scheduler}, CFG {stage1_cfg})')
-            stage1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, latent_input, s1_run_sig, disable_noise=False, tier_profile=tier_prof)
-            if single_stage_mode:
-                (up_lat, _) = _maybe_upscale_latent(stage1_model, stage1_out, final_width, final_height, upscale_method)
-                stage3_out = _stabilize_latent_anatomy_outliers(up_lat, dock_cfg=dock_cfg)
-            else:
+                stage1_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, latent_input, s1_run_sig, disable_noise=False, tier_profile=tier_prof, **nag_kw_04)
                 (stage2_input, did_upscale) = _maybe_upscale_latent(stage1_model, stage1_out, final_width, final_height, upscale_method)
                 stage2_disable_noise = not did_upscale
                 print(f'[EZ-KREA2-3STAGE] ⚡ T2I Steg 2/3 (Turbo {float(handoff_percent):.0f}% -> {float(stage3_handoff_percent):.0f}% | {max(1, len(s2_sig)-1)} stp @ {stage2_sampler_name}/{stage2_scheduler}, CFG {eff_s2_cfg}, Bislerp={did_upscale})')
-                stage2_out = sample_stage_with_sigmas(stage2_model, eff_seed, eff_s2_cfg, stage2_sampler_name, stage2_scheduler, positive, s2_neg, stage2_input, s2_sig, disable_noise=stage2_disable_noise, tier_profile=tier_prof)
+                stage2_out = sample_stage_with_sigmas(stage2_model, eff_seed, eff_s2_cfg, stage2_sampler_name, stage2_scheduler, positive, s2_neg, stage2_input, s2_sig, disable_noise=stage2_disable_noise, tier_profile=tier_prof, **nag_kw_04)
                 stage2_out = _stabilize_latent_anatomy_outliers(stage2_out, dock_cfg=dock_cfg)
                 print(f'[EZ-KREA2-3STAGE] 💎 T2I Steg 3/3 (Polish {float(stage3_handoff_percent):.0f}% -> 100% | {max(1, len(s3_sig)-1)} stp @ {stage1_sampler_name}/{stage1_scheduler}, CFG {stage1_cfg})')
-                stage3_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, stage2_out, s3_sig, disable_noise=True, tier_profile=tier_prof)
+                stage3_out = sample_stage_with_sigmas(stage1_model, eff_seed, stage1_cfg, stage1_sampler_name, stage1_scheduler, positive, negative, stage2_out, s3_sig, disable_noise=True, tier_profile=tier_prof, **nag_kw_04)
         s3_samples = stage3_out['samples']
         if hasattr(comfy.model_management, 'unload_all_models'):
             comfy.model_management.unload_all_models()
@@ -520,14 +957,37 @@ class EzCinematrixThreeStageAdapter:
         if decoded_image.ndim == 5:
             decoded_image = decoded_image.reshape(-1, decoded_image.shape[-3], decoded_image.shape[-2], decoded_image.shape[-1])
         decoded_image = torch.clamp(decoded_image.detach().cpu().float(), 0.0, 1.0)
-        if has_real_i2i and not has_vid_scene_04 and isinstance(src_bhwc, torch.Tensor) and 'noise_mask' not in latent_input:
-            if has_orc_tusks_04:
-                decoded_image = _restore_i2i_orc_tusks_bhwc(decoded_image, src_bhwc, style_low=style_low, dock_cfg=dock_cfg, has_orc_tusks=has_orc_tusks_04, has_multi_cast=has_multi_cast_04)
-            decoded_image = _harmonize_2d_i2i_skin_albedo_bhwc(decoded_image, src_bhwc, style_low=style_low, dock_cfg=dock_cfg, has_multi_cast=has_multi_cast_04, raw_prompt=raw_user_04)
-            decoded_image = _blend_i2i_reference_beauty_bhwc(decoded_image, src_bhwc, style_low=style_low, raw_denoise=float(i2i_denoise), dock_cfg=dock_cfg, age_years=age_years, has_multi_cast=has_multi_cast_04)
-        decoded_image = _apply_live_action_photographic_physics_bhwc(decoded_image, style_low=style_low, seed=eff_seed, dock_cfg=dock_cfg, age_years=age_years, ref_background=ref_bg, horizon_relight_match=s4_relight)
+        if moss_final_upscale_wh is not None and decoded_image.ndim >= 3 and (int(decoded_image.shape[-2]) != int(moss_final_upscale_wh[0]) or int(decoded_image.shape[-3]) != int(moss_final_upscale_wh[1])):
+            try:
+                from ..EZ_ENGINES.engine_ez_13_cinematrix_omni_reference_loader import resize_bhwc
+                decoded_image = torch.clamp(resize_bhwc(decoded_image, int(moss_final_upscale_wh[0]), int(moss_final_upscale_wh[1])), 0.0, 1.0)
+            except Exception:
+                pass
+        if has_slot2_single_identity_04 and ref_p_full is not None and s2_id_str_04 > 0.05 and ('reactor' in s2_focus_04 or 'faceid' in s2_focus_04 or 'identity' in s2_focus_04 or not s2_focus_04):
+            (decoded_image, _) = _apply_zero_ghost_slot2_face_identity_swap_bhwc(
+                decoded_image,
+                ref_p_full,
+                identity_strength=s2_id_str_04,
+                dock_cfg=dock_cfg,
+            )
+        if s2_ad_denoise_04 > 0.05 and (has_slot2_single_identity_04 or (ref_p_full is not None and 'adetailer' in s2_focus_04)):
+            decoded_image = _run_krea2_adetailer_face_refine_pass_bhwc(
+                decoded_image,
+                stage1_model=stage1_model,
+                image_vae=image_vae,
+                positive=positive,
+                negative=negative,
+                eff_seed=eff_seed,
+                stage1_steps=stage1_steps,
+                stage1_cfg=stage1_cfg,
+                stage1_sampler_name=stage1_sampler_name,
+                stage1_scheduler=stage1_scheduler,
+                adetailer_denoise=s2_ad_denoise_04,
+                tier_profile=tier_prof,
+                dock_cfg=dock_cfg,
+            )
         anatomy_preview_img = decoded_image.clone()
-        allow_skin_polish = bool(enable_frequency_polish) and (style_low not in ('cartoonish', 'anime'))
+        allow_skin_polish = bool(enable_frequency_polish) and (style_low not in ('cartoonish', 'anime', 'original'))
         if allow_skin_polish and float(skin_polish_opacity) > 0.01:
             try:
                 if style_low == 'semi-real':
@@ -584,31 +1044,59 @@ class EzCinematrixThreeStageAdapter:
                 'video_turbo_lora': str(vid_meta_04.get('video_turbo_lora', '')),
                 'krea2_image_prompt': eff_pos_str,
                 'h3_video_timeline_prompt': str(bus.get('h3_video_timeline_prompt', '') or ''),
+                'image_negative_prompt': eff_neg_str,
                 'adaptive_negative_prompt': eff_neg_str,
+                'nag_enabled': bool(eff_nag_on_04),
+                'nag_scale': round(float(nag_kw_04['nag_scale']), 2),
+                'nag_tau': round(float(nag_kw_04['nag_tau']), 2),
+                'nag_alpha': round(float(nag_kw_04['nag_alpha']), 2),
             }
             bus['krea2_saved_metadata'] = kf_meta_payload
             if save_keyframe_to_disk:
                 base_out_dir = Path(folder_paths.get_output_directory())
                 target_out_dir = _resolve_date_subfolder_path(base_out_dir, date_folder_format, now_dt=now_dt)
-                out_fname = f'EZ_Krea2_Keyframe_{style_slug}_{ts_now}_{int(eff_seed) % 10000}.png'
-                saved_kf_path = str(target_out_dir / out_fname)
-                if save_metadata:
-                    png_info = PngImagePlugin.PngInfo()
-                    param_summary = f"{eff_pos_str}\nNegative prompt: {eff_neg_str}\nSteps: {stage1_steps}+{stage2_steps}, Sampler: {stage1_sampler_name}/{stage1_scheduler}, CFG scale: {stage1_cfg}/{eff_s2_cfg}, Seed: {eff_seed}, Size: {pure_pil.width}x{pure_pil.height}, Style: {style_low}, Denoise: {i2i_denoise}, Image Model: {active_img_unet}, Video Model: {vid_meta_04.get('active_video_unet', '')}"
-                    png_info.add_text('parameters', param_summary)
-                    png_info.add_text('prompt', eff_pos_str)
-                    png_info.add_text('negative_prompt', eff_neg_str)
-                    png_info.add_text('cinematrix_metadata', json.dumps(kf_meta_payload, ensure_ascii=False))
-                    pure_pil.save(saved_kf_path, pnginfo=png_info)
-                    try:
-                        meta_sidecar = target_out_dir / f'EZ_Krea2_Keyframe_{style_slug}_{ts_now}_{int(eff_seed) % 10000}.metadata.json'
-                        meta_sidecar.write_text(json.dumps(kf_meta_payload, indent=2, ensure_ascii=False), encoding='utf-8')
-                        bus['keyframe_sidecar_path'] = str(meta_sidecar)
-                    except Exception:
-                        pass
-                else:
-                    pure_pil.save(saved_kf_path)
+                out_stem = f'EZ_Krea2_Keyframe_{style_slug}_{ts_now}_{int(eff_seed) % 10000}'
+                out_fname = f'{out_stem}.png'
+                meta_pol_04 = _resolve_metadata_export_policy(save_metadata, metadata_storage)
+                if meta_pol_04['save_with_meta']:
+                    with_meta_dir = target_out_dir / meta_pol_04['with_meta_dirname']
+                    with_meta_dir.mkdir(parents=True, exist_ok=True)
+                    with_meta_path = with_meta_dir / out_fname
+                    if meta_pol_04['embed_in_file']:
+                        png_info = PngImagePlugin.PngInfo()
+                        param_summary = f"{eff_pos_str}\nNegative prompt: {eff_neg_str}\nSteps: {stage1_steps}+{stage2_steps}, Sampler: {stage1_sampler_name}/{stage1_scheduler}, CFG scale: {stage1_cfg}/{eff_s2_cfg}, Seed: {eff_seed}, Size: {pure_pil.width}x{pure_pil.height}, Style: {style_low}, Denoise: {i2i_denoise}, Image Model: {active_img_unet}, Video Model: {vid_meta_04.get('active_video_unet', '')}"
+                        png_info.add_text('parameters', param_summary)
+                        png_info.add_text('prompt', eff_pos_str)
+                        png_info.add_text('negative_prompt', eff_neg_str)
+                        png_info.add_text('cinematrix_metadata', json.dumps(kf_meta_payload, ensure_ascii=False))
+                        pure_pil.save(str(with_meta_path), pnginfo=png_info)
+                    else:
+                        pure_pil.save(str(with_meta_path))
+                    if meta_pol_04['write_txt_sidecar']:
+                        try:
+                            txt_sidecar = with_meta_dir / f'{out_stem}.txt'
+                            txt_sidecar.write_text(_format_metadata_as_text(kf_meta_payload), encoding='utf-8')
+                            bus['keyframe_txt_sidecar_path'] = str(txt_sidecar)
+                        except Exception:
+                            pass
+                    if meta_pol_04['write_json_sidecar']:
+                        try:
+                            meta_sidecar = with_meta_dir / f'{out_stem}.metadata.json'
+                            meta_sidecar.write_text(json.dumps(kf_meta_payload, indent=2, ensure_ascii=False), encoding='utf-8')
+                            bus['keyframe_sidecar_path'] = str(meta_sidecar)
+                        except Exception:
+                            pass
+                    saved_kf_path = str(with_meta_path)
+                if meta_pol_04['save_without_meta']:
+                    without_meta_dir = target_out_dir / meta_pol_04['without_meta_dirname']
+                    without_meta_dir.mkdir(parents=True, exist_ok=True)
+                    clean_kf_path = without_meta_dir / out_fname
+                    pure_pil.save(str(clean_kf_path))
+                    bus['keyframe_without_metadata_path'] = str(clean_kf_path)
+                    if not saved_kf_path:
+                        saved_kf_path = str(clean_kf_path)
                 bus['keyframe_filename'] = out_fname
+                bus['keyframe_saved_path'] = saved_kf_path
             temp_dir = Path(folder_paths.get_temp_directory())
             temp_dir.mkdir(parents=True, exist_ok=True)
             prev_fname = f'EZ_Krea2_Preview_{style_slug}_{ts_now}_{int(eff_seed) % 10000}.png'
@@ -618,7 +1106,8 @@ class EzCinematrixThreeStageAdapter:
                 (pw, ph) = prev_pil.size
                 dock_tag = 'DOCK: OVERRIDE' if dock_cfg else 'ANATOMY: AUTO'
                 polish_tag = f'FREQ-POLISH: ON ({dock_tag})' if enable_frequency_polish else f'FREQ-POLISH: OFF ({dock_tag})'
-                info_txt = f'EZ [04] KREA 2 // STYLE: {style_slug.upper()} // {pw}x{ph} // SEED: {eff_seed} // {polish_tag}'
+                arch_hud_lbl = 'KREA 2' if img_arch_04 == 'krea2' else img_arch_04.upper()
+                info_txt = f'EZ [04] {arch_hud_lbl} // STYLE: {style_slug.upper()} // {pw}x{ph} // SEED: {eff_seed} // {polish_tag}'
                 font_obj = None
                 font_sz = max(22, int(pw * 0.024))
                 for cand_sz in range(font_sz, 13, -2):

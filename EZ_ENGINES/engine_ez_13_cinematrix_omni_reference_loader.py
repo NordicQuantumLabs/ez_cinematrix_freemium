@@ -3,6 +3,7 @@
 import os
 import re
 import math
+import threading
 from pathlib import Path
 import numpy as np
 import torch
@@ -19,11 +20,11 @@ from .engine_ez_04_cinematrix_krea2_sampler import (
 )
 
 SLOT1_FOCUS_MODES = [
-    'IP_Adapter_Advanced + ControlNet_Tile + TemporalNet (Optimal Hybrid)',
-    'ControlNet_OpenPose_17Joint + Canny + Lineart (Pose & Structural Lock)',
-    'ControlNet_Inpaint_Masked + Outpaint_Feather (Region Inpainting)',
-    'TemporalNet + AdvancedLivePortrait_Driver (Motion & Micro-Expression Lock)',
-    'LayerDiffusion_RGBA_Foreground (Transparent Alpha Matte)',
+    'InLoop_Latent_Structure + KeypointRCNN_17J (Optimal Hybrid)',
+    'KeypointRCNN_17Joint + Sobel_Canny + DoG_Lineart (Pose & Structural Lock)',
+    'Region_Inpaint_Masked + Feather_Outpaint (Masked Inpainting)',
+    'Temporal_Motion_And_Expression_Lock (Pose & Micro-Expression Guide)',
+    'Foreground_MaskRCNN_BiRefNet_Or_PNG_Alpha (Subject Matte)',
 ]
 
 SLOT1_INPAINT_MODES = [
@@ -35,50 +36,64 @@ SLOT1_INPAINT_MODES = [
 ]
 
 SLOT2_FOCUS_MODES = [
-    'ReActor_FaceID + ADetailer_Face_Pass + AdvancedLivePortrait (Optimal Hybrid)',
-    'IP_Adapter_FaceID_PlusV2 + LAB_Chrominance_Lock (Strict Identity)',
-    'ADetailer_Anatomy_And_Eyes_Enhancer (High-Freq Facial Detailer)',
-    'Dual_Subject_SideBySide_Interaction (Two-Person Scene Composite)',
+    'ReActor_InSwapper_ONNX + Krea2_ADetailer_Face_Pass (Optimal Zero-Ghost Identity)',
+    'Strict_FaceID_Swap + LAB_Skin_Tone_Harmony (Identity & Chrominance Lock)',
+    'Krea2_ADetailer_Anatomy_And_Eyes_Refiner (High-Freq Facial Detailer)',
+    'Dual_Subject_SideBySide_Interaction (Two-Person VLM Scene Guide)',
 ]
 
 SLOT3_FOCUS_MODES = [
-    'OOTDiffusion_OpenOutfitting + LayerDiffusion_Alpha_Matte (Optimal Hybrid)',
-    'OOTDiffusion_Skeletal_Torso_Warp (Keypoint-Aligned Virtual Try-On)',
-    'IP_Adapter_Advanced_Fabric_And_Weave (Material & Pattern Transfer)',
-    'LayerDiffusion_Direct_Garment_Overlay (Alpha-Segmented Composite)',
+    'Qwen3VL_Garment_And_Material_Transfer (Pure VLM Outfit Guide — Zero Collage)',
+    'Qwen3VL_Silhouette_And_Tailoring_Guide (Prompt-Guided Fit & Cut)',
+    'Qwen3VL_Fabric_Weave_And_Color_Palette (Material & Pattern Guide)',
+    'Qwen3VL_Accessory_And_Armor_Detail_Guide (Hardware & Trim Guide)',
 ]
 
 SLOT4_FOCUS_MODES = [
-    'DepthAnything_MiDaS_3D + ControlNet_Tile + LayerDiffusion_Plate (Optimal Hybrid)',
-    'DepthAnything_V2_Structural_Depth_Lock (3D Perspective & Horizon)',
-    'ControlNet_Tile_Environment_Relight (Ambient Color & Lighting Harmony)',
-    'AnimateDiff_Temporal_Background_Anchor (Zero-Flicker Static Stage)',
+    'DepthAnything_MiDaS_Or_Geometric_Depth + VLM_Scene_Guide (Optimal Hybrid)',
+    'Structural_Scene_Depth_Lock (DepthAnything/MiDaS Node if Installed)',
+    'Environment_Lighting_And_Atmosphere_Guide (Ambient Relight & Sky)',
+    'Static_Stage_Architecture_Guide (Consistent Background Framing)',
 ]
+
+_MASKRCNN_FG_CACHE = {'loaded': False, 'model': None}
 
 SLOT5_FOCUS_MODES = [
     'Latent_3DVAE_Motion_Capture + RCNN_Centroid_Align (Optimal MoCap)',
     'Full_Body_Choreography_And_Camera_Trajectory (Strict Motion Lock)',
     'Facial_And_Vocal_Micro_Articulation (Lip-Sync & Head Motion)',
     'Extract_Keyframe_From_First_Video_Frame_Only (Static Pose Seed)',
+    'VLM_Action_And_Event_To_Prompt_Only (Pure Prompt Motion & Events — Zero Latent Bleed)',
+    'Hybrid_VLM_Event_Prompt + Gentle_Latent_Pulse (Prompt Story + Soft Timing)',
+    'Action_Only_Choreography_Override (Strict Actions Only — Ignore Ref Video Clothes/Appearance)',
 ]
 
+OMNI_PASSTHROUGH_SPEC = 'v41_pure_reference_passthrough__v49_zero_hardcode_3d_pose_bridge__v57_tonal_skeletal_fusion__v130_action_only_multiframe'
+
 SLOT5_DURATION_MODES = [
-    'follow_master_duration (Följ Master-Tidslängd [02] / [06] — Auto)',
-    'match_full_reference_video (Matcha Hela Referensvideons Längd)',
-    '5-second (5s Referens-Klipp)',
-    '10-second (10s Referens-Klipp)',
-    '15-second (15s Referens-Klipp)',
-    '20-second (20s Referens-Klipp)',
-    '30-second (30s Referens-Klipp)',
-    '45-second (45s Referens-Klipp)',
-    '60-second (60s Referens-Klipp)',
-    '120-second (120s Referens-Klipp)',
-    'custom_seconds (Använd Egen Tid i Sekunder nedan)',
+    'follow_master_duration (Follow Master Duration [02] / [06] — Auto)',
+    'match_full_reference_video (Match Full Reference Video Length)',
+    '5-second (5s Reference Clip)',
+    '10-second (10s Reference Clip)',
+    '15-second (15s Reference Clip)',
+    '20-second (20s Reference Clip)',
+    '30-second (30s Reference Clip)',
+    '45-second (45s Reference Clip)',
+    '60-second (60s Reference Clip)',
+    '120-second (120s Reference Clip)',
+    'custom_seconds (Use Custom Seconds Below)',
+]
+
+TARGET_FORMAT_MODES = [
+    'auto_match_reference (Auto Format — Follow Slot 1 / Ref Image)',
+    'auto_match_slot5_video (Auto Format — Follow Slot 5 Video)',
+    'manual_target_dimensions (Manual — Use target_width × target_height)',
 ]
 
 
 def resolve_slot5_target_duration_seconds(slot5_duration_mode: str = '', slot5_duration_seconds: float = 0.0, bus_duration_sec: float = 0.0) -> tuple:
-    mode_low = str(slot5_duration_mode or SLOT5_DURATION_MODES[0]).strip().lower()
+    raw_mode_str = str(slot5_duration_mode or '').strip().lower()
+    mode_low = raw_mode_str or SLOT5_DURATION_MODES[0].strip().lower()
     raw_sec = float(slot5_duration_seconds or 0.0)
     if math.isclose(raw_sec, 97.0) and not mode_low.startswith('custom_seconds'):
         raw_sec = 0.0
@@ -89,7 +104,9 @@ def resolve_slot5_target_duration_seconds(slot5_duration_mode: str = '', slot5_d
         return (max(1.0, float(m_num.group(1))), False, False)
     if mode_low.startswith('custom_seconds'):
         return (max(1.0, raw_sec if raw_sec > 0.5 else (float(bus_duration_sec) if float(bus_duration_sec or 0.0) > 0.5 else 20.0)), False, False)
-    if raw_sec > 0.5:
+    if mode_low.startswith('follow_master'):
+        return (max(0.0, float(bus_duration_sec or 0.0)), True, False)
+    if not raw_mode_str and raw_sec > 0.5:
         return (raw_sec, False, False)
     return (max(0.0, float(bus_duration_sec or 0.0)), True, False)
 
@@ -131,8 +148,256 @@ def _ensure_unlimited_comfy_upload_size():
         pass
 
 
+_EZ_MEDIA_HEADER_DIM_CACHE = {}
+_EZ_THUMB_IMAGE_EXTS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif')
+_EZ_THUMB_VIDEO_EXTS = ('.mp4', '.mkv', '.mov', '.webm', '.avi')
+_EZ_THUMB_ALLOWED_EXTS = _EZ_THUMB_IMAGE_EXTS + _EZ_THUMB_VIDEO_EXTS
+_EZ_MEDIA_THUMB_EXECUTOR = None
+
+
+def _get_media_thumb_executor():
+    global _EZ_MEDIA_THUMB_EXECUTOR
+    if _EZ_MEDIA_THUMB_EXECUTOR is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _EZ_MEDIA_THUMB_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix='ez_thumb')
+    return _EZ_MEDIA_THUMB_EXECUTOR
+
+
+def _get_media_thumb_cache_dir() -> str:
+    try:
+        base_tmp = folder_paths.get_temp_directory()
+    except Exception:
+        import tempfile
+        base_tmp = tempfile.gettempdir()
+    c_dir = os.path.join(base_tmp, 'ez_cinematrix_media_thumbs')
+    os.makedirs(c_dir, exist_ok=True)
+    return c_dir
+
+
+def resolve_safe_comfy_media_path(filename: str, subfolder: str = '', media_type: str = 'input'):
+    raw_name = str(filename or '').strip()
+    raw_sub = str(subfolder or '').strip()
+    m_type = str(media_type or 'input').strip().lower()
+    if m_type not in ('input', 'output', 'temp') or not raw_name:
+        return None
+    if '\x00' in raw_name or '\x00' in raw_sub:
+        return None
+    if os.path.isabs(raw_name) or os.path.isabs(raw_sub):
+        return None
+    norm_sub = raw_sub.replace('\\', '/').strip('/')
+    norm_name = raw_name.replace('\\', '/').strip('/')
+    if not norm_name or '/' in norm_name:
+        return None
+    for part in ([p for p in norm_sub.split('/') if p] + [norm_name]):
+        if part in ('.', '..'):
+            return None
+    if not norm_name.lower().endswith(_EZ_THUMB_ALLOWED_EXTS):
+        return None
+    try:
+        if m_type == 'output':
+            base_dir = folder_paths.get_output_directory()
+        elif m_type == 'temp':
+            base_dir = folder_paths.get_temp_directory()
+        else:
+            base_dir = folder_paths.get_input_directory()
+    except Exception:
+        return None
+    if not base_dir:
+        return None
+    base_real = os.path.realpath(base_dir)
+    cand = os.path.join(base_real, norm_sub, norm_name) if norm_sub else os.path.join(base_real, norm_name)
+    cand_real = os.path.realpath(cand)
+    if not cand_real.startswith(base_real + os.sep):
+        return None
+    if not os.path.isfile(cand_real):
+        return None
+    return cand_real
+
+
+def _extract_video_first_frame_pil(video_path: str):
+    orig_w, orig_h = 0, 0
+    # Tier 1: PyAV fast keyframe-only decode (skips non-key frames, ~2-5ms)
+    try:
+        import av
+        with av.open(video_path, options={'threads': '1'}) as container:
+            v_streams = [s for s in container.streams if s.type == 'video']
+            if v_streams:
+                stream = v_streams[0]
+                try:
+                    stream.codec_context.skip_frame = 'NONKEY'
+                except Exception:
+                    pass
+                for frame in container.decode(stream):
+                    orig_w = int(getattr(frame, 'width', 0) or 0)
+                    orig_h = int(getattr(frame, 'height', 0) or 0)
+                    pil_im = frame.to_image()
+                    if pil_im is not None:
+                        return (pil_im.convert('RGB'), orig_w, orig_h)
+                    break
+    except Exception:
+        pass
+    # Tier 2: OpenCV fallback
+    try:
+        import cv2
+        cap = cv2.VideoCapture(video_path)
+        try:
+            if cap.isOpened():
+                ok, bgr = cap.read()
+                if ok and bgr is not None and bgr.size > 0:
+                    orig_h, orig_w = int(bgr.shape[0]), int(bgr.shape[1])
+                    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    return (Image.fromarray(rgb), orig_w, orig_h)
+        finally:
+            cap.release()
+    except Exception:
+        pass
+    return (None, orig_w, orig_h)
+
+
+def build_or_load_cached_media_thumbnail(file_path: str, max_size: int = 96, cache_dir: str = None):
+    import hashlib
+    import io
+    real_p = os.path.realpath(str(file_path or ''))
+    if not real_p or not os.path.isfile(real_p):
+        raise FileNotFoundError('Media file not found')
+    sz = max(48, min(256, int(max_size or 96)))
+    st = os.stat(real_p)
+    sig = (int(st.st_mtime_ns), int(st.st_size))
+    c_dir = cache_dir or _get_media_thumb_cache_dir()
+    os.makedirs(c_dir, exist_ok=True)
+    key_h = hashlib.sha256(f'{real_p}|{sig[0]}|{sig[1]}|{sz}'.encode('utf-8')).hexdigest()[:32]
+    webp_p = os.path.join(c_dir, f'{key_h}.webp')
+    jpg_p = os.path.join(c_dir, f'{key_h}.jpg')
+    dim_p = os.path.join(c_dir, f'{key_h}.dim')
+    dim_str = ''
+    if os.path.isfile(dim_p):
+        try:
+            dim_str = open(dim_p, 'r', encoding='utf-8').read().strip()
+        except Exception:
+            dim_str = ''
+    if os.path.isfile(webp_p):
+        if dim_str:
+            _EZ_MEDIA_HEADER_DIM_CACHE[real_p] = (sig, dim_str)
+        return (open(webp_p, 'rb').read(), 'image/webp', dim_str)
+    if os.path.isfile(jpg_p):
+        if dim_str:
+            _EZ_MEDIA_HEADER_DIM_CACHE[real_p] = (sig, dim_str)
+        return (open(jpg_p, 'rb').read(), 'image/jpeg', dim_str)
+
+    ext_low = os.path.splitext(real_p)[1].lower()
+    pil_im = None
+    orig_w, orig_h = 0, 0
+    if ext_low in _EZ_THUMB_VIDEO_EXTS:
+        pil_im, orig_w, orig_h = _extract_video_first_frame_pil(real_p)
+    else:
+        with Image.open(real_p) as raw_im:
+            try:
+                if getattr(raw_im, 'is_animated', False):
+                    raw_im.seek(0)
+            except Exception:
+                pass
+            if ext_low in ('.jpg', '.jpeg'):
+                try:
+                    raw_im.draft('RGB', (sz * 2, sz * 2))
+                except Exception:
+                    pass
+            im_t = ImageOps.exif_transpose(raw_im)
+            orig_w, orig_h = im_t.size
+            pil_im = im_t.convert('RGB')
+    if pil_im is None:
+        raise RuntimeError('Unable to decode media frame for thumbnail')
+    if orig_w <= 0 or orig_h <= 0:
+        orig_w, orig_h = pil_im.size
+    dim_str = f'{int(orig_w)}×{int(orig_h)}' if (orig_w > 0 and orig_h > 0) else ''
+    resample_alg = getattr(getattr(Image, 'Resampling', Image), 'BILINEAR', Image.BILINEAR)
+    pil_im.thumbnail((sz, sz), resample_alg)
+    buf = io.BytesIO()
+    content_type = 'image/webp'
+    out_p = webp_p
+    try:
+        pil_im.save(buf, format='WEBP', quality=74, method=2)
+    except Exception:
+        buf = io.BytesIO()
+        pil_im.save(buf, format='JPEG', quality=80, optimize=True)
+        content_type = 'image/jpeg'
+        out_p = jpg_p
+    raw_bytes = buf.getvalue()
+    tmp_p = f'{out_p}.{os.getpid()}.{threading.get_ident()}.tmp'
+    try:
+        with open(tmp_p, 'wb') as f_out:
+            f_out.write(raw_bytes)
+        os.replace(tmp_p, out_p)
+        if dim_str:
+            tmp_d = f'{dim_p}.{os.getpid()}.{threading.get_ident()}.tmp'
+            with open(tmp_d, 'w', encoding='utf-8') as f_dim:
+                f_dim.write(dim_str)
+            os.replace(tmp_d, dim_p)
+    except Exception:
+        try:
+            if os.path.exists(tmp_p):
+                os.remove(tmp_p)
+        except Exception:
+            pass
+    if dim_str:
+        if len(_EZ_MEDIA_HEADER_DIM_CACHE) > 2048:
+            _EZ_MEDIA_HEADER_DIM_CACHE.clear()
+        _EZ_MEDIA_HEADER_DIM_CACHE[real_p] = (sig, dim_str)
+    return (raw_bytes, content_type, dim_str)
+
+
+def _collect_input_image_dimensions_map(image_choices: list, video_choices: list = None) -> dict:
+    dims_out = {}
+    try:
+        in_dir = folder_paths.get_input_directory()
+    except Exception:
+        in_dir = ''
+    try:
+        out_dir = folder_paths.get_output_directory()
+    except Exception:
+        out_dir = ''
+    if in_dir:
+        for rel_item in (image_choices or []):
+            if not rel_item or rel_item == 'None':
+                continue
+            clean_rel = re.sub(r'\s+\[(input|output|temp)\]$', '', str(rel_item), flags=re.IGNORECASE).strip()
+            full_p = os.path.realpath(os.path.join(in_dir, clean_rel))
+            if not os.path.isfile(full_p):
+                continue
+            try:
+                st = os.stat(full_p)
+                sig = (int(st.st_mtime_ns), int(st.st_size))
+                cached = _EZ_MEDIA_HEADER_DIM_CACHE.get(full_p)
+                if cached and cached[0] == sig:
+                    dims_out[str(rel_item)] = cached[1]
+                    continue
+                with Image.open(full_p) as im_hdr:
+                    w_i, h_i = im_hdr.size
+                if int(w_i) > 0 and int(h_i) > 0:
+                    d_str = f'{int(w_i)}×{int(h_i)}'
+                    if len(_EZ_MEDIA_HEADER_DIM_CACHE) > 2048:
+                        _EZ_MEDIA_HEADER_DIM_CACHE.clear()
+                    _EZ_MEDIA_HEADER_DIM_CACHE[full_p] = (sig, d_str)
+                    dims_out[str(rel_item)] = d_str
+            except Exception:
+                continue
+    for rel_vid in (video_choices or []):
+        if not rel_vid or rel_vid == 'None':
+            continue
+        is_out = str(rel_vid).lower().endswith('[output]')
+        base_v = out_dir if is_out else in_dir
+        if not base_v:
+            continue
+        clean_v = re.sub(r'\s+\[(input|output|temp)\]$', '', str(rel_vid), flags=re.IGNORECASE).strip()
+        full_v = os.path.realpath(os.path.join(base_v, clean_v))
+        cached_v = _EZ_MEDIA_HEADER_DIM_CACHE.get(full_v)
+        if cached_v and cached_v[1]:
+            dims_out[str(rel_vid)] = cached_v[1]
+    return dims_out
+
+
 def register_omni_reference_promptserver_routes():
     try:
+        import asyncio
         from aiohttp import web
         import server
         ps_cls = getattr(server, 'PromptServer', None)
@@ -142,14 +407,47 @@ def register_omni_reference_promptserver_routes():
         ps._ez_omni_ref_routes_registered = True
 
         async def _ez_omni_media_list(_request):
+            imgs = list_comfy_input_images(include_none=True)
+            vids = list_comfy_input_videos(include_none=True)
             return web.json_response({
                 'status': 'ok',
-                'images': list_comfy_input_images(include_none=True),
-                'videos': list_comfy_input_videos(include_none=True),
+                'images': imgs,
+                'videos': vids,
+                'dimensions': _collect_input_image_dimensions_map(imgs, vids),
             })
+
+        async def _ez_omni_media_thumb(request):
+            fname = request.query.get('filename', '')
+            sub = request.query.get('subfolder', '')
+            mtype = request.query.get('type', 'input')
+            try:
+                req_sz = max(48, min(256, int(request.query.get('size', '96') or 96)))
+            except Exception:
+                req_sz = 96
+            safe_p = resolve_safe_comfy_media_path(fname, sub, mtype)
+            if not safe_p:
+                return web.Response(status=404, text='Not found')
+            try:
+                loop = asyncio.get_running_loop()
+                raw_bytes, ctype, dim_str = await loop.run_in_executor(
+                    _get_media_thumb_executor(),
+                    build_or_load_cached_media_thumbnail,
+                    safe_p,
+                    req_sz,
+                )
+            except Exception:
+                return web.Response(status=422, text='Thumbnail unavailable')
+            headers = {
+                'Cache-Control': 'public, max-age=86400',
+                'X-Content-Type-Options': 'nosniff',
+            }
+            if dim_str:
+                headers['X-EZ-Media-Dim'] = dim_str
+            return web.Response(body=raw_bytes, content_type=ctype, headers=headers)
 
         for prefix in ('/ez_cinematrix/omni_ref', '/api/ez_cinematrix/omni_ref'):
             ps.routes.get(f'{prefix}/media_list')(_ez_omni_media_list)
+            ps.routes.get(f'{prefix}/media_thumb')(_ez_omni_media_thumb)
     except Exception:
         pass
 
@@ -223,30 +521,81 @@ def _resolve_slot5_video_filepath(file_choice: str) -> str:
     return choice if os.path.isfile(choice) else ''
 
 
+def _compute_aspect_preserving_video_dims(orig_w: int, orig_h: int, max_long_edge: int = 768) -> tuple:
+    ow = max(16, int(orig_w or 512))
+    oh = max(16, int(orig_h or 512))
+    cap = max(256, min(1280, int(max_long_edge or 768)))
+    long_side = max(ow, oh)
+    scale = min(1.0, float(cap) / float(max(1, long_side)))
+    out_w = max(64, int(round((float(ow) * scale) / 16.0) * 16))
+    out_h = max(64, int(round((float(oh) * scale) / 16.0) * 16))
+    return (out_w, out_h)
+
+
+_SLOT5_META_LOCK = threading.Lock()
+_LAST_SLOT5_DECODED_META = {
+    'actual_duration_sec': 0.0,
+    'source_remaining_sec': 0.0,
+    'clip_exhausted': False,
+}
+
+
+def get_last_slot5_decoded_meta() -> dict:
+    with _SLOT5_META_LOCK:
+        return dict(_LAST_SLOT5_DECODED_META)
+
+
+def _update_last_slot5_decoded_meta(actual_duration_sec: float, source_remaining_sec: float, clip_exhausted: bool) -> dict:
+    payload = {
+        'actual_duration_sec': float(actual_duration_sec),
+        'source_remaining_sec': float(source_remaining_sec),
+        'clip_exhausted': bool(clip_exhausted),
+    }
+    with _SLOT5_META_LOCK:
+        _LAST_SLOT5_DECODED_META.clear()
+        _LAST_SLOT5_DECODED_META.update(payload)
+        return dict(_LAST_SLOT5_DECODED_META)
+
+
 def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None, max_frames: int = 0, target_w: int = 768, target_h: int = 512, start_offset_sec: float = 0.0, target_duration_sec: float = 0.0):
     offset_s = max(0.0, float(start_offset_sec or 0.0))
     req_dur_s = max(0.0, float(target_duration_sec or 0.0))
     is_auto_req = int(max_frames or 0) <= 0 or int(max_frames) == 97
     eff_cap_init = min(481, max(97, int(round((req_dur_s if req_dur_s > 0.5 else 20.0) * 4.8)) + 1)) if is_auto_req else max(2, int(max_frames))
+    max_long_edge = max(512, min(1024, max(int(target_w or 768), int(target_h or 512), 768)))
+    _update_last_slot5_decoded_meta(0.0, 0.0, False)
     if isinstance(opt_video, torch.Tensor) and opt_video.ndim == 4 and int(opt_video.shape[0]) >= 2 and float(opt_video.detach().abs().max().item()) > 1e-04:
         v = torch.clamp(opt_video.detach().cpu().float()[:, :, :, :3], 0.0, 1.0)
         if offset_s > 0.0:
             skip_n = min(max(0, int(v.shape[0]) - 2), int(round(offset_s * 24.0)))
             v = v[skip_n:]
+        avail_opt_s = max(0.08, float(v.shape[0]) / 24.0)
         if req_dur_s > 0.5:
             keep_n = max(2, int(round(req_dur_s * 24.0)))
             v = v[:keep_n]
-        cap_v = min(481, max(97, int(v.shape[0]))) if is_auto_req else eff_cap_init
+        actual_opt_s = round(min(avail_opt_s, req_dur_s) if req_dur_s > 0.5 else avail_opt_s, 3)
+        _update_last_slot5_decoded_meta(
+            actual_opt_s,
+            round(avail_opt_s, 3),
+            bool(req_dur_s > 0.5 and avail_opt_s + 0.20 < req_dur_s),
+        )
+        cap_v = min(481, max(25, int(v.shape[0]))) if is_auto_req else eff_cap_init
         if int(v.shape[0]) > int(cap_v):
             idx = torch.linspace(0, int(v.shape[0]) - 1, steps=int(cap_v)).long()
             v = v.index_select(0, idx)
-        return v, ''
+        vh_in, vw_in = int(v.shape[1]), int(v.shape[2])
+        vw_out, vh_out = _compute_aspect_preserving_video_dims(vw_in, vh_in, max_long_edge=max_long_edge)
+        if (vh_in, vw_in) != (vh_out, vw_out):
+            v = F.interpolate(v.permute(0, 3, 1, 2), size=(vh_out, vw_out), mode='bilinear', align_corners=False).permute(0, 2, 3, 1).contiguous()
+        return torch.clamp(v, 0.0, 1.0), ''
     vid_path = _resolve_slot5_video_filepath(file_choice)
     if not vid_path or not os.path.isfile(vid_path):
         return None, ''
     try:
         frames_rgb = []
         cap_lim = eff_cap_init
+        measured_actual_s = 0.0
+        measured_avail_s = 0.0
         try:
             import av
             with av.open(vid_path) as container:
@@ -255,10 +604,11 @@ def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None
                     v_stream.thread_type = 'AUTO'
                     fps_est = float(getattr(v_stream, 'average_rate', None) or getattr(v_stream, 'base_rate', None) or 24.0)
                     vid_dur_s = float(v_stream.duration * v_stream.time_base) if (v_stream.duration is not None and v_stream.time_base is not None) else (float(container.duration) / 1000000.0 if getattr(container, 'duration', None) else 0.0)
-                    rem_dur_s = max(5.0, vid_dur_s - offset_s) if vid_dur_s > offset_s else 60.0
-                    span_s = req_dur_s if req_dur_s > 0.5 else min(180.0, rem_dur_s)
+                    true_rem_s = max(0.08, vid_dur_s - offset_s) if vid_dur_s > offset_s + 0.02 else 0.0
+                    rem_dur_s = max(1.0, true_rem_s) if true_rem_s > 0.0 else 60.0
+                    span_s = min(req_dur_s, true_rem_s) if (req_dur_s > 0.5 and true_rem_s > 0.0) else (req_dur_s if req_dur_s > 0.5 else min(180.0, rem_dur_s))
                     if is_auto_req:
-                        cap_lim = min(481, max(25, int(round(span_s * 4.8)) + 1))
+                        cap_lim = min(481, max(16, int(round(span_s * 4.8)) + 1))
                     if offset_s > 0.0 and v_stream.time_base is not None:
                         try:
                             seek_ts = int(offset_s / float(v_stream.time_base))
@@ -266,6 +616,9 @@ def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None
                         except Exception:
                             pass
                     raw_pil = []
+                    resolved_dims = None
+                    first_pts_s = None
+                    last_pts_s = None
                     max_decode_span = max(cap_lim * 4, int(round(span_s * max(24.0, fps_est))), 720)
                     end_time_s = (offset_s + req_dur_s + 0.05) if req_dur_s > 0.5 else (offset_s + span_s + 0.5)
                     for (f_idx, frame) in enumerate(container.decode(v_stream)):
@@ -274,12 +627,24 @@ def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None
                             continue
                         if f_time > end_time_s and len(raw_pil) >= 2:
                             break
+                        if first_pts_s is None:
+                            first_pts_s = f_time
+                        last_pts_s = f_time
                         p_im = frame.to_image().convert('RGB')
-                        if p_im.size != (int(target_w), int(target_h)):
-                            p_im = p_im.resize((int(target_w), int(target_h)), Image.Resampling.BILINEAR)
+                        if resolved_dims is None:
+                            resolved_dims = _compute_aspect_preserving_video_dims(p_im.width, p_im.height, max_long_edge=max_long_edge)
+                        if p_im.size != resolved_dims:
+                            p_im = p_im.resize(resolved_dims, Image.Resampling.BILINEAR)
                         raw_pil.append(p_im)
                         if len(raw_pil) >= max_decode_span:
                             break
+                    decoded_count = len(raw_pil)
+                    if decoded_count >= 2:
+                        pts_span_s = ((last_pts_s - first_pts_s) + (1.0 / max(1.0, fps_est))) if (first_pts_s is not None and last_pts_s is not None and last_pts_s >= first_pts_s) else (float(decoded_count) / max(1.0, fps_est))
+                        measured_avail_s = max(pts_span_s, true_rem_s) if (true_rem_s > 0.05 and req_dur_s > 0.5 and pts_span_s + 0.25 >= min(req_dur_s, true_rem_s)) else (pts_span_s if pts_span_s > 0.08 else true_rem_s)
+                        if true_rem_s > 0.05 and measured_avail_s > true_rem_s + 0.20:
+                            measured_avail_s = true_rem_s
+                        measured_actual_s = min(measured_avail_s, req_dur_s) if req_dur_s > 0.5 else measured_avail_s
                     if len(raw_pil) > cap_lim:
                         step_idx = np.linspace(0, len(raw_pil) - 1, num=cap_lim, dtype=int)
                         raw_pil = [raw_pil[i] for i in step_idx]
@@ -291,8 +656,10 @@ def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None
             from PIL import ImageSequence
             with Image.open(vid_path) as im_seq:
                 elapsed_ms = 0.0
+                kept_ms = 0.0
                 target_ms = offset_s * 1000.0
                 max_ms = (offset_s + req_dur_s) * 1000.0 if req_dur_s > 0.5 else (offset_s + 180.0) * 1000.0
+                resolved_gif_dims = None
                 for page in ImageSequence.Iterator(im_seq):
                     dur_ms = float(page.info.get('duration', 42.0) or 42.0)
                     if elapsed_ms + dur_ms < target_ms:
@@ -301,13 +668,29 @@ def load_video_frames_from_slot(file_choice: str, opt_video: torch.Tensor = None
                     if elapsed_ms > max_ms and len(frames_rgb) >= 2:
                         break
                     elapsed_ms += dur_ms
-                    p_im = page.convert('RGB').resize((int(target_w), int(target_h)), Image.Resampling.BILINEAR)
+                    kept_ms += dur_ms
+                    rgb_page = page.convert('RGB')
+                    if resolved_gif_dims is None:
+                        resolved_gif_dims = _compute_aspect_preserving_video_dims(rgb_page.width, rgb_page.height, max_long_edge=max_long_edge)
+                    p_im = rgb_page.resize(resolved_gif_dims, Image.Resampling.BILINEAR) if rgb_page.size != resolved_gif_dims else rgb_page
                     frames_rgb.append(np.asarray(p_im, dtype=np.float32) / 255.0)
                     if len(frames_rgb) >= cap_lim:
                         break
                 if len(frames_rgb) == 1:
                     frames_rgb.append(frames_rgb[0].copy())
+                if kept_ms > 10.0:
+                    measured_avail_s = kept_ms / 1000.0
+                    measured_actual_s = min(measured_avail_s, req_dur_s) if req_dur_s > 0.5 else measured_avail_s
         if len(frames_rgb) >= 2:
+            if measured_actual_s <= 0.05:
+                est_f_s = float(len(frames_rgb)) / 24.0
+                measured_avail_s = est_f_s
+                measured_actual_s = min(est_f_s, req_dur_s) if req_dur_s > 0.5 else est_f_s
+            _update_last_slot5_decoded_meta(
+                round(max(0.1, measured_actual_s), 3),
+                round(max(0.1, measured_avail_s), 3),
+                bool(req_dur_s > 0.5 and measured_avail_s + 0.25 < req_dur_s),
+            )
             vid_t = torch.from_numpy(np.stack(frames_rgb, axis=0)).float()
             return torch.clamp(vid_t, 0.0, 1.0), vid_path
     except Exception:
@@ -462,7 +845,694 @@ def resize_bhwc(img_bhwc: torch.Tensor, target_w: int, target_h: int) -> torch.T
     return torch.clamp(up.movedim(1, -1).contiguous(), 0.0, 1.0)
 
 
-def extract_layerdiffusion_foreground_alpha(img_bchw: torch.Tensor, raw_alpha_bhw: torch.Tensor = None, has_explicit_alpha: bool = False, feather_radius: float = 4.0) -> torch.Tensor:
+def resize_bhwc_preserve_aspect(img_bhwc: torch.Tensor, target_w: int, target_h: int, pad_val: float = 0.04) -> torch.Tensor:
+    if not isinstance(img_bhwc, torch.Tensor) or img_bhwc.ndim != 4:
+        return torch.zeros((1, target_h, target_w, 3), dtype=torch.float32)
+    sh, sw = int(img_bhwc.shape[1]), int(img_bhwc.shape[2])
+    tw, th = max(16, int(target_w)), max(16, int(target_h))
+    if sh == th and sw == tw:
+        return img_bhwc.clone()
+    src_ar = float(sw) / max(1.0, float(sh))
+    tgt_ar = float(tw) / max(1.0, float(th))
+    if abs(math.log(max(0.05, src_ar) / max(0.05, tgt_ar))) <= 0.06:
+        return resize_bhwc(img_bhwc, tw, th)
+    scale = min(float(tw) / max(1.0, float(sw)), float(th) / max(1.0, float(sh)))
+    fit_w = max(16, min(tw, int(round(float(sw) * scale))))
+    fit_h = max(16, min(th, int(round(float(sh) * scale))))
+    bchw = img_bhwc[:, :, :, :3].movedim(-1, 1).contiguous()
+    resized = comfy.utils.common_upscale(bchw, fit_w, fit_h, 'lanczos', 'disabled')
+    canvas = torch.full((int(bchw.shape[0]), 3, th, tw), float(pad_val), dtype=torch.float32, device=bchw.device)
+    y0 = max(0, (th - fit_h) // 2)
+    x0 = max(0, (tw - fit_w) // 2)
+    canvas[:, :, y0:y0 + fit_h, x0:x0 + fit_w] = torch.clamp(resized, 0.0, 1.0)
+    return torch.clamp(canvas.movedim(1, -1).contiguous(), 0.0, 1.0)
+
+
+def _build_slot5_event_contact_grid_and_telemetry(
+    video_bhwc: torch.Tensor,
+    max_panels: int = 8,
+    max_panel_edge: int = 512,
+    duration_sec: float = 0.0,
+) -> tuple:
+    if not isinstance(video_bhwc, torch.Tensor) or video_bhwc.ndim != 4 or int(video_bhwc.shape[0]) < 2:
+        return (None, {})
+    n_f = int(video_bhwc.shape[0])
+    vh, vw = int(video_bhwc.shape[1]), int(video_bhwc.shape[2])
+    pw, ph = _compute_aspect_preserving_video_dims(vw, vh, max_long_edge=max(128, int(max_panel_edge)))
+    try:
+        raw_t = video_bhwc[:, :, :, :3].detach().cpu().float()
+        if (vh, vw) != (ph, pw) and hasattr(F, 'interpolate'):
+            raw_t = F.interpolate(raw_t.permute(0, 3, 1, 2), size=(ph, pw), mode='bilinear', align_corners=False).permute(0, 2, 3, 1).contiguous()
+        arr = np.clip(raw_t.numpy(), 0.0, 1.0).astype(np.float32)
+    except Exception:
+        fallback_strip = torch.zeros((1, ph, pw * min(3, n_f), 3), dtype=torch.float32)
+        return (fallback_strip, {'num_frames': n_f, 'num_panels': min(3, n_f), 'segments': [], 'has_unexpected_impulse_spike': False})
+
+    luma = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+    dl = np.zeros((n_f, ph, pw), dtype=np.float32)
+    dl[1:] = np.abs(luma[1:] - luma[:-1])
+    frame_vel = dl.mean(axis=(1, 2))
+    # Per-frame spatial sharpness (Sobel-like L1 gradient energy) to prefer crisp unblurred poses over whip-blur peaks
+    gx = np.abs(luma[:, :, 1:] - luma[:, :, :-1]).mean(axis=(1, 2)) if pw > 2 else np.ones(n_f, dtype=np.float32)
+    gy = np.abs(luma[:, 1:, :] - luma[:, :-1, :]).mean(axis=(1, 2)) if ph > 2 else np.ones(n_f, dtype=np.float32)
+    frame_sharp = (gx + gy).astype(np.float32)
+    y_head = max(4, int(round(ph * 0.36)))
+    y_torso_0 = max(2, int(round(ph * 0.28)))
+    y_torso_1 = max(y_torso_0 + 4, int(round(ph * 0.74)))
+    x_mid_0 = max(1, int(round(pw * 0.18)))
+    x_mid_1 = max(x_mid_0 + 4, int(round(pw * 0.82)))
+    head_vel = dl[:, :y_head, x_mid_0:x_mid_1].mean(axis=(1, 2))
+    hands_torso_vel = dl[:, y_torso_0:y_torso_1, :].mean(axis=(1, 2))
+    base_luma_0 = luma[0]
+    sil_delta_vs_f0 = np.abs(luma - base_luma_0[None, :, :]).mean(axis=(1, 2))
+
+    pos_vel = frame_vel[1:] if n_f > 1 else frame_vel
+    median_vel = float(np.median(pos_vel)) if pos_vel.size > 0 else 0.0
+    eff_dur = float(duration_sec) if float(duration_sec or 0.0) > 0.5 else round(float(n_f) / 24.0, 2)
+    k_panels = max(2, min(int(max_panels), n_f))
+    chosen_indices = []
+    segments_meta = []
+    has_spike = False
+    first_spike_sec = None
+    first_state_shift_panel = None
+
+    for p_idx in range(k_panels):
+        s_i = int(round(p_idx * n_f / float(k_panels)))
+        e_i = max(s_i + 1, int(round((p_idx + 1) * n_f / float(k_panels))))
+        e_i = min(n_f, e_i)
+        if p_idx == 0:
+            pick_i = 0
+        elif p_idx == k_panels - 1 and e_i == n_f:
+            # Prefer a sharp, unblurred frame inside the final 35% of the last slice
+            tail_s = max(s_i, e_i - max(1, int(round((e_i - s_i) * 0.35))))
+            sl_sharp = frame_sharp[tail_s:e_i]
+            sl_vel = frame_vel[tail_s:e_i]
+            clarity = sl_sharp / (1.0 + 8.0 * sl_vel)
+            pick_i = tail_s + int(np.argmax(clarity))
+        else:
+            # Pick the sharpest, least motion-blurred frame inside the core 60% of the slice
+            span_len = e_i - s_i
+            margin = max(0, int(span_len * 0.2)) if span_len >= 5 else 0
+            c_s = s_i + margin
+            c_e = max(c_s + 1, e_i - margin)
+            sl_sharp = frame_sharp[c_s:c_e]
+            sl_vel = frame_vel[c_s:c_e]
+            clarity = sl_sharp / (1.0 + 8.0 * sl_vel)
+            pick_i = c_s + int(np.argmax(clarity))
+        if chosen_indices and pick_i <= chosen_indices[-1] and chosen_indices[-1] + 1 < n_f:
+            pick_i = min(n_f - 1, max(pick_i, chosen_indices[-1] + 1))
+        chosen_indices.append(int(pick_i))
+
+        seg_v_slice = frame_vel[s_i:e_i]
+        seg_peak_v = float(seg_v_slice.max()) if seg_v_slice.size > 0 else 0.0
+        seg_mean_v = float(seg_v_slice.mean()) if seg_v_slice.size > 0 else 0.0
+        spike_ratio = float(seg_peak_v / max(0.0035, median_vel))
+        is_spike = bool(p_idx >= 1 and seg_peak_v >= 0.026 and spike_ratio >= 1.85)
+        h_v = float(head_vel[pick_i])
+        ht_v = float(hands_torso_vel[pick_i])
+        f_v = float(frame_vel[pick_i])
+        if h_v >= ht_v * 1.22 and h_v >= f_v * 1.15:
+            dom_zone = 'head_and_expression'
+        elif ht_v >= f_v * 1.12:
+            dom_zone = 'upper_body_and_hands'
+        else:
+            dom_zone = 'full_body_displacement'
+        sil_shift = float(sil_delta_vs_f0[pick_i])
+        is_state_shift = bool(p_idx >= 1 and sil_shift >= 0.058)
+        t_rel_sec = round((float(pick_i) / float(max(1, n_f - 1))) * eff_dur, 2)
+        if is_spike:
+            has_spike = True
+            if first_spike_sec is None:
+                first_spike_sec = t_rel_sec
+        if is_state_shift and first_state_shift_panel is None:
+            first_state_shift_panel = p_idx
+        if seg_peak_v < 0.008:
+            kin_tier = 'low_motion'
+        elif is_spike:
+            kin_tier = 'high_motion_activity'
+        elif seg_mean_v >= 0.022:
+            kin_tier = 'sustained_active_choreography'
+        else:
+            kin_tier = 'moderate_motion'
+        segments_meta.append({
+            'panel_idx': int(p_idx + 1),
+            'frame_idx': int(pick_i),
+            'rel_time_sec': float(t_rel_sec),
+            'mean_velocity': round(seg_mean_v, 5),
+            'peak_velocity': round(seg_peak_v, 5),
+            'spike_ratio': round(spike_ratio, 3),
+            'is_impulse_spike': bool(is_spike),
+            'dominant_zone': dom_zone,
+            'silhouette_shift_vs_f0': round(sil_shift, 5),
+            'is_state_shift': bool(is_state_shift),
+            'kinematic_tier': kin_tier,
+        })
+
+    panel_imgs = []
+    for p_num, f_idx in enumerate(chosen_indices, start=1):
+        rgb_f = arr[f_idx]
+        panel_base = np.clip(rgb_f, 0.0, 1.0)
+        u8_rgb = np.clip(panel_base * 255.0, 0, 255).astype(np.uint8)
+        pil_p = Image.fromarray(u8_rgb, mode='RGB')
+        draw_p = ImageDraw.Draw(pil_p)
+        seg_m = segments_meta[p_num - 1]
+        tag_lbl = f"F{p_num} {seg_m['rel_time_sec']:.1f}s"
+        box_w = min(pw - 2, max(44, 6 * len(tag_lbl) + 8))
+        draw_p.rectangle([2, 2, 2 + box_w, 15], fill=(14, 18, 26), outline=(56, 189, 248))
+        draw_p.text((5, 3), tag_lbl, fill=(241, 245, 249))
+        panel_rgb = np.asarray(pil_p, dtype=np.float32) / 255.0
+        panel_imgs.append(panel_rgb)
+
+    cols = 4 if k_panels >= 6 else k_panels
+    rows = int(math.ceil(float(k_panels) / float(cols)))
+    sep_px = 4
+    grid_h = rows * ph + (rows - 1) * sep_px
+    grid_w = cols * pw + (cols - 1) * sep_px
+    grid_np = np.full((grid_h, grid_w, 3), 0.08, dtype=np.float32)
+    for idx_p, p_rgb in enumerate(panel_imgs):
+        r_i = idx_p // cols
+        c_i = idx_p % cols
+        y0 = r_i * (ph + sep_px)
+        x0 = c_i * (pw + sep_px)
+        grid_np[y0:y0 + ph, x0:x0 + pw, :] = p_rgb
+
+    grid_tensor = torch.from_numpy(grid_np).unsqueeze(0).contiguous()
+    telemetry = {
+        'version': 'v133_full_color_action_telemetry',
+        'num_frames': int(n_f),
+        'num_panels': int(k_panels),
+        'duration_sec': float(eff_dur),
+        'median_velocity': round(median_vel, 5),
+        'has_unexpected_impulse_spike': bool(has_spike),
+        'first_impulse_spike_sec': first_spike_sec,
+        'first_state_shift_panel_idx': first_state_shift_panel,
+        'achromatic_guaranteed': False,
+        'muted_chroma_ratio': 1.0,
+        'panel_max_edge': int(max_panel_edge),
+        'segments': segments_meta,
+    }
+    return (torch.clamp(grid_tensor, 0.0, 1.0), telemetry)
+
+
+def _build_slot5_action_keyframe_sequence(
+    video_bhwc: torch.Tensor,
+    telemetry: dict = None,
+    max_frames: int = 8,
+    max_edge: int = 640,
+):
+    if not isinstance(video_bhwc, torch.Tensor) or video_bhwc.ndim != 4 or int(video_bhwc.shape[0]) < 2:
+        return None
+    n_f = int(video_bhwc.shape[0])
+    vh, vw = int(video_bhwc.shape[1]), int(video_bhwc.shape[2])
+    pw, ph = _compute_aspect_preserving_video_dims(vw, vh, max_long_edge=max(160, int(max_edge)))
+    indices = []
+    segs = list((telemetry or {}).get('segments') or [])
+    for seg in segs:
+        fi = seg.get('frame_idx')
+        if fi is not None:
+            idx_c = max(0, min(n_f - 1, int(fi)))
+            if idx_c not in indices:
+                indices.append(idx_c)
+    k_target = max(2, min(int(max_frames), n_f))
+    if len(indices) < 2:
+        indices = sorted({min(n_f - 1, int(round(i * (n_f - 1) / float(max(1, k_target - 1))))) for i in range(k_target)})
+    else:
+        indices = sorted(indices)[:k_target]
+    try:
+        sel_frames = [video_bhwc[idx:idx + 1, :, :, :3].detach().cpu().float() for idx in indices]
+        stacked = torch.cat(sel_frames, dim=0)
+        if (vh, vw) != (ph, pw) and hasattr(F, 'interpolate'):
+            stacked = F.interpolate(
+                stacked.permute(0, 3, 1, 2),
+                size=(ph, pw),
+                mode='bilinear',
+                align_corners=False,
+            ).permute(0, 2, 3, 1).contiguous()
+        return torch.clamp(stacked, 0.0, 1.0)
+    except Exception:
+        return None
+
+
+def _build_slot5_motion_strip_bhwc(video_bhwc: torch.Tensor, max_panel_edge: int = 512) -> torch.Tensor:
+    grid_t, _ = _build_slot5_event_contact_grid_and_telemetry(video_bhwc, max_panels=8, max_panel_edge=max_panel_edge)
+    return grid_t
+
+
+def _measure_skeletal_posture_signature(img_bhwc: torch.Tensor) -> dict:
+    invalid_sig = {'valid': False, 'torso_dy': 0.28, 'torso_tilt': 0.0, 'head_hip_dy': 0.42, 'knee_hip_dy': 0.24}
+    if not isinstance(img_bhwc, torch.Tensor) or img_bhwc.ndim < 4 or int(img_bhwc.shape[0]) < 1:
+        return invalid_sig
+    try:
+        h0, w0 = int(img_bhwc.shape[1]), int(img_bhwc.shape[2])
+        if h0 < 32 or w0 < 32:
+            return invalid_sig
+        bchw0 = img_bhwc[:1, :, :, :3].permute(0, 3, 1, 2).contiguous()[0]
+        kpts = _detect_skeletal_keypoints_rcnn(bchw0, conf_thresh=0.25)
+        if not isinstance(kpts, list) or not kpts:
+            return invalid_sig
+        kp = kpts[0]
+        if len(kp) < 15:
+            return invalid_sig
+        sh_pts = [kp[i] for i in (5, 6) if len(kp[i]) >= 3 and float(kp[i][2]) >= 0.22]
+        hp_pts = [kp[i] for i in (11, 12) if len(kp[i]) >= 3 and float(kp[i][2]) >= 0.22]
+        if not sh_pts or not hp_pts:
+            return invalid_sig
+        sh_x = sum(float(p[0]) for p in sh_pts) / len(sh_pts)
+        sh_y = sum(float(p[1]) for p in sh_pts) / len(sh_pts)
+        hp_x = sum(float(p[0]) for p in hp_pts) / len(hp_pts)
+        hp_y = sum(float(p[1]) for p in hp_pts) / len(hp_pts)
+        torso_dy = (hp_y - sh_y) / float(max(1, h0))
+        torso_dx = (hp_x - sh_x) / float(max(1, w0))
+        torso_tilt = abs(math.atan2(abs(torso_dx), max(0.02, torso_dy))) if torso_dy > 0.02 else 1.57
+        hd_pts = [kp[i] for i in (0, 1, 2) if len(kp[i]) >= 3 and float(kp[i][2]) >= 0.22]
+        hd_y = (sum(float(p[1]) for p in hd_pts) / len(hd_pts)) if hd_pts else sh_y
+        head_hip_dy = (hp_y - hd_y) / float(max(1, h0))
+        kn_pts = [kp[i] for i in (13, 14) if len(kp[i]) >= 3 and float(kp[i][2]) >= 0.20]
+        knee_hip_dy = (((sum(float(p[1]) for p in kn_pts) / len(kn_pts)) - hp_y) / float(max(1, h0))) if kn_pts else max(0.08, torso_dy * 0.85)
+        return {
+            'valid': True,
+            'torso_dy': round(float(torso_dy), 4),
+            'torso_tilt': round(float(torso_tilt), 4),
+            'head_hip_dy': round(float(head_hip_dy), 4),
+            'knee_hip_dy': round(float(knee_hip_dy), 4),
+        }
+    except Exception:
+        return invalid_sig
+
+
+def _compare_skeletal_posture_divergence(sk_a: dict, sk_b: dict) -> float:
+    if not (isinstance(sk_a, dict) and isinstance(sk_b, dict) and sk_a.get('valid') and sk_b.get('valid')):
+        return 0.0
+    d_torso = abs(float(sk_b['torso_dy']) - float(sk_a['torso_dy']))
+    d_tilt = abs(float(sk_b['torso_tilt']) - float(sk_a['torso_tilt'])) / 1.57
+    d_head_hip = abs(float(sk_b['head_hip_dy']) - float(sk_a['head_hip_dy']))
+    d_knee_hip = abs(float(sk_b['knee_hip_dy']) - float(sk_a['knee_hip_dy']))
+    return min(1.0, d_torso * 1.45 + d_tilt * 0.55 + d_head_hip * 0.85 + d_knee_hip * 0.95)
+
+
+def _measure_subject_envelope_geometry(img_bhwc: torch.Tensor) -> dict:
+    default_env = {'valid': False, 'centroid_y': 0.5, 'centroid_x': 0.5, 'span_h': 0.65, 'span_w': 0.42, 'aspect_wh': 0.65}
+    if not isinstance(img_bhwc, torch.Tensor) or img_bhwc.ndim < 4 or int(img_bhwc.shape[0]) < 1:
+        return default_env
+    raw_np = np.asarray(img_bhwc[0].detach().cpu().float().numpy(), dtype=np.float32)
+    if raw_np.ndim < 3 or int(raw_np.shape[0]) < 8 or int(raw_np.shape[1]) < 8:
+        return default_env
+    h0, w0 = int(raw_np.shape[0]), int(raw_np.shape[1])
+    sy = max(1, h0 // 48)
+    sx = max(1, w0 // 48)
+    sub = raw_np[::sy, ::sx, :3]
+    hs, ws = int(sub.shape[0]), int(sub.shape[1])
+    if hs < 4 or ws < 4:
+        return default_env
+    r_c = sub[:, :, 0]
+    g_c = sub[:, :, 1]
+    b_c = sub[:, :, 2]
+    bg_r = 0.40 * float(r_c[0, :].mean()) + 0.30 * float(r_c[:, 0].mean()) + 0.30 * float(r_c[:, ws - 1].mean())
+    bg_g = 0.40 * float(g_c[0, :].mean()) + 0.30 * float(g_c[:, 0].mean()) + 0.30 * float(g_c[:, ws - 1].mean())
+    bg_b = 0.40 * float(b_c[0, :].mean()) + 0.30 * float(b_c[:, 0].mean()) + 0.30 * float(b_c[:, ws - 1].mean())
+    dr = r_c - bg_r
+    dg = g_c - bg_g
+    db = b_c - bg_b
+    col_energy = np.sqrt(dr * dr + dg * dg + db * db)
+    luma = 0.299 * r_c + 0.587 * g_c + 0.114 * b_c
+    gx = np.zeros_like(luma)
+    gy = np.zeros_like(luma)
+    gx[:, :-1] = np.abs(luma[:, 1:] - luma[:, :-1])
+    gy[:-1, :] = np.abs(luma[1:, :] - luma[:-1, :])
+    sal = np.clip(col_energy * 1.35 + (gx + gy) * 1.65, 0.0, 2.5)
+    thr = max(0.055, float(np.percentile(sal, 70)) * 0.55)
+    row_w = [max(0.0, float(sal[r, :].mean()) - thr * 0.45) for r in range(hs)]
+    col_w = [max(0.0, float(sal[:, c].mean()) - thr * 0.45) for c in range(ws)]
+    sum_ry = sum(row_w)
+    sum_cx = sum(col_w)
+    if sum_ry <= 1e-06 or sum_cx <= 1e-06:
+        return default_env
+    cy = sum(((r + 0.5) / float(hs)) * row_w[r] for r in range(hs)) / sum_ry
+    cx = sum(((c + 0.5) / float(ws)) * col_w[c] for c in range(ws)) / sum_cx
+    var_y = sum((((r + 0.5) / float(hs) - cy) ** 2) * row_w[r] for r in range(hs)) / sum_ry
+    var_x = sum((((c + 0.5) / float(ws) - cx) ** 2) * col_w[c] for c in range(ws)) / sum_cx
+    span_h = min(0.96, max(0.08, 3.35 * math.sqrt(max(1e-06, var_y))))
+    span_w = min(0.96, max(0.08, 3.35 * math.sqrt(max(1e-06, var_x))))
+    aspect_wh = (span_w * float(w0)) / max(1.0, span_h * float(h0))
+    return {
+        'valid': True,
+        'centroid_y': round(float(cy), 4),
+        'centroid_x': round(float(cx), 4),
+        'span_h': round(float(span_h), 4),
+        'span_w': round(float(span_w), 4),
+        'aspect_wh': round(float(aspect_wh), 4),
+    }
+
+
+def _compute_cross_slot_geometric_divergence(s1_bhwc: torch.Tensor, s5_video_bhwc: torch.Tensor) -> dict:
+    base_out = {
+        'has_slot1_geometry': False,
+        's1_centroid_y': 0.5,
+        's1_centroid_x': 0.5,
+        's1_span_h': 0.65,
+        's1_aspect_wh': 0.55,
+        's5_entry_centroid_y': 0.5,
+        's5_entry_centroid_x': 0.5,
+        's5_entry_span_h': 0.65,
+        's5_entry_aspect_wh': 0.55,
+        'entry_centroid_dy': 0.0,
+        'entry_centroid_dx': 0.0,
+        'entry_log_aspect_delta': 0.0,
+        'cross_slot_pose_divergence': 0.0,
+        'max_clip_pose_divergence': 0.0,
+        'requires_kinematic_pose_bridge': False,
+        'requires_vertical_framing_follow': False,
+    }
+    if not isinstance(s1_bhwc, torch.Tensor) or not isinstance(s5_video_bhwc, torch.Tensor) or int(s5_video_bhwc.shape[0]) < 1:
+        return base_out
+    g1 = _measure_subject_envelope_geometry(s1_bhwc[:1])
+    g5_0 = _measure_subject_envelope_geometry(s5_video_bhwc[:1])
+    if not (g1.get('valid') and g5_0.get('valid')):
+        return base_out
+    dy0 = float(g5_0['centroid_y']) - float(g1['centroid_y'])
+    dx0 = float(g5_0['centroid_x']) - float(g1['centroid_x'])
+    log_ar0 = abs(math.log(max(0.08, float(g5_0['aspect_wh'])) / max(0.08, float(g1['aspect_wh']))))
+    span_dh0 = abs(float(g5_0['span_h']) - float(g1['span_h']))
+    env_div0 = min(1.0, abs(dy0) * 1.45 + log_ar0 * 0.42 + span_dh0 * 0.35 + abs(dx0) * 0.25)
+    sk1 = _measure_skeletal_posture_signature(s1_bhwc[:1])
+    sk5_0 = _measure_skeletal_posture_signature(s5_video_bhwc[:1]) if sk1.get('valid') else {'valid': False}
+    skel_div0 = _compare_skeletal_posture_divergence(sk1, sk5_0)
+    div0 = max(env_div0, skel_div0)
+    max_div = div0
+    max_skel_div = skel_div0
+    max_dy = abs(dy0)
+    max_log_ar = log_ar0
+    n_f = int(s5_video_bhwc.shape[0])
+    for probe_i in ({n_f // 2, n_f - 1} if n_f >= 3 else set()):
+        gp = _measure_subject_envelope_geometry(s5_video_bhwc[probe_i:probe_i + 1])
+        if gp.get('valid'):
+            dyp = abs(float(gp['centroid_y']) - float(g1['centroid_y']))
+            larp = abs(math.log(max(0.08, float(gp['aspect_wh'])) / max(0.08, float(g1['aspect_wh']))))
+            sdhp = abs(float(gp['span_h']) - float(g1['span_h']))
+            dxp = abs(float(gp['centroid_x']) - float(g1['centroid_x']))
+            env_divp = min(1.0, dyp * 1.45 + larp * 0.42 + sdhp * 0.35 + dxp * 0.25)
+            skp = _measure_skeletal_posture_signature(s5_video_bhwc[probe_i:probe_i + 1]) if sk1.get('valid') else {'valid': False}
+            skel_divp = _compare_skeletal_posture_divergence(sk1, skp)
+            divp = max(env_divp, skel_divp)
+            max_div = max(max_div, divp)
+            max_skel_div = max(max_skel_div, skel_divp)
+            max_dy = max(max_dy, dyp)
+            max_log_ar = max(max_log_ar, larp)
+    needs_bridge = bool(div0 >= 0.18)
+    needs_follow = bool(abs(dy0) >= 0.10 or log_ar0 >= 0.28 or max_dy >= 0.12 or max_log_ar >= 0.34 or skel_div0 >= 0.22 or max_skel_div >= 0.26)
+    return {
+        'has_slot1_geometry': True,
+        's1_centroid_y': g1['centroid_y'],
+        's1_centroid_x': g1['centroid_x'],
+        's1_span_h': g1['span_h'],
+        's1_aspect_wh': g1['aspect_wh'],
+        's5_entry_centroid_y': g5_0['centroid_y'],
+        's5_entry_centroid_x': g5_0['centroid_x'],
+        's5_entry_span_h': g5_0['span_h'],
+        's5_entry_aspect_wh': g5_0['aspect_wh'],
+        'entry_centroid_dy': round(dy0, 4),
+        'entry_centroid_dx': round(dx0, 4),
+        'entry_log_aspect_delta': round(log_ar0, 4),
+        'skeletal_posture_divergence': round(skel_div0, 4),
+        'cross_slot_pose_divergence': round(div0, 4),
+        'max_clip_pose_divergence': round(max_div, 4),
+        'requires_kinematic_pose_bridge': needs_bridge,
+        'requires_vertical_framing_follow': needs_follow,
+    }
+
+
+def _try_comfy_segmentation_node_alpha(img_bchw: torch.Tensor) -> tuple:
+    try:
+        import nodes as comfy_nodes
+        mappings = getattr(comfy_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
+    except Exception:
+        mappings = {}
+    if not mappings:
+        return None, ''
+    bhwc_cpu = torch.clamp(img_bchw[:1, :3].detach().cpu().float().permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+    candidate_nodes = (
+        'BiRefNet',
+        'BiRefNet_Hugo',
+        'BiRefNetUltra',
+        'BiRefNetUltraV2',
+        'LayerMask: RmBgUltra',
+        'LayerMask: RmBgUltra V2',
+        'RMBG',
+        'InspyrenetRembg',
+        'BRIA_RMBG_Zho',
+        'Image Remove Background (rembg)',
+        'easy imageRemBg',
+    )
+    for node_key in candidate_nodes:
+        cls_obj = mappings.get(node_key)
+        if cls_obj is None:
+            continue
+        try:
+            inst = cls_obj()
+            fn_name = getattr(cls_obj, 'FUNCTION', 'execute')
+            fn = getattr(inst, fn_name, None)
+            if not callable(fn):
+                continue
+            res = None
+            try:
+                res = fn(bhwc_cpu)
+            except TypeError:
+                try:
+                    res = fn(image=bhwc_cpu)
+                except Exception:
+                    res = None
+            if isinstance(res, dict) and 'result' in res:
+                res = res['result']
+            if isinstance(res, (tuple, list)):
+                for item in res:
+                    if isinstance(item, torch.Tensor):
+                        if item.ndim == 3 and int(item.shape[-1]) not in (3, 4):
+                            return item.unsqueeze(1).float(), node_key
+                        if item.ndim == 4 and int(item.shape[-1]) == 4:
+                            return item[:, :, :, 3:4].permute(0, 3, 1, 2).contiguous().float(), node_key
+        except Exception:
+            continue
+    return None, ''
+
+
+def _try_rembg_foreground_alpha(img_bchw: torch.Tensor) -> torch.Tensor:
+    try:
+        import rembg
+    except Exception:
+        return None
+    try:
+        _, _, h, w = img_bchw.shape
+        rgb_np = np.clip(
+            img_bchw[0, :3].detach().cpu().float().permute(1, 2, 0).numpy() * 255.0,
+            0.0,
+            255.0,
+        ).astype(np.uint8)
+        pil_in = Image.fromarray(rgb_np, mode='RGB')
+        pil_out = rembg.remove(pil_in)
+        if not isinstance(pil_out, Image.Image):
+            return None
+        rgba_np = np.asarray(pil_out.convert('RGBA'), dtype=np.float32) / 255.0
+        alpha_t = torch.from_numpy(rgba_np[:, :, 3]).unsqueeze(0).unsqueeze(0).float()
+        if int(alpha_t.shape[2]) != h or int(alpha_t.shape[3]) != w:
+            alpha_t = F.interpolate(alpha_t, size=(h, w), mode='bilinear', align_corners=False)
+        fg_mean = float(alpha_t.mean().item())
+        if float(alpha_t.std().item()) > 0.05 and 0.04 <= fg_mean <= 0.92:
+            return torch.clamp(alpha_t, 0.0, 1.0)
+    except Exception:
+        return None
+    return None
+
+
+def _try_yolo_seg_foreground_alpha(img_bchw: torch.Tensor) -> torch.Tensor:
+    try:
+        from ultralytics import YOLO
+    except Exception:
+        return None
+    cache = globals().setdefault('_YOLO_SEG_FG_CACHE', {})
+    if not cache.get('loaded', False):
+        cache['loaded'] = True
+        cache['model'] = None
+        try:
+            models_root = Path(getattr(folder_paths, 'models_dir', '.'))
+            seg_candidates = []
+            for sub in ('ultralytics/segm', 'ultralytics', 'sams', 'yolo', 'detection'):
+                d = models_root / sub
+                if d.exists():
+                    for p in sorted(d.rglob('*.pt')):
+                        if 'seg' in p.name.lower() or 'person' in p.name.lower():
+                            seg_candidates.append(p)
+            if seg_candidates:
+                cache['model'] = YOLO(str(seg_candidates[0]))
+        except Exception:
+            cache['model'] = None
+    model = cache.get('model')
+    if model is None:
+        return None
+    try:
+        _, _, h, w = img_bchw.shape
+        rgb_np = np.clip(
+            img_bchw[0, :3].detach().cpu().float().permute(1, 2, 0).numpy() * 255.0,
+            0.0,
+            255.0,
+        ).astype(np.uint8)
+        preds = model.predict(rgb_np, verbose=False, conf=0.28)
+        if not preds or getattr(preds[0], 'masks', None) is None:
+            return None
+        m_data = preds[0].masks.data
+        if m_data is None or int(m_data.shape[0]) == 0:
+            return None
+        cls_ids = preds[0].boxes.cls.detach().cpu().numpy().tolist() if getattr(preds[0], 'boxes', None) is not None else []
+        person_idxs = [i for i, c in enumerate(cls_ids) if int(c) == 0]
+        sel_m = m_data[person_idxs] if person_idxs else m_data
+        union_m = sel_m.float().amax(dim=0, keepdim=True).unsqueeze(0).detach().cpu()
+        full_m = F.interpolate(union_m, size=(h, w), mode='bilinear', align_corners=False)
+        fg_mean = float(full_m.mean().item())
+        if float(full_m.std().item()) > 0.05 and 0.04 <= fg_mean <= 0.92:
+            return torch.clamp(full_m, 0.0, 1.0)
+    except Exception:
+        return None
+    return None
+
+
+def _try_maskrcnn_foreground_alpha(img_bchw: torch.Tensor, allow_auto_download: bool = False) -> torch.Tensor:
+    allow_dl = bool(
+        (allow_auto_download and os.environ.get('EZ_OFFLINE_NO_DOWNLOAD', '0') != '1')
+        or os.environ.get('EZ_ALLOW_TORCHVISION_DOWNLOAD', '0') == '1'
+    )
+    should_try_load = (not _MASKRCNN_FG_CACHE.get('loaded', False)) or (
+        allow_dl and _MASKRCNN_FG_CACHE.get('model') is None and not _MASKRCNN_FG_CACHE.get('attempted_download', False)
+    )
+    if should_try_load:
+        _MASKRCNN_FG_CACHE['loaded'] = True
+        if allow_dl:
+            _MASKRCNN_FG_CACHE['attempted_download'] = True
+        try:
+            import torchvision
+            weights_v2 = getattr(torchvision.models.detection, 'MaskRCNN_ResNet50_FPN_V2_Weights', None)
+            weights_v1 = getattr(torchvision.models.detection, 'MaskRCNN_ResNet50_FPN_Weights', None)
+            weights_dir = Path.home() / '.cache' / 'torch' / 'hub' / 'checkpoints'
+            has_cached_ckpt = weights_dir.exists() and any('maskrcnn' in p.name.lower() for p in weights_dir.glob('*.pth'))
+            if has_cached_ckpt or allow_dl:
+                if weights_v2 is not None and hasattr(torchvision.models.detection, 'maskrcnn_resnet50_fpn_v2'):
+                    m_seg = torchvision.models.detection.maskrcnn_resnet50_fpn_v2(weights=weights_v2.DEFAULT)
+                elif weights_v1 is not None:
+                    m_seg = torchvision.models.detection.maskrcnn_resnet50_fpn(weights=weights_v1.DEFAULT)
+                else:
+                    m_seg = None
+                if m_seg is not None:
+                    m_seg.eval()
+                    _MASKRCNN_FG_CACHE['model'] = m_seg.to(device='cpu')
+        except Exception:
+            _MASKRCNN_FG_CACHE['model'] = None
+    model = _MASKRCNN_FG_CACHE.get('model')
+    if model is None:
+        return None
+    try:
+        _, _, h, w = img_bchw.shape
+        scale = min(1.0, 512.0 / float(max(1, max(h, w))))
+        sh, sw = max(32, int(round(h * scale))), max(32, int(round(w * scale)))
+        inp = F.interpolate(torch.clamp(img_bchw[:1, :3].detach().cpu().float(), 0.0, 1.0), size=(sh, sw), mode='bilinear', align_corners=False)
+        with torch.no_grad():
+            preds = model([inp[0]])
+        if not preds or 'masks' not in preds[0] or preds[0]['masks'].numel() == 0:
+            return None
+        scores = preds[0]['scores']
+        labels = preds[0]['labels']
+        masks = preds[0]['masks']
+        person_keep = (scores >= 0.35) & (labels == 1)
+        fg_keep = person_keep if bool(person_keep.any().item()) else (scores >= 0.45)
+        if not bool(fg_keep.any().item()):
+            return None
+        union_m = masks[fg_keep].amax(dim=0, keepdim=True)
+        full_m = F.interpolate(union_m.float(), size=(h, w), mode='bilinear', align_corners=False)
+        if float(full_m.max().item()) <= 0.08:
+            return None
+        return torch.clamp(full_m, 0.0, 1.0)
+    except Exception:
+        return None
+
+
+def _try_cv2_grabcut_person_alpha(img_bchw: torch.Tensor) -> torch.Tensor:
+    try:
+        import cv2
+    except Exception:
+        return None
+    try:
+        _, _, h, w = img_bchw.shape
+        scale = min(1.0, 384.0 / float(max(1, max(h, w))))
+        sh, sw = max(48, int(round(h * scale))), max(48, int(round(w * scale)))
+        small = F.interpolate(
+            torch.clamp(img_bchw[:1, :3].detach().cpu().float(), 0.0, 1.0),
+            size=(sh, sw),
+            mode='bilinear',
+            align_corners=False,
+        )
+        rgb_u8 = np.clip(small[0].permute(1, 2, 0).numpy() * 255.0, 0.0, 255.0).astype(np.uint8)
+        bgr_u8 = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2BGR)
+
+        gc_mask = np.full((sh, sw), cv2.GC_PR_BGD, dtype=np.uint8)
+        by = max(4, int(round(sh * 0.08)))
+        bx = max(4, int(round(sw * 0.08)))
+        gc_mask[:by, :] = cv2.GC_BGD
+        gc_mask[:, :bx] = cv2.GC_BGD
+        gc_mask[:, sw - bx:] = cv2.GC_BGD
+        gc_mask[int(sh * 0.14):int(sh * 0.96), int(sw * 0.16):int(sw * 0.84)] = cv2.GC_PR_FGD
+
+        try:
+            zones = _compute_neural_anatomy_zones(small)
+            skin_np = zones['base_skin'][0, 0].detach().cpu().numpy()
+            face_np = zones['face'][0, 0].detach().cpu().numpy()
+            torso_np = zones['torso'][0, 0].detach().cpu().numpy()
+            core_seed = (face_np > 0.35) | (torso_np > 0.40) | (skin_np > 0.55)
+            inner_band = np.zeros((sh, sw), dtype=bool)
+            inner_band[int(sh * 0.12):int(sh * 0.94), int(sw * 0.14):int(sw * 0.86)] = True
+            definite_fg = core_seed & inner_band
+            if int(definite_fg.sum()) >= max(24, int(sh * sw * 0.015)):
+                gc_mask[definite_fg] = cv2.GC_FGD
+            else:
+                gc_mask[int(sh * 0.30):int(sh * 0.78), int(sw * 0.32):int(sw * 0.68)] = cv2.GC_FGD
+        except Exception:
+            gc_mask[int(sh * 0.30):int(sh * 0.78), int(sw * 0.32):int(sw * 0.68)] = cv2.GC_FGD
+
+        bgd_model = np.zeros((1, 65), np.float64)
+        fgd_model = np.zeros((1, 65), np.float64)
+        cv2.grabCut(bgr_u8, gc_mask, None, bgd_model, fgd_model, 4, cv2.GC_INIT_WITH_MASK)
+        bin_fg = np.where((gc_mask == cv2.GC_FGD) | (gc_mask == cv2.GC_PR_FGD), 1, 0).astype(np.uint8)
+
+        num_labels, labels_im, stats, _ = cv2.connectedComponentsWithStats(bin_fg, connectivity=8)
+        if num_labels > 1:
+            areas = stats[1:, cv2.CC_STAT_AREA]
+            max_area = int(areas.max()) if areas.size > 0 else 0
+            clean_fg = np.zeros_like(bin_fg)
+            for lbl_i in range(1, num_labels):
+                if int(stats[lbl_i, cv2.CC_STAT_AREA]) >= max(32, int(max_area * 0.18)):
+                    clean_fg[labels_im == lbl_i] = 1
+            bin_fg = clean_fg
+
+        fg_ratio = float(bin_fg.mean())
+        top_fg = float(bin_fg[:max(2, int(sh * 0.10)), :].mean())
+        side_fg = 0.5 * (
+            float(bin_fg[:, :max(2, int(sw * 0.08))].mean())
+            + float(bin_fg[:, sw - max(2, int(sw * 0.08)):].mean())
+        )
+        if not (0.08 <= fg_ratio <= 0.72 and top_fg <= 0.18 and side_fg <= 0.28):
+            return None
+
+        m_t = torch.from_numpy(bin_fg.astype(np.float32)).unsqueeze(0).unsqueeze(0)
+        full_m = F.interpolate(m_t, size=(h, w), mode='bilinear', align_corners=False)
+        return torch.clamp(full_m, 0.0, 1.0)
+    except Exception:
+        return None
+
+
+def extract_layerdiffusion_foreground_alpha(
+    img_bchw: torch.Tensor,
+    raw_alpha_bhw: torch.Tensor = None,
+    has_explicit_alpha: bool = False,
+    feather_radius: float = 4.0,
+    allow_neural_download: bool = False,
+    return_meta: bool = False,
+):
     _, _, h, w = img_bchw.shape
     dev = img_bchw.device
     if has_explicit_alpha and isinstance(raw_alpha_bhw, torch.Tensor):
@@ -472,8 +1542,50 @@ def extract_layerdiffusion_foreground_alpha(img_bchw: torch.Tensor, raw_alpha_bh
         if int(a.shape[2]) != h or int(a.shape[3]) != w:
             a = F.interpolate(a, size=(h, w), mode='bilinear', align_corners=False)
         if float(a.std().item()) > 0.02:
-            return _gaussian_blur_2d(torch.clamp(a, 0.0, 1.0), max(0.5, float(feather_radius) * 0.4))
+            out_a = _gaussian_blur_2d(torch.clamp(a, 0.0, 1.0), max(0.5, float(feather_radius) * 0.4))
+            return (out_a, 'explicit_alpha', True) if return_meta else out_a
 
+    comfy_seg_m, seg_node_name = _try_comfy_segmentation_node_alpha(img_bchw)
+    if isinstance(comfy_seg_m, torch.Tensor):
+        seg_resized = F.interpolate(comfy_seg_m.to(device=dev, dtype=torch.float32), size=(h, w), mode='bilinear', align_corners=False)
+        if float(seg_resized.std().item()) > 0.02:
+            print(f'[EZ-13-MATTE] 🧠 Neural förgrundsmask extraherad via ComfyUI-nod ({seg_node_name}).')
+            out_a = _gaussian_blur_2d(torch.clamp(seg_resized, 0.0, 1.0), max(0.8, float(feather_radius) * 0.45))
+            return (out_a, f'comfy_node:{seg_node_name}', True) if return_meta else out_a
+
+    rembg_m = _try_rembg_foreground_alpha(img_bchw)
+    if isinstance(rembg_m, torch.Tensor):
+        rembg_dev = rembg_m.to(device=dev, dtype=torch.float32)
+        if float(rembg_dev.std().item()) > 0.02:
+            print('[EZ-13-MATTE] 🧠 Neural förgrundsmask extraherad via rembg.')
+            out_a = _gaussian_blur_2d(torch.clamp(rembg_dev, 0.0, 1.0), max(0.8, float(feather_radius) * 0.45))
+            return (out_a, 'rembg', True) if return_meta else out_a
+
+    yolo_m = _try_yolo_seg_foreground_alpha(img_bchw)
+    if isinstance(yolo_m, torch.Tensor):
+        yolo_dev = yolo_m.to(device=dev, dtype=torch.float32)
+        if float(yolo_dev.std().item()) > 0.02:
+            print('[EZ-13-MATTE] 🧠 Neural person-segmentering extraherad via Ultralytics YOLO-Seg.')
+            out_a = _gaussian_blur_2d(torch.clamp(yolo_dev, 0.0, 1.0), max(0.9, float(feather_radius) * 0.45))
+            return (out_a, 'yolo_seg', True) if return_meta else out_a
+
+    rcnn_m = _try_maskrcnn_foreground_alpha(img_bchw, allow_auto_download=allow_neural_download)
+    if isinstance(rcnn_m, torch.Tensor):
+        rcnn_dev = rcnn_m.to(device=dev, dtype=torch.float32)
+        if float(rcnn_dev.std().item()) > 0.02:
+            print('[EZ-13-MATTE] 🧠 Neural instans-segmentering extraherad via Torchvision MaskRCNN-ResNet50-FPN.')
+            out_a = _gaussian_blur_2d(torch.clamp(rcnn_dev, 0.0, 1.0), max(1.0, float(feather_radius) * 0.5))
+            return (out_a, 'maskrcnn', True) if return_meta else out_a
+
+    grabcut_m = _try_cv2_grabcut_person_alpha(img_bchw)
+    if isinstance(grabcut_m, torch.Tensor):
+        gc_dev = grabcut_m.to(device=dev, dtype=torch.float32)
+        if float(gc_dev.std().item()) > 0.05:
+            print('[EZ-13-MATTE] ✂️ Ren förgrunds-cutout extraherad via OpenCV GrabCut.')
+            out_a = _gaussian_blur_2d(torch.clamp(gc_dev, 0.0, 1.0), max(1.0, float(feather_radius) * 0.4))
+            return (out_a, 'cv2_grabcut', True) if return_meta else out_a
+
+    print('[EZ-13-MATTE] ℹ️ Ingen PNG-alfa eller neural BiRefNet/MaskRCNN/GrabCut-träff -> Använder geometrisk kroma/anatomi-matte (ej tillåten för Slot #4-kompositering).')
     b_sz = max(2, min(h, w) // 16)
     top_s = img_bchw[:, :, :b_sz, :].mean(dim=(2, 3), keepdim=True)
     left_s = img_bchw[:, :, :, :b_sz].mean(dim=(2, 3), keepdim=True)
@@ -509,7 +1621,28 @@ def extract_layerdiffusion_foreground_alpha(img_bchw: torch.Tensor, raw_alpha_bh
     alpha_out = _gaussian_blur_2d(torch.clamp(eroded, 0.0, 1.0), max(1.0, float(feather_radius)))
     if float(alpha_out.mean().item()) < 0.05:
         alpha_out = _gaussian_blur_2d(center_prior, max(2.0, float(feather_radius)))
-    return torch.clamp(alpha_out, 0.0, 1.0)
+    clamped_out = torch.clamp(alpha_out, 0.0, 1.0)
+    return (clamped_out, 'geometric_fallback', False) if return_meta else clamped_out
+
+
+def extract_layerdiffusion_foreground_alpha_with_source(
+    img_bchw: torch.Tensor,
+    raw_alpha_bhw: torch.Tensor = None,
+    has_explicit_alpha: bool = False,
+    feather_radius: float = 4.0,
+    allow_neural_download: bool = False,
+) -> tuple:
+    return extract_layerdiffusion_foreground_alpha(
+        img_bchw,
+        raw_alpha_bhw=raw_alpha_bhw,
+        has_explicit_alpha=has_explicit_alpha,
+        feather_radius=feather_radius,
+        allow_neural_download=allow_neural_download,
+        return_meta=True,
+    )
+
+
+extract_neural_foreground_alpha = extract_layerdiffusion_foreground_alpha
 
 
 def compute_controlnet_openpose_canny_lineart(img_bchw: torch.Tensor) -> dict:
@@ -582,38 +1715,102 @@ def compute_controlnet_openpose_canny_lineart(img_bchw: torch.Tensor) -> dict:
     }
 
 
+def _try_comfy_depth_preprocessor_1ch(img_bchw: torch.Tensor) -> tuple:
+    try:
+        import nodes as comfy_nodes
+        mappings = getattr(comfy_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
+    except Exception:
+        mappings = {}
+    if not mappings:
+        return None, ''
+    bhwc_cpu = torch.clamp(img_bchw[:1, :3].detach().cpu().float().permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+    _, h, w, _ = bhwc_cpu.shape
+    res_side = max(256, min(1024, int(round(min(h, w) / 64.0) * 64)))
+    for node_key in (
+        'DepthAnythingV2Preprocessor',
+        'DepthAnythingPreprocessor',
+        'Zoe-DepthMapPreprocessor',
+        'MiDaS-DepthMapPreprocessor',
+    ):
+        cls_obj = mappings.get(node_key)
+        if cls_obj is None:
+            continue
+        try:
+            inst = cls_obj()
+            fn_name = getattr(cls_obj, 'FUNCTION', 'execute')
+            fn = getattr(inst, fn_name, None)
+            if not callable(fn):
+                continue
+            try:
+                out = fn(image=bhwc_cpu, resolution=res_side)
+            except TypeError:
+                out = fn(bhwc_cpu)
+            if isinstance(out, dict) and 'result' in out:
+                out = out['result']
+            if isinstance(out, (tuple, list)) and len(out) > 0 and isinstance(out[0], torch.Tensor):
+                t_d = out[0].detach().cpu().float()
+                if t_d.ndim == 4:
+                    d_1ch = t_d[:, :, :, :3].mean(dim=-1, keepdim=True).permute(0, 3, 1, 2).contiguous()
+                    d_1ch = F.interpolate(d_1ch, size=(h, w), mode='bilinear', align_corners=False)
+                    d_min = d_1ch.amin(dim=(2, 3), keepdim=True)
+                    d_max = d_1ch.amax(dim=(2, 3), keepdim=True)
+                    if float((d_max - d_min).max().item()) > 1e-04:
+                        return torch.clamp((d_1ch - d_min) / (d_max - d_min + 1e-05), 0.0, 1.0), node_key
+        except Exception:
+            continue
+    return None, ''
+
+
 def compute_depth_anything_midas_map(img_bchw: torch.Tensor) -> dict:
     _, _, h, w = img_bchw.shape
     dev = img_bchw.device
-    r, g, b = img_bchw[:, 0:1], img_bchw[:, 1:2], img_bchw[:, 2:3]
-    luma = 0.299 * r + 0.587 * g + 0.114 * b
 
-    fine_blur = _gaussian_blur_2d(luma, 1.5)
-    mid_blur = _gaussian_blur_2d(luma, 6.0)
-    coarse_blur = _gaussian_blur_2d(luma, 18.0)
-    local_detail = (luma - fine_blur).abs() * 3.2 + (fine_blur - mid_blur).abs() * 2.1
-    local_contrast = _gaussian_blur_2d(torch.clamp(local_detail, 0.0, 1.0), 8.0)
+    neural_d1ch, depth_node_name = _try_comfy_depth_preprocessor_1ch(img_bchw)
+    if isinstance(neural_d1ch, torch.Tensor):
+        depth_smooth = neural_d1ch.to(device=dev, dtype=torch.float32)
+        depth_source = f'neural:{depth_node_name}'
+        print(f'[EZ-13-DEPTH] 🧠 Neural djupkarta extraherad via ComfyUI-nod ({depth_node_name}).')
+        try:
+            import comfy.model_management as _ez13_mm
+            if hasattr(_ez13_mm, 'unload_all_models'):
+                _ez13_mm.unload_all_models()
+            if hasattr(_ez13_mm, 'soft_empty_cache'):
+                _ez13_mm.soft_empty_cache()
+        except Exception:
+            pass
+    else:
+        depth_source = 'geometric_fallback'
+        r, g, b = img_bchw[:, 0:1], img_bchw[:, 1:2], img_bchw[:, 2:3]
+        luma = 0.299 * r + 0.587 * g + 0.114 * b
 
-    max_rgb = torch.maximum(r, torch.maximum(g, b))
-    min_rgb = torch.minimum(r, torch.minimum(g, b))
-    saturation = (max_rgb - min_rgb) / (max_rgb + 1e-05)
-    warmth = torch.clamp((r - b) * 0.65 + 0.5, 0.0, 1.0)
-    atmo_near = _gaussian_blur_2d(0.55 * saturation + 0.45 * warmth, 10.0)
+        fine_blur = _gaussian_blur_2d(luma, 1.5)
+        mid_blur = _gaussian_blur_2d(luma, 6.0)
+        coarse_blur = _gaussian_blur_2d(luma, 18.0)
+        local_detail = (luma - fine_blur).abs() * 3.2 + (fine_blur - mid_blur).abs() * 2.1
+        local_contrast = _gaussian_blur_2d(torch.clamp(local_detail, 0.0, 1.0), 8.0)
 
-    yy = torch.linspace(0.0, 1.0, h, device=dev).view(1, 1, h, 1).expand(1, 1, h, w)
-    fg_alpha = extract_layerdiffusion_foreground_alpha(img_bchw, feather_radius=8.0)
+        max_rgb = torch.maximum(r, torch.maximum(g, b))
+        min_rgb = torch.minimum(r, torch.minimum(g, b))
+        saturation = (max_rgb - min_rgb) / (max_rgb + 1e-05)
+        warmth = torch.clamp((r - b) * 0.65 + 0.5, 0.0, 1.0)
+        atmo_near = _gaussian_blur_2d(0.55 * saturation + 0.45 * warmth, 10.0)
 
-    raw_depth = (
-        0.38 * fg_alpha
-        + 0.26 * yy
-        + 0.22 * local_contrast
-        + 0.14 * atmo_near
-        + 0.08 * (1.0 - coarse_blur)
-    )
-    d_min = raw_depth.amin(dim=(2, 3), keepdim=True)
-    d_max = raw_depth.amax(dim=(2, 3), keepdim=True)
-    depth_norm = torch.clamp((raw_depth - d_min) / (d_max - d_min + 1e-05), 0.0, 1.0)
-    depth_smooth = _gaussian_blur_2d(depth_norm, 2.2)
+        yy = torch.linspace(0.0, 1.0, h, device=dev).view(1, 1, h, 1).expand(1, 1, h, w)
+        b_sz = max(2, min(h, w) // 16)
+        bg_col = 0.5 * (img_bchw[:, :, :b_sz, :].mean(dim=(2, 3), keepdim=True) + img_bchw[:, :, :, :b_sz].mean(dim=(2, 3), keepdim=True))
+        fg_sil = torch.clamp((torch.sqrt(((img_bchw - bg_col) ** 2).sum(dim=1, keepdim=True) + 1e-06) - 0.08) / 0.24, 0.0, 1.0)
+
+        raw_depth = (
+            0.36 * fg_sil
+            + 0.26 * yy
+            + 0.22 * local_contrast
+            + 0.10 * atmo_near
+            + 0.06 * (1.0 - coarse_blur)
+        )
+        d_min = raw_depth.amin(dim=(2, 3), keepdim=True)
+        d_max = raw_depth.amax(dim=(2, 3), keepdim=True)
+        depth_norm = torch.clamp((raw_depth - d_min) / (d_max - d_min + 1e-05), 0.0, 1.0)
+        depth_smooth = _gaussian_blur_2d(depth_norm, 2.2)
 
     dz_dx = F.pad(depth_smooth[:, :, :, 1:] - depth_smooth[:, :, :, :-1], (0, 1, 0, 0)) * 6.0
     dz_dy = F.pad(depth_smooth[:, :, 1:, :] - depth_smooth[:, :, :-1, :], (0, 0, 0, 1)) * 6.0
@@ -629,6 +1826,7 @@ def compute_depth_anything_midas_map(img_bchw: torch.Tensor) -> dict:
         'depth_1ch': depth_smooth,
         'normal_bchw': normal_bchw,
         'preview_bchw': depth_color_bchw,
+        'source': depth_source,
     }
 
 
@@ -665,204 +1863,233 @@ def _detect_primary_face_geometry(img_bchw: torch.Tensor):
     return {'cx': w * 0.5, 'cy': h * 0.28, 'rx': w * 0.16, 'ry': h * 0.20, 'eye_dist': w * 0.10, 'angle': 0.0, 'valid_kpt': False, 'kpt': None}
 
 
-def apply_reactor_and_adetailer_pass(target_bhwc: torch.Tensor, ref_person_bhwc: torch.Tensor, identity_strength: float = 1.0, adetailer_denoise: float = 0.32, focus_mode: str = '') -> torch.Tensor:
-    if not isinstance(target_bhwc, torch.Tensor) or target_bhwc.ndim != 4:
-        return target_bhwc
-    if float(identity_strength) <= 0.01 or 'dual_subject' in str(focus_mode or '').lower():
-        return target_bhwc
 
-    dev = target_bhwc.device
-    out_frames = []
-    cached_dst_geom = None
-    sharpen_gain = max(0.04, min(0.28, float(adetailer_denoise) * 0.45)) * max(0.0, min(1.0, float(identity_strength)))
-    for bi in range(int(target_bhwc.shape[0])):
-        frame_bchw = target_bhwc[bi:bi + 1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        _, _, th, tw = frame_bchw.shape
-        if bi == 0 or bi % 8 == 0 or cached_dst_geom is None:
-            cached_dst_geom = _detect_primary_face_geometry(frame_bchw)
-        dst_geom = cached_dst_geom
-        dx1 = max(0, int(round(dst_geom['cx'] - dst_geom['rx'])))
-        dx2 = min(tw, int(round(dst_geom['cx'] + dst_geom['rx'])))
-        dy1 = max(0, int(round(dst_geom['cy'] - dst_geom['ry'])))
-        dy2 = min(th, int(round(dst_geom['cy'] + dst_geom['ry'])))
-        box_w, box_h = dx2 - dx1, dy2 - dy1
-        if box_w < 16 or box_h < 16:
-            out_frames.append(target_bhwc[bi:bi + 1])
-            continue
-
-        dst_crop = frame_bchw[:, :, dy1:dy2, dx1:dx2]
-        dst_low = _gaussian_blur_2d(dst_crop, max(1.2, min(box_w, box_h) * 0.035))
-        dst_high = dst_crop - dst_low
-        face_refined = torch.clamp(dst_crop + dst_high * sharpen_gain, 0.0, 1.0)
-
-        yy = torch.linspace(-1.0, 1.0, box_h, device=dev).view(1, 1, box_h, 1).expand(1, 1, box_h, box_w)
-        xx = torch.linspace(-1.0, 1.0, box_w, device=dev).view(1, 1, 1, box_w).expand(1, 1, box_h, box_w)
-        oval_mask = torch.clamp(1.0 - (xx / 0.82) ** 2 - (yy / 0.86) ** 2, 0.0, 1.0)
-        oval_mask = _gaussian_blur_2d(oval_mask, max(2.0, min(box_w, box_h) * 0.08))
-
-        updated_frame = frame_bchw.clone()
-        updated_frame[:, :, dy1:dy2, dx1:dx2] = oval_mask * face_refined + (1.0 - oval_mask) * dst_crop
-        out_frames.append(torch.clamp(updated_frame.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0))
-
-    return torch.cat(out_frames, dim=0)
-
-
-def extract_isolated_garment_region(garment_bchw: torch.Tensor, garment_alpha_bchw: torch.Tensor = None):
-    _, _, h, w = garment_bchw.shape
-    dev = garment_bchw.device
-    if garment_alpha_bchw is None:
-        garment_alpha_bchw = extract_layerdiffusion_foreground_alpha(garment_bchw, feather_radius=3.0)
-
+def _detect_upstream_or_graph_01_t2i_lock(bus: dict) -> bool:
+    if isinstance(bus, dict) and bool(bus.get('canvas_01_executed', False)):
+        return str(bus.get('canvas_01_generation_mode', '') or '').strip().upper().startswith('T2I')
     try:
-        src_zones = _compute_neural_anatomy_zones(garment_bchw)
-        src_skin_head_hands = torch.clamp(
-            src_zones['face'] * 1.8
-            + src_zones['eyes'] * 2.0
-            + src_zones['hands'] * 1.35
-            + src_zones['base_skin'] * 0.82,
-            0.0,
-            1.0,
-        )
+        from server import PromptServer
+        ps = getattr(PromptServer, 'instance', None)
+        pq = getattr(ps, 'prompt_queue', None) if ps is not None else None
+        running = getattr(pq, 'currently_running', None) if pq is not None else None
+        if isinstance(running, dict) and len(running) > 0:
+            active_item = next(iter(running.values()))
+            prompt_graph = None
+            if isinstance(active_item, (list, tuple)):
+                for elem in active_item:
+                    if isinstance(elem, dict) and any(isinstance(v, dict) and 'class_type' in v for v in elem.values()):
+                        prompt_graph = elem
+                        break
+            elif hasattr(active_item, 'prompt') and isinstance(getattr(active_item, 'prompt'), dict):
+                prompt_graph = getattr(active_item, 'prompt')
+            if isinstance(prompt_graph, dict):
+                for node_def in prompt_graph.values():
+                    if not isinstance(node_def, dict):
+                        continue
+                    ct = str(node_def.get('class_type', '') or '')
+                    if 'CanvasIngest' in ct or 'StudioIngestAndCanvas' in ct or 'EZ_01' in ct:
+                        n_inp = node_def.get('inputs') if isinstance(node_def.get('inputs'), dict) else {}
+                        gm = n_inp.get('generation_mode')
+                        if isinstance(gm, str) and gm.strip():
+                            return gm.strip().upper().startswith('T2I')
     except Exception:
-        src_skin_head_hands = torch.zeros_like(garment_alpha_bchw)
-
-    kpts = _detect_skeletal_keypoints_rcnn(garment_bchw[0], conf_thresh=0.28)
-    yy = torch.linspace(0.0, 1.0, h, device=dev).view(1, 1, h, 1).expand(1, 1, h, w)
-    xx = torch.linspace(0.0, 1.0, w, device=dev).view(1, 1, 1, w).expand(1, 1, h, w)
-    if kpts and len(kpts[0]) >= 13:
-        kp = kpts[0]
-        l_sh, r_sh, l_hp, r_hp = kp[5], kp[6], kp[11], kp[12]
-        nose = kp[0]
-        sh_y = min(float(l_sh[1]), float(r_sh[1])) / max(1.0, float(h))
-        hp_y = max(float(l_hp[1]), float(r_hp[1])) / max(1.0, float(h))
-        neck_cut_y = max(0.08, sh_y - 0.03)
-        if float(nose[2]) > 0.25:
-            neck_cut_y = max(neck_cut_y, (float(nose[1]) / max(1.0, float(h))) + 0.07)
-        lower_cut_y = min(0.95, hp_y + max(0.22, (hp_y - sh_y) * 0.85))
-        sh_cx = 0.5 * (float(l_sh[0]) + float(r_sh[0])) / max(1.0, float(w))
-        sh_span = max(0.18, abs(float(l_sh[0]) - float(r_sh[0])) / max(1.0, float(w)))
-        vert_band = torch.sigmoid((yy - neck_cut_y) * 32.0) * torch.sigmoid((lower_cut_y - yy) * 24.0)
-        horiz_band = torch.clamp(1.0 - ((xx - sh_cx) / max(0.22, sh_span * 1.15)) ** 2, 0.0, 1.0)
-        torso_prior = vert_band * horiz_band
-    else:
-        torso_prior = torch.sigmoid((yy - 0.26) * 24.0) * torch.sigmoid((0.88 - yy) * 24.0) * torch.clamp(1.0 - ((xx - 0.5) / 0.38) ** 2, 0.0, 1.0)
-
-    pure_cloth_mask = torch.clamp(garment_alpha_bchw * torso_prior * (1.0 - src_skin_head_hands), 0.0, 1.0)
-    if float(pure_cloth_mask.max().item()) < 0.12:
-        pure_cloth_mask = torch.clamp(garment_alpha_bchw * torso_prior, 0.0, 1.0)
-
-    mask_2d = pure_cloth_mask[0, 0] > 0.15
-    if bool(mask_2d.any()):
-        ys, xs = torch.where(mask_2d)
-        cy1 = max(0, int(ys.min().item()))
-        cy2 = min(h, int(ys.max().item()) + 1)
-        cx1 = max(0, int(xs.min().item()))
-        cx2 = min(w, int(xs.max().item()) + 1)
-    else:
-        cy1, cy2 = int(h * 0.28), int(h * 0.82)
-        cx1, cx2 = int(w * 0.25), int(w * 0.75)
-
-    if cy2 - cy1 < 16 or cx2 - cx1 < 16:
-        cy1, cy2 = int(h * 0.28), int(h * 0.82)
-        cx1, cx2 = int(w * 0.25), int(w * 0.75)
-
-    clean_bg = torch.full_like(garment_bchw, 0.18)
-    isolated_full = pure_cloth_mask * garment_bchw + (1.0 - pure_cloth_mask) * clean_bg
-    crop_bchw = isolated_full[:, :, cy1:cy2, cx1:cx2]
-    crop_resized = F.interpolate(crop_bchw, size=(h, w), mode='bicubic', align_corners=False).clamp(0.0, 1.0)
-    return pure_cloth_mask, crop_resized, (cy1, cy2, cx1, cx2)
+        pass
+    return False
 
 
-def warp_ootdiffusion_garment_to_subject(canvas_bchw: torch.Tensor, garment_bchw: torch.Tensor, garment_alpha_bchw: torch.Tensor = None, ootd_strength: float = 0.95, preserve_neck_and_hands: bool = True, focus_mode: str = ''):
-    _, _, h, w = canvas_bchw.shape
-    dev = canvas_bchw.device
-    s3_mode_low = str(focus_mode or '').strip().lower()
-    src_cloth_mask, garment_isolated_bchw, _ = extract_isolated_garment_region(garment_bchw, garment_alpha_bchw)
-
-    dst_fg_alpha = extract_layerdiffusion_foreground_alpha(canvas_bchw, feather_radius=3.5)
+def _resolve_upstream_or_graph_master_duration_sec(bus: dict) -> float:
+    if isinstance(bus, dict):
+        direct_d = float(bus.get('duration_seconds', 0.0) or 0.0)
+        if direct_d > 0.5:
+            return direct_d
+        if not bool(bus.get('suno_bypassed', False) or bus.get('bypass_suno_music', False)):
+            suno_d = bus.get('suno_music_studio')
+            if isinstance(suno_d, dict) and bool(suno_d.get('active', False)):
+                s_sec = float(suno_d.get('duration_sec', 0.0) or 0.0)
+                if s_sec > 0.5:
+                    return s_sec
     try:
-        dst_zones = _compute_neural_anatomy_zones(canvas_bchw)
-        dst_head_hands = torch.clamp(
-            dst_zones['face'] * 2.0
-            + dst_zones['eyes'] * 2.2
-            + (dst_zones['hands'] * 1.45 if preserve_neck_and_hands else 0.0),
-            0.0,
-            1.0,
-        )
-        dst_torso_pelvic = torch.clamp(dst_zones['torso'] * 1.25 + dst_zones['pelvic'] * 1.15, 0.0, 1.0)
-        dst_bare_skin = torch.clamp(dst_zones['base_skin'] * (1.0 - 0.35 * dst_torso_pelvic), 0.0, 1.0)
+        from server import PromptServer
+        ps = getattr(PromptServer, 'instance', None)
+        pq = getattr(ps, 'prompt_queue', None) if ps is not None else None
+        running = getattr(pq, 'currently_running', None) if pq is not None else None
+        if isinstance(running, dict) and len(running) > 0:
+            active_item = next(iter(running.values()))
+            prompt_graph = None
+            if isinstance(active_item, (list, tuple)):
+                for elem in active_item:
+                    if isinstance(elem, dict) and any(isinstance(v, dict) and 'class_type' in v for v in elem.values()):
+                        prompt_graph = elem
+                        break
+            elif hasattr(active_item, 'prompt') and isinstance(getattr(active_item, 'prompt'), dict):
+                prompt_graph = getattr(active_item, 'prompt')
+            if isinstance(prompt_graph, dict):
+                for target_keys in (('QwenVL', 'EZ_02'), ('VideoDirector', 'EZ_06')):
+                    for node_def in prompt_graph.values():
+                        if not isinstance(node_def, dict):
+                            continue
+                        ct = str(node_def.get('class_type', '') or '')
+                        if any(k in ct for k in target_keys):
+                            n_inp = node_def.get('inputs') if isinstance(node_def.get('inputs'), dict) else {}
+                            md_val = str(n_inp.get('master_duration', '') or '').strip().lower()
+                            if md_val == 'custom':
+                                c_sec = float(n_inp.get('custom_duration_seconds', n_inp.get('duration_seconds', 0.0)) or 0.0)
+                                if c_sec > 0.5:
+                                    return c_sec
+                            m_md = re.match(r'^(\d+(?:\.\d+)?)\s*-\s*second', md_val)
+                            if m_md:
+                                return float(m_md.group(1))
     except Exception:
-        dst_head_hands = torch.zeros_like(dst_fg_alpha)
-        dst_torso_pelvic = torch.ones_like(dst_fg_alpha)
-        dst_bare_skin = torch.zeros_like(dst_fg_alpha)
+        pass
+    return 0.0
 
-    kpts = _detect_skeletal_keypoints_rcnn(canvas_bchw[0], conf_thresh=0.28)
-    yy = torch.linspace(0.0, 1.0, h, device=dev).view(1, 1, h, 1).expand(1, 1, h, w)
-    xx = torch.linspace(0.0, 1.0, w, device=dev).view(1, 1, 1, w).expand(1, 1, h, w)
-    if kpts and len(kpts[0]) >= 13:
-        kp = kpts[0]
-        l_sh, r_sh, l_hp, r_hp = kp[5], kp[6], kp[11], kp[12]
-        nose = kp[0]
-        sh_y = min(float(l_sh[1]), float(r_sh[1])) / max(1.0, float(h))
-        hp_y = max(float(l_hp[1]), float(r_hp[1])) / max(1.0, float(h))
-        neck_y = max(0.10, sh_y - 0.02)
-        if float(nose[2]) > 0.25:
-            neck_y = max(neck_y, (float(nose[1]) / max(1.0, float(h))) + 0.08)
-        hem_y = min(0.94, hp_y + max(0.20, (hp_y - sh_y) * 0.78))
-        cx_norm = 0.5 * (float(l_sh[0]) + float(r_sh[0])) / max(1.0, float(w))
-        span_norm = max(0.18, abs(float(l_sh[0]) - float(r_sh[0])) / max(1.0, float(w)))
-        dst_body_band = torch.sigmoid((yy - neck_y) * 28.0) * torch.sigmoid((hem_y - yy) * 22.0) * torch.clamp(1.0 - ((xx - cx_norm) / max(0.24, span_norm * 1.18)) ** 2, 0.0, 1.0)
+
+def _merge_omni_bundle_into_bus(bus_target: dict, bundle_src: dict, t2i_locked_by_01: bool, omni_w: int, omni_h: int) -> dict:
+    b = dict(bundle_src)
+    raw_has_img = bool(b.get('has_image_slots', False))
+    s5_vid = b.get('slot5_reference_video')
+    use_s5 = isinstance(s5_vid, torch.Tensor) and int(s5_vid.shape[0]) >= 2
+    s5_aud = b.get('slot5_reference_audio')
+    if t2i_locked_by_01:
+        b['master_composite_image'] = None
+        b['raw_slot1_fullres'] = None
+        b['clean_slot1_image'] = None
+        b['slot1_character_ref_image'] = None
+        b['slot2_person_image'] = None
+        b['slot2_face_crop'] = None
+        b['slot3_clothing_image'] = None
+        b['slot3_raw_image'] = None
+        b['slot4_background_image'] = None
+        b['has_image_slots'] = False
+        b['has_inpaint_mask'] = False
+        b['suppressed_by_01_t2i'] = True
+        if not use_s5:
+            b['prompt_directives'] = ''
+        bus_target['omni_reference_bundle'] = b
+        c01_gm = str(bus_target.get('canvas_01_generation_mode') or 'T2I (Empty Canvas)')
+        bus_target['generation_mode'] = c01_gm
+        bus_target['canvas_01_executed'] = True
+        bus_target['canvas_01_generation_mode'] = c01_gm
+        bus_target['ingest_image'] = None
+        bus_target['has_source_image'] = False
+        bus_target['ref_image_2_person'] = None
+        bus_target['ref_image_3_clothing'] = None
+        bus_target['ref_image_4_background'] = None
+        bus_target['has_ref_image_2'] = False
+        bus_target['has_ref_image_3'] = False
+        bus_target['has_ref_image_4'] = False
     else:
-        dst_body_band = torch.sigmoid((yy - 0.28) * 24.0) * torch.sigmoid((0.86 - yy) * 22.0) * torch.clamp(1.0 - ((xx - 0.5) / 0.36) ** 2, 0.0, 1.0)
-
-    r_c, g_c, b_c = canvas_bchw[:, 0:1], canvas_bchw[:, 1:2], canvas_bchw[:, 2:3]
-    red_hair_guard = torch.clamp((r_c - torch.maximum(g_c, b_c) - 0.12) * 4.5, 0.0, 1.0) * torch.sigmoid((0.48 - yy) * 20.0)
-
-    skin_exclusion = 0.45 if 'skeletal_torso_warp' in s3_mode_low else (0.25 if 'direct_garment_overlay' in s3_mode_low else 0.75)
-    target_cloth_region = torch.clamp(
-        dst_fg_alpha * dst_body_band * (1.0 - dst_head_hands) * (1.0 - skin_exclusion * dst_bare_skin) * (1.0 - red_hair_guard),
-        0.0,
-        1.0,
-    )
-    target_cloth_region = _gaussian_blur_2d(target_cloth_region, 4.0).clamp(0.0, 1.0)
-
-    src_w_sum = src_cloth_mask.sum(dim=(2, 3), keepdim=True).clamp(min=16.0)
-    src_mean = (garment_bchw * src_cloth_mask).sum(dim=(2, 3), keepdim=True) / src_w_sum
-    src_var = (((garment_bchw - src_mean) ** 2) * src_cloth_mask).sum(dim=(2, 3), keepdim=True) / src_w_sum
-    src_std = torch.sqrt(src_var + 1e-05).clamp(min=0.03, max=0.35)
-
-    dst_w_sum = target_cloth_region.sum(dim=(2, 3), keepdim=True).clamp(min=16.0)
-    dst_mean = (canvas_bchw * target_cloth_region).sum(dim=(2, 3), keepdim=True) / dst_w_sum
-    dst_var = (((canvas_bchw - dst_mean) ** 2) * target_cloth_region).sum(dim=(2, 3), keepdim=True) / dst_w_sum
-    dst_std = torch.sqrt(dst_var + 1e-05).clamp(min=0.03, max=0.35)
-
-    dst_luma = 0.299 * r_c + 0.587 * g_c + 0.114 * b_c
-    dst_low = _gaussian_blur_2d(canvas_bchw, 3.2)
-    dst_shading_detail = canvas_bchw - dst_low
-
-    src_tex_low = _gaussian_blur_2d(garment_isolated_bchw, 5.0)
-    tex_gain = 0.65 if 'fabric_and_weave' in s3_mode_low else (0.52 if 'skeletal_torso_warp' in s3_mode_low else 0.35)
-    src_tex_micro = (garment_isolated_bchw - src_tex_low) * tex_gain
-
-    recolored_base = (dst_low - dst_mean) * (src_std / dst_std) + src_mean
-    recolored_luma = 0.299 * recolored_base[:, 0:1] + 0.587 * recolored_base[:, 1:2] + 0.114 * recolored_base[:, 2:3]
-    luma_keep = 0.78 if 'fabric_and_weave' in s3_mode_low else 0.65
-    luma_locked = recolored_base * ((luma_keep * dst_luma + (1.0 - luma_keep) * recolored_luma) / (recolored_luma + 1e-04))
-    if 'direct_garment_overlay' in s3_mode_low:
-        transferred_garment = torch.clamp(0.76 * garment_isolated_bchw + 0.24 * luma_locked + dst_shading_detail * 0.45, 0.0, 1.0)
-        strength_mult = 0.90
-    elif 'skeletal_torso_warp' in s3_mode_low:
-        transferred_garment = torch.clamp(0.42 * garment_isolated_bchw + 0.58 * luma_locked + dst_shading_detail * 0.80 + src_tex_micro, 0.0, 1.0)
-        strength_mult = 0.85
+        b['suppressed_by_01_t2i'] = False
+        bus_target['omni_reference_bundle'] = b
+        if raw_has_img and isinstance(b.get('master_composite_image'), torch.Tensor):
+            c01_has_own_src = bool(bus_target.get('canvas_01_executed', False)) and bool(bus_target.get('has_source_image', False)) and isinstance(bus_target.get('ingest_image'), torch.Tensor)
+            if not c01_has_own_src:
+                bus_target['ingest_image'] = b['master_composite_image']
+                bus_target['has_source_image'] = True
+                bus_target['base_width'] = int(omni_w)
+                bus_target['base_height'] = int(omni_h)
+                bus_target['source_aspect_ratio'] = round(float(omni_w) / max(1.0, float(omni_h)), 5)
+            if not str(bus_target.get('generation_mode', '') or '').strip().upper().startswith('I2I'):
+                bus_target['generation_mode'] = 'I2I_From_Source_Image'
+        else:
+            if not bool(bus_target.get('canvas_01_executed', False)) and 'generation_mode' not in bus_target:
+                bus_target['ingest_image'] = None
+                bus_target['has_source_image'] = False
+                bus_target['generation_mode'] = 'T2I_Generate_New_Image'
+        s2_t = b.get('slot2_person_image')
+        s3_t = b.get('slot3_clothing_image')
+        s4_t = b.get('slot4_background_image')
+        same_1_3 = bool(b.get('slot3_same_as_slot1', False))
+        if isinstance(s2_t, torch.Tensor):
+            bus_target['ref_image_2_person'] = s2_t
+            bus_target['has_ref_image_2'] = True
+        elif not bool(bus_target.get('canvas_01_executed', False)):
+            bus_target.pop('ref_image_2_person', None)
+            bus_target['has_ref_image_2'] = False
+        if isinstance(s3_t, torch.Tensor) and not same_1_3:
+            bus_target['ref_image_3_clothing'] = s3_t
+            bus_target['has_ref_image_3'] = True
+        if isinstance(s4_t, torch.Tensor):
+            bus_target['ref_image_4_background'] = s4_t
+            bus_target['has_ref_image_4'] = True
+    if use_s5:
+        s5_act_dur = float(b.get('slot5_actual_duration_sec', b.get('slot5_duration_seconds', 0.0)) or 0.0)
+        s5_entry_b = max(0.0, float(b.get('slot5_timeline_entry_sec', 0.0) or 0.0))
+        bus_target['reference_motion_video'] = s5_vid
+        bus_target['has_reference_motion_video'] = True
+        bus_target['slot5_start_offset_sec'] = float(b.get('slot5_start_offset_sec', 0.0) or 0.0)
+        bus_target['slot5_duration_mode'] = str(b.get('slot5_duration_mode', ''))
+        bus_target['slot5_duration_seconds'] = float(b.get('slot5_duration_seconds', 0.0) or 0.0)
+        bus_target['slot5_actual_duration_sec'] = float(s5_act_dur)
+        bus_target['slot5_clip_exhausted'] = bool(b.get('slot5_clip_exhausted', False))
+        bus_target['slot5_follow_master_duration'] = bool(b.get('slot5_follow_master_duration', True))
+        bus_target['slot5_match_full_video'] = bool(b.get('slot5_match_full_video', False))
+        bus_target['slot5_loaded_duration_sec'] = float(s5_act_dur if s5_act_dur > 0.1 else float(b.get('slot5_duration_seconds', 0.0) or 0.0))
+        bus_target['slot5_motion_strength'] = float(b.get('slot5_motion_strength', 0.65) or 0.65)
+        bus_target['slot5_focus_mode'] = str(b.get('slot5_focus_mode', ''))
+        bus_target['slot5_timeline_entry_sec'] = s5_entry_b
+        bus_target['slot5_timeline_exit_sec'] = round(s5_entry_b + s5_act_dur, 3) if s5_act_dur > 0.1 else float(b.get('slot5_timeline_exit_sec', 0.0) or 0.0)
+        bus_target['slot5_prompt_only_zero_latent'] = bool(b.get('slot5_prompt_only_zero_latent', False))
+        bus_target['slot5_action_only_override'] = bool(b.get('slot5_action_only_override', False))
+        bus_target['slot5_action_keyframes'] = b.get('slot5_action_keyframes')
+        bus_target['slot5_kinematic_telemetry'] = dict(b.get('slot5_kinematic_telemetry') or {})
+        bus_target['slot5_video_path'] = str(b.get('slot5_video_path', '') or '')
+        if isinstance(s5_aud, dict):
+            bus_target['reference_video_audio'] = s5_aud
+        else:
+            bus_target.pop('reference_video_audio', None)
+    rm_spec_b = b.get('h3_refmod_spec')
+    if isinstance(rm_spec_b, dict) and rm_spec_b:
+        bus_target['h3_refmod_spec'] = dict(rm_spec_b)
     else:
-        transferred_garment = torch.clamp(luma_locked + dst_shading_detail * 0.95 + src_tex_micro, 0.0, 1.0)
-        strength_mult = 0.76
+        bus_target.pop('h3_refmod_spec', None)
+    return bus_target
 
-    eff_strength = max(0.0, min(1.0, float(ootd_strength) * strength_mult))
-    eff_alpha = _gaussian_blur_2d(target_cloth_region, 3.5) * eff_strength
-    composited = eff_alpha * transferred_garment + (1.0 - eff_alpha) * canvas_bchw
-    return torch.clamp(composited, 0.0, 1.0), target_cloth_region, garment_isolated_bchw
 
+H3_REFMOD_STEP_CURVES = [
+    'constant',
+    'front_loaded_0_65',
+    'front_loaded_0_45',
+    'mid_late_20_100',
+    'pulse_15_80',
+    'decay_3stage',
+]
+
+
+def list_h3_refmods(include_none: bool = True):
+    try:
+        from .engine_ez_h3_refmod import list_h3_refmods as _list_h3_refmods_impl
+        return _list_h3_refmods_impl(include_none=include_none)
+    except Exception:
+        return ['None'] if include_none else []
+
+
+def _build_h3_refmod_spec_dict(
+    h3_refmod_file: str = 'None',
+    h3_refmod_strength: float = 1.0,
+    h3_refmod_copies: int = 1,
+    h3_refmod_b_file: str = 'None',
+    h3_refmod_axis: float = 0.0,
+    h3_refmod_step_curve: str = 'constant',
+    h3_refmod_save_name: str = '',
+    h3_refmod_prompt_hint: str = '',
+):
+    f_a = str(h3_refmod_file or 'None').strip()
+    f_b = str(h3_refmod_b_file or 'None').strip()
+    sv = str(h3_refmod_save_name or '').strip()
+    has_active = (f_a not in ('', 'None')) or (f_b not in ('', 'None')) or bool(sv)
+    if not has_active:
+        return None
+    return {
+        'file': f_a,
+        'file_b': f_b,
+        'strength': float(h3_refmod_strength if h3_refmod_strength is not None else 1.0),
+        'copies': max(1, min(4, int(h3_refmod_copies or 1))),
+        'axis': max(-1.0, min(1.0, float(h3_refmod_axis or 0.0))),
+        'step_curve': str(h3_refmod_step_curve or 'constant').strip(),
+        'save_name': sv,
+        'prompt_hint': str(h3_refmod_prompt_hint or '').strip(),
+    }
 
 
 def execute_omni_reference_studio(
@@ -892,6 +2119,7 @@ def execute_omni_reference_studio(
     slot5_focus_mode: str = SLOT5_FOCUS_MODES[0],
     slot5_motion_strength: float = 0.65,
     slot5_max_frames: int = 0,
+    slot5_timeline_entry_sec: float = 0.0,
     opt_slot1_image: torch.Tensor = None,
     opt_slot1_mask: torch.Tensor = None,
     opt_slot2_person: torch.Tensor = None,
@@ -899,15 +2127,46 @@ def execute_omni_reference_studio(
     opt_slot4_background: torch.Tensor = None,
     opt_slot5_video: torch.Tensor = None,
     cinematrix_bus: dict = None,
+    h3_refmod_file: str = 'None',
+    h3_refmod_strength: float = 1.0,
+    h3_refmod_copies: int = 1,
+    h3_refmod_b_file: str = 'None',
+    h3_refmod_axis: float = 0.0,
+    h3_refmod_step_curve: str = 'constant',
+    h3_refmod_save_name: str = '',
+    h3_refmod_prompt_hint: str = '',
+    target_format_mode: str = TARGET_FORMAT_MODES[0],
 ):
     bus = dict(cinematrix_bus) if isinstance(cinematrix_bus, dict) else {}
-    w = max(64, int(round(float(target_width or bus.get('base_width', 1248) or 1248) / 16.0) * 16))
-    h = max(64, int(round(float(target_height or bus.get('base_height', 832) or 832) / 16.0) * 16))
-    bus_dur_s = float(bus.get('duration_seconds', 0.0) or 0.0)
+    h3_refmod_spec = _build_h3_refmod_spec_dict(
+        h3_refmod_file=h3_refmod_file,
+        h3_refmod_strength=h3_refmod_strength,
+        h3_refmod_copies=h3_refmod_copies,
+        h3_refmod_b_file=h3_refmod_b_file,
+        h3_refmod_axis=h3_refmod_axis,
+        h3_refmod_step_curve=h3_refmod_step_curve,
+        h3_refmod_save_name=h3_refmod_save_name,
+        h3_refmod_prompt_hint=h3_refmod_prompt_hint,
+    )
+    t2i_locked_by_01 = _detect_upstream_or_graph_01_t2i_lock(bus)
+    ui_wh_is_default = (int(round(float(target_width or 1248))) == 1248 and int(round(float(target_height or 832))) == 832)
+    c01_owns_dims = bool(bus.get('canvas_01_executed', False)) and (bool(bus.get('has_source_image', False)) or bool(t2i_locked_by_01))
+    eff_init_w = bus.get('base_width', 1248) if (ui_wh_is_default and c01_owns_dims) else target_width
+    eff_init_h = bus.get('base_height', 832) if (ui_wh_is_default and c01_owns_dims) else target_height
+    w = max(64, int(round(float(eff_init_w or bus.get('base_width', 1248) or 1248) / 16.0) * 16))
+    h = max(64, int(round(float(eff_init_h or bus.get('base_height', 832) or 832) / 16.0) * 16))
+    if bool(bus.get('bypass_omni_reference', False)):
+        bus.pop('omni_reference_bundle', None)
+        bus.pop('h3_refmod_spec', None)
+        empty_img = torch.zeros((1, h, w, 3), dtype=torch.float32)
+        empty_mask = torch.zeros((1, h, w), dtype=torch.float32)
+        return empty_img, empty_mask, empty_img, empty_img, empty_img, empty_img, bus, empty_img, []
+    bus_dur_s = _resolve_upstream_or_graph_master_duration_sec(bus)
+    eff_s5_entry_sec = max(0.0, float(slot5_timeline_entry_sec or 0.0))
     (eff_slot5_dur_s, follow_master_dur, match_full_vid) = resolve_slot5_target_duration_seconds(
         slot5_duration_mode=slot5_duration_mode,
         slot5_duration_seconds=slot5_duration_seconds,
-        bus_duration_sec=bus_dur_s,
+        bus_duration_sec=(max(1.0, bus_dur_s - eff_s5_entry_sec) if (bus_dur_s > 0.5 and eff_s5_entry_sec > 0.0) else bus_dur_s),
     )
     def _opt_t_sig(t_in):
         if not isinstance(t_in, torch.Tensor) or t_in.numel() == 0:
@@ -915,20 +2174,23 @@ def execute_omni_reference_studio(
         sub = t_in.detach().float().reshape(-1)[::max(1, t_in.numel() // 128)]
         return (tuple(t_in.shape), round(float(sub.mean().item()), 5), round(float(sub.std().item()), 5))
     omni_cache_key = (
-        'v21_preserve_full_reference_aspect_ratio',
+        OMNI_PASSTHROUGH_SPEC,
+        'v142_sharp_per_window_slot5_keyframes',
         str(slot1_master_image or ''), str(slot1_focus_mode or ''), round(float(slot1_strength or 0.0), 4),
+        str(target_format_mode or TARGET_FORMAT_MODES[0]),
         str(slot1_inpaint_mask_mode or ''), round(float(slot1_feather_radius or 0.0), 3),
         str(slot2_person_image or ''), str(slot2_focus_mode or ''), round(float(slot2_identity_strength or 0.0), 4), round(float(slot2_adetailer_denoise or 0.0), 4),
         str(slot3_clothing_image or ''), str(slot3_focus_mode or ''), round(float(slot3_ootd_strength or 0.0), 4), bool(slot3_preserve_neck_and_hands),
         str(slot4_background_image or ''), str(slot4_focus_mode or ''), round(float(slot4_depth_and_tile_strength or 0.0), 4), round(float(slot4_horizon_relight_match or 0.0), 4),
-        int(w), int(h), str(slot5_reference_video or ''), round(float(slot5_start_offset_sec or 0.0), 3), str(slot5_duration_mode or ''), round(float(slot5_duration_seconds or 0.0), 2), str(slot5_focus_mode or ''), round(float(slot5_motion_strength or 0.0), 4), int(slot5_max_frames or 0), round(eff_slot5_dur_s, 2),
+        int(w), int(h), str(slot5_reference_video or ''), round(float(slot5_start_offset_sec or 0.0), 3), str(slot5_duration_mode or ''), round(float(slot5_duration_seconds or 0.0), 2), str(slot5_focus_mode or ''), round(float(slot5_motion_strength or 0.0), 4), int(slot5_max_frames or 0), round(eff_slot5_dur_s, 2), round(eff_s5_entry_sec, 2),
+        tuple(sorted(h3_refmod_spec.items())) if isinstance(h3_refmod_spec, dict) else None,
         _opt_t_sig(opt_slot1_image), _opt_t_sig(opt_slot1_mask), _opt_t_sig(opt_slot2_person), _opt_t_sig(opt_slot3_clothing), _opt_t_sig(opt_slot4_background), _opt_t_sig(opt_slot5_video),
     )
     omni_exec_cache = globals().setdefault('_OMNI_REF_EXEC_CACHE', {})
     if omni_cache_key in omni_exec_cache:
-        (c_master, c_mask, c_person, c_cloth, c_bg, c_preview, c_bundle, c_ref_vid, c_ui_meta, c_bus_delta) = omni_exec_cache[omni_cache_key]
-        bus['omni_reference_bundle'] = dict(c_bundle)
-        bus.update(c_bus_delta)
+        (c_master, c_mask, c_person, c_cloth, c_bg, c_preview, c_bundle, c_ref_vid, c_ui_meta, c_dims) = omni_exec_cache[omni_cache_key]
+        (cw, ch) = c_dims if isinstance(c_dims, tuple) and len(c_dims) == 2 else (int(w), int(h))
+        _merge_omni_bundle_into_bus(bus, c_bundle, t2i_locked_by_01, cw, ch)
         return (c_master, c_mask, c_person, c_cloth, c_bg, c_preview, bus, c_ref_vid, list(c_ui_meta))
 
     s1_rgb, s1_alpha, s1_has_a = load_image_and_alpha_from_slot(slot1_master_image, opt_slot1_image, opt_slot1_mask)
@@ -939,107 +2201,168 @@ def execute_omni_reference_studio(
         slot5_reference_video,
         opt_slot5_video,
         max_frames=int(slot5_max_frames or 0),
-        target_w=min(w, 768),
-        target_h=min(h, 512),
+        target_w=768,
+        target_h=768,
         start_offset_sec=float(slot5_start_offset_sec or 0.0),
         target_duration_sec=eff_slot5_dur_s,
     )
-    s5_audio_dict = extract_audio_from_video_path(s5_video_path, start_offset_sec=float(slot5_start_offset_sec or 0.0), max_duration_sec=(eff_slot5_dur_s if eff_slot5_dur_s > 0.5 else 600.0)) if s5_video_path else None
+    s5_dec_meta = get_last_slot5_decoded_meta()
+    raw_actual_s5_dur = float(s5_dec_meta.get('actual_duration_sec', 0.0) or 0.0)
+    if raw_actual_s5_dur <= 0.05 and isinstance(s5_video_bhwc, torch.Tensor) and int(s5_video_bhwc.shape[0]) >= 2:
+        est_vid_dur = round(float(s5_video_bhwc.shape[0]) / 24.0, 3)
+        raw_actual_s5_dur = min(eff_slot5_dur_s, est_vid_dur) if eff_slot5_dur_s > 0.5 else est_vid_dur
+    s5_actual_dur_s = round(max(0.25, raw_actual_s5_dur if raw_actual_s5_dur > 0.05 else (eff_slot5_dur_s if eff_slot5_dur_s > 0.5 else 5.0)), 3)
+    s5_clip_exhausted = bool(s5_dec_meta.get('clip_exhausted', False) or (eff_slot5_dur_s > 0.5 and s5_actual_dur_s + 0.25 < eff_slot5_dur_s))
+    s5_timeline_exit_sec = round(float(eff_s5_entry_sec) + float(s5_actual_dur_s), 3)
+    s5_focus_pre_low = str(slot5_focus_mode or '').strip().lower()
+    s5_skip_audio_extract = (
+        ('first_video_frame_only' in s5_focus_pre_low)
+        or s5_focus_pre_low.startswith('vlm_action_and_event_to_prompt_only')
+        or s5_focus_pre_low.startswith('action_only_choreography_override')
+    )
+    s5_audio_dict = (
+        extract_audio_from_video_path(
+            s5_video_path,
+            start_offset_sec=float(slot5_start_offset_sec or 0.0),
+            max_duration_sec=(s5_actual_dur_s if s5_actual_dur_s > 0.5 else (eff_slot5_dur_s if eff_slot5_dur_s > 0.5 else 600.0)),
+        )
+        if (s5_video_path and not s5_skip_audio_extract)
+        else None
+    )
+    if isinstance(s5_audio_dict, dict):
+        s5_audio_dict['timeline_entry_sec'] = float(eff_s5_entry_sec)
+        s5_audio_dict['actual_clip_duration_sec'] = float(s5_actual_dur_s)
+
+    def _valid_slot_t(t_cand):
+        return t_cand if (isinstance(t_cand, torch.Tensor) and t_cand.ndim >= 3 and int(t_cand.shape[-3]) >= 16 and int(t_cand.shape[-2]) >= 16) else None
 
     primary_ref_t = (
-        s1_rgb
-        if (isinstance(s1_rgb, torch.Tensor) and s1_rgb.ndim >= 3 and int(s1_rgb.shape[-3]) >= 16 and int(s1_rgb.shape[-2]) >= 16)
+        _valid_slot_t(s1_rgb)
+        if _valid_slot_t(s1_rgb) is not None
         else (
-            s5_video_bhwc[:1]
-            if (isinstance(s5_video_bhwc, torch.Tensor) and s5_video_bhwc.ndim >= 4 and int(s5_video_bhwc.shape[0]) >= 1)
-            else s4_rgb
+            _valid_slot_t(s4_rgb)
+            if _valid_slot_t(s4_rgb) is not None
+            else (
+                _valid_slot_t(s2_rgb)
+                if _valid_slot_t(s2_rgb) is not None
+                else (
+                    _valid_slot_t(s3_rgb)
+                    if _valid_slot_t(s3_rgb) is not None
+                    else (s5_video_bhwc[:1] if ((not c01_owns_dims) and isinstance(s5_video_bhwc, torch.Tensor) and s5_video_bhwc.ndim >= 4 and int(s5_video_bhwc.shape[0]) >= 1) else None)
+                )
+            )
         )
     )
-    if isinstance(primary_ref_t, torch.Tensor) and primary_ref_t.ndim >= 3:
-        ref_h = int(primary_ref_t.shape[-3])
-        ref_w = int(primary_ref_t.shape[-2])
+    fmt_mode_raw = str(target_format_mode or TARGET_FORMAT_MODES[0]).strip()
+    fmt_mode_low = fmt_mode_raw.lower()
+    is_manual_fmt = fmt_mode_low.startswith('manual_')
+    is_auto_fmt_vid = fmt_mode_low.startswith('auto_match_slot5')
+    is_auto_fmt_ref = (not is_manual_fmt) and (not is_auto_fmt_vid)
+    format_ref_t = (
+        s5_video_bhwc[:1]
+        if (is_auto_fmt_vid and isinstance(s5_video_bhwc, torch.Tensor) and s5_video_bhwc.ndim >= 4 and int(s5_video_bhwc.shape[0]) >= 1)
+        else primary_ref_t
+    )
+    is_default_omni_wh = bool(ui_wh_is_default and not c01_owns_dims)
+    if (not is_manual_fmt) and isinstance(format_ref_t, torch.Tensor) and format_ref_t.ndim >= 3:
+        ref_h = int(format_ref_t.shape[-3])
+        ref_w = int(format_ref_t.shape[-2])
         if ref_w >= 16 and ref_h >= 16:
             ref_aspect = float(ref_w) / max(1.0, float(ref_h))
             ui_aspect = float(w) / max(1.0, float(h))
-            if abs(math.log(max(0.05, ui_aspect) / max(0.05, ref_aspect))) > 0.08:
-                target_area = float(w * h)
-                if (ref_w % 16 == 0) and (ref_h % 16 == 0) and (0.55 * target_area <= float(ref_w * ref_h) <= 1.45 * target_area):
+            force_auto_fmt = bool(is_auto_fmt_ref or is_auto_fmt_vid)
+            if (is_default_omni_wh or force_auto_fmt) and (not c01_owns_dims or force_auto_fmt):
+                if (ref_w % 16 == 0) and (ref_h % 16 == 0) and (64 * 64 <= int(ref_w * ref_h) <= 2048 * 2048) and (is_default_omni_wh or abs(math.log(max(0.05, ui_aspect) / max(0.05, ref_aspect))) > 0.04):
                     (w, h) = (ref_w, ref_h)
-                else:
+                elif is_default_omni_wh or abs(math.log(max(0.05, ui_aspect) / max(0.05, ref_aspect))) > 0.04:
+                    target_area = float(min(max(ref_w * ref_h, 768 * 768), 1600 * 1600)) if is_default_omni_wh else float(w * h)
                     w = max(64, int(round(math.sqrt(target_area * ref_aspect) / 16.0) * 16))
                     h = max(64, int(round(math.sqrt(target_area / ref_aspect) / 16.0) * 16))
-            bus['base_width'] = int(w)
-            bus['base_height'] = int(h)
-            bus['source_aspect_ratio'] = round(float(w) / max(1.0, float(h)), 5)
+                orient_lbl = 'portrait' if h > w else ('landscape' if w > h else 'square')
+                print(f'[EZ-13-FORMAT] 📐 Auto Format ({orient_lbl}, ref {ref_w}x{ref_h}) -> {w}x{h} (AR {ref_aspect:.3f})')
+                bus['omni_auto_format_mode'] = fmt_mode_raw
+                bus['omni_auto_format_dims'] = (int(w), int(h))
+            if (not c01_owns_dims) or force_auto_fmt:
+                bus['base_width'] = int(w)
+                bus['base_height'] = int(h)
+                bus['source_aspect_ratio'] = round(float(w) / max(1.0, float(h)), 5)
+    elif is_manual_fmt:
+        bus['omni_auto_format_mode'] = fmt_mode_raw
+        bus.pop('omni_auto_format_dims', None)
 
     s1_bhwc = resize_bhwc(s1_rgb, w, h) if s1_rgb is not None else None
-    s2_bhwc = resize_bhwc(s2_rgb, w, h) if s2_rgb is not None else None
-    s3_bhwc = resize_bhwc(s3_rgb, w, h) if s3_rgb is not None else None
+    s2_bhwc = resize_bhwc_preserve_aspect(s2_rgb, w, h) if s2_rgb is not None else None
+    s3_bhwc = resize_bhwc_preserve_aspect(s3_rgb, w, h) if s3_rgb is not None else None
     s4_bhwc = resize_bhwc(s4_rgb, w, h) if s4_rgb is not None else None
 
-    s5_extract_keyframe_only = 'first_video_frame_only' in str(slot5_focus_mode or '').lower()
+    s5_focus_low = str(slot5_focus_mode or '').strip().lower()
+    s5_extract_keyframe_only = 'first_video_frame_only' in s5_focus_low
+    s5_prompt_only_zero_latent = s5_focus_low.startswith('vlm_action_and_event_to_prompt_only')
+    s5_action_only_override = s5_focus_low.startswith('action_only_choreography_override')
     use_s5_mocap = (
         s5_video_bhwc is not None
         and int(s5_video_bhwc.shape[0]) >= 2
         and not s5_extract_keyframe_only
     )
-    s5_first_bhwc = resize_bhwc(s5_video_bhwc[:1], w, h) if (s5_video_bhwc is not None and int(s5_video_bhwc.shape[0]) >= 1) else None
-    if s1_bhwc is None and s5_first_bhwc is not None and s5_extract_keyframe_only:
-        s1_bhwc = s5_first_bhwc
+    s5_first_native_bhwc = s5_video_bhwc[:1].clone() if (s5_video_bhwc is not None and int(s5_video_bhwc.shape[0]) >= 1) else None
+    s5_first_fit_bhwc = resize_bhwc_preserve_aspect(s5_first_native_bhwc, w, h) if s5_first_native_bhwc is not None else None
+    s5_panel_cnt = 12 if float(s5_actual_dur_s or 0.0) >= 11.0 else 8
+    (s5_motion_strip_bhwc, s5_kinematic_telemetry) = (
+        _build_slot5_event_contact_grid_and_telemetry(s5_video_bhwc, max_panels=s5_panel_cnt, max_panel_edge=512, duration_sec=s5_actual_dur_s)
+        if use_s5_mocap
+        else (None, {})
+    )
+    s5_action_keyframes_bhwc = (
+        _build_slot5_action_keyframe_sequence(s5_video_bhwc, telemetry=s5_kinematic_telemetry, max_frames=s5_panel_cnt, max_edge=768)
+        if use_s5_mocap
+        else None
+    )
+    if use_s5_mocap and isinstance(s5_kinematic_telemetry, dict):
+        s5_kinematic_telemetry['version'] = 'v71_universal_3phase_slot5_span_telemetry'
+        s5_kinematic_telemetry['actual_clip_duration_sec'] = float(s5_actual_dur_s)
+        s5_kinematic_telemetry['requested_duration_sec'] = float(eff_slot5_dur_s)
+        s5_kinematic_telemetry['clip_exhausted_before_master_end'] = bool(s5_clip_exhausted)
+        s5_kinematic_telemetry['timeline_entry_sec'] = float(eff_s5_entry_sec)
+        s5_kinematic_telemetry['timeline_exit_sec'] = float(s5_timeline_exit_sec)
+        s5_kinematic_telemetry['cross_slot_geometry'] = _compute_cross_slot_geometric_divergence(s1_bhwc, s5_video_bhwc)
+    if s1_bhwc is None and s5_first_fit_bhwc is not None and s5_extract_keyframe_only:
+        s1_bhwc = resize_bhwc(s5_first_native_bhwc, w, h)
         s1_alpha = torch.ones((1, h, w), dtype=torch.float32)
         s1_has_a = False
 
-    s1_char_crop_bhwc = None
+    s1_char_crop_bhwc = s1_bhwc.clone() if s1_bhwc is not None else None
     s1_skin_rgb_list = None
-    if s1_bhwc is not None:
-        s1_orig_bchw = s1_bhwc.permute(0, 3, 1, 2).contiguous()
-        try:
-            s1_geom = _detect_primary_face_geometry(s1_orig_bchw)
-            cx1 = max(0, int(round(s1_geom['cx'] - s1_geom['rx'] * 1.65)))
-            cx2 = min(w, int(round(s1_geom['cx'] + s1_geom['rx'] * 1.65)))
-            cy1 = max(0, int(round(s1_geom['cy'] - s1_geom['ry'] * 1.45)))
-            cy2 = min(h, int(round(s1_geom['cy'] + s1_geom['ry'] * 1.95)))
-            if cx2 - cx1 >= 32 and cy2 - cy1 >= 32:
-                s1_crop_bchw = F.interpolate(s1_orig_bchw[:, :, cy1:cy2, cx1:cx2], size=(h, w), mode='bicubic', align_corners=False).clamp(0.0, 1.0)
-                s1_char_crop_bhwc = s1_crop_bchw.permute(0, 2, 3, 1).contiguous()
-            else:
-                s1_char_crop_bhwc = s1_bhwc.clone()
-        except Exception:
-            s1_char_crop_bhwc = s1_bhwc.clone()
-        try:
-            s1_z = _compute_neural_anatomy_zones(s1_orig_bchw)
-            s1_sk_m = torch.clamp(s1_z['face'] * 1.5 + s1_z['base_skin'] * 0.85 - s1_z['eyes'] * 2.0, 0.0, 1.0)
-            sk_sum = float(s1_sk_m.sum().item())
-            if sk_sum > 24.0:
-                mean_c = (s1_orig_bchw * s1_sk_m).sum(dim=(0, 2, 3)) / sk_sum
-                s1_skin_rgb_list = [round(float(mean_c[0].item()), 4), round(float(mean_c[1].item()), 4), round(float(mean_c[2].item()), 4)]
-        except Exception:
-            s1_skin_rgb_list = None
 
-    has_video_scene_template = bool(use_s5_mocap and s5_first_bhwc is not None)
-    base_bhwc = s5_first_bhwc if has_video_scene_template else (s1_bhwc if s1_bhwc is not None else (s4_bhwc if s4_bhwc is not None else (s2_bhwc if s2_bhwc is not None else s3_bhwc)))
-    has_image_slots = (base_bhwc is not None)
-    if base_bhwc is None and s5_first_bhwc is None:
+    has_primary_image_slot = (s1_bhwc is not None or s4_bhwc is not None or s2_bhwc is not None or s3_bhwc is not None)
+    has_video_scene_template = bool(
+        use_s5_mocap
+        and s5_first_native_bhwc is not None
+        and (not has_primary_image_slot)
+        and (not s5_prompt_only_zero_latent)
+        and (not s5_action_only_override)
+    )
+    slot5_motion_only_guide = bool(use_s5_mocap and (has_primary_image_slot or s5_prompt_only_zero_latent or s5_action_only_override))
+    s5_scene_bhwc = resize_bhwc(s5_first_native_bhwc, w, h) if has_video_scene_template else None
+    base_bhwc = s5_scene_bhwc if has_video_scene_template else (s1_bhwc if s1_bhwc is not None else (s4_bhwc if s4_bhwc is not None else (s2_bhwc if s2_bhwc is not None else s3_bhwc)))
+    has_image_slots = (has_primary_image_slot or has_video_scene_template)
+    if base_bhwc is None and s5_first_native_bhwc is None:
+        bus.pop('omni_reference_bundle', None)
+        if isinstance(h3_refmod_spec, dict) and h3_refmod_spec:
+            bus['h3_refmod_spec'] = dict(h3_refmod_spec)
+        else:
+            bus.pop('h3_refmod_spec', None)
         empty_img = torch.zeros((1, h, w, 3), dtype=torch.float32)
         empty_mask = torch.zeros((1, h, w), dtype=torch.float32)
         return empty_img, empty_mask, empty_img, empty_img, empty_img, empty_img, bus, empty_img, []
     if base_bhwc is None:
-        base_bhwc = s5_first_bhwc
+        base_bhwc = resize_bhwc(s5_first_native_bhwc, w, h)
 
     base_bchw = base_bhwc.permute(0, 3, 1, 2).contiguous()
-    s1_bchw_raw = base_bchw.clone() if has_video_scene_template else (s1_bhwc.permute(0, 3, 1, 2).contiguous() if s1_bhwc is not None else base_bchw.clone())
-    s1_fg_alpha = extract_layerdiffusion_foreground_alpha(s1_bchw_raw, (None if has_video_scene_template else s1_alpha), (False if has_video_scene_template else s1_has_a), feather_radius=float(slot1_feather_radius))
+    s1_bchw = s1_bhwc.permute(0, 3, 1, 2).contiguous() if (s1_bhwc is not None and not has_video_scene_template) else base_bchw.clone()
     has_two_s5_people = False
-    if has_video_scene_template and s1_skin_rgb_list is not None:
+    if has_video_scene_template:
         try:
-            s5_z = _compute_neural_anatomy_zones(base_bchw)
-            r5, g5, b5 = base_bchw[:, 0:1], base_bchw[:, 1:2], base_bchw[:, 2:3]
-            s5_lum = (0.299 * r5 + 0.587 * g5 + 0.114 * b5).clamp(0.02, 0.98)
-            warm_skin_hair = torch.clamp((r5 - b5) * 3.2, 0.0, 1.0) * torch.clamp(s1_fg_alpha * 1.35, 0.0, 1.0)
-            raw_skin_m = _gaussian_blur_2d(torch.clamp(s5_z['base_skin'] * 1.15 + warm_skin_hair * 0.65, 0.0, 1.0), 14.0)
             kpts_s5 = _detect_skeletal_keypoints_rcnn(base_bchw[0], conf_thresh=0.22)
-            xx_s5 = torch.linspace(0.0, 1.0, w, device=base_bchw.device).view(1, 1, 1, w).expand(1, 1, h, w)
-            split_x = 0.49
             if isinstance(kpts_s5, list) and len(kpts_s5) >= 2:
                 sorted_kpts = sorted(
                     kpts_s5,
@@ -1049,241 +2372,247 @@ def execute_omni_reference_studio(
                 x0_c = (float(kp0[0][0]) if float(kp0[0][2]) > 0.1 else 0.5 * (float(kp0[5][0]) + float(kp0[6][0]))) / max(1.0, float(w))
                 x1_c = (float(kp1[0][0]) if float(kp1[0][2]) > 0.1 else 0.5 * (float(kp1[5][0]) + float(kp1[6][0]))) / max(1.0, float(w))
                 if abs(x1_c - x0_c) >= 0.14:
-                    split_x = max(0.28, min(0.70, 0.5 * (x0_c + x1_c)))
                     has_two_s5_people = True
-            else:
-                left_sk_mass = float((raw_skin_m[:, :, :, :w // 2] > 0.18).float().mean().item())
-                right_sk_mass = float((raw_skin_m[:, :, :, w // 2:] > 0.18).float().mean().item())
-                if left_sk_mass > 0.015 and right_sk_mass > 0.015:
-                    has_two_s5_people = True
-                    split_x = 0.49
-            subj1_spatial_gate = torch.sigmoid((split_x - xx_s5) * 32.0) if has_two_s5_people else torch.ones_like(xx_s5)
-            subj2_spatial_gate = torch.clamp(1.0 - subj1_spatial_gate, 0.0, 1.0)
-            face_deghost_m = _gaussian_blur_2d(torch.clamp(s5_z['face'] * 1.45 + s5_z['eyes'] * 1.65 + s5_z['mouth'] * 1.45, 0.0, 1.0), 6.0)
-            smooth_face_bchw = _gaussian_blur_2d(base_bchw, 11.0)
-            base_bchw = torch.lerp(base_bchw, smooth_face_bchw, torch.clamp(face_deghost_m * 0.82, 0.0, 0.88))
-            if has_two_s5_people:
-                subj2_skin_m = torch.clamp(raw_skin_m * subj2_spatial_gate, 0.0, 1.0)
-                s2_skin_rgb = None
-                if s2_bhwc is not None:
-                    try:
-                        s2_orig_bchw = s2_bhwc.permute(0, 3, 1, 2).contiguous()
-                        s2_z = _compute_neural_anatomy_zones(s2_orig_bchw)
-                        s2_sk_m = torch.clamp(s2_z['face'] * 1.5 + s2_z['base_skin'] * 0.85 - s2_z['eyes'] * 2.0, 0.0, 1.0)
-                        s2_sum = float(s2_sk_m.sum().item())
-                        if s2_sum > 24.0:
-                            m2_c = (s2_orig_bchw * s2_sk_m).sum(dim=(0, 2, 3)) / s2_sum
-                            s2_skin_rgb = [round(float(m2_c[0].item()), 4), round(float(m2_c[1].item()), 4), round(float(m2_c[2].item()), 4)]
-                    except Exception:
-                        s2_skin_rgb = None
-                if s2_skin_rgb is not None:
-                    t2_r, t2_g, t2_b = s2_skin_rgb[0], s2_skin_rgb[1], s2_skin_rgb[2]
-                    t2_lum = max(0.12, 0.299 * t2_r + 0.587 * t2_g + 0.114 * t2_b)
-                    c2_damp = 0.58 * (1.0 - 0.45 * (s5_lum ** 2))
-                    r2_rat = 1.0 + min(0.75, max(-0.65, t2_r / t2_lum - 1.0)) * c2_damp
-                    g2_rat = 1.0 + min(0.75, max(-0.65, t2_g / t2_lum - 1.0)) * c2_damp
-                    b2_rat = 1.0 + min(0.75, max(-0.65, t2_b / t2_lum - 1.0)) * c2_damp
-                    re2_rgb = torch.cat([s5_lum * r2_rat, s5_lum * g2_rat, s5_lum * b2_rat], dim=1).clamp(0.0, 0.92)
-                    base_bchw = torch.lerp(base_bchw, re2_rgb, torch.clamp(subj2_skin_m * 0.56, 0.0, 0.74))
-                else:
-                    neutral_subj2 = torch.cat([s5_lum * 0.82, s5_lum * 0.86, s5_lum * 0.84], dim=1).clamp(0.0, 1.0)
-                    base_bchw = torch.lerp(base_bchw, neutral_subj2, torch.clamp(subj2_skin_m * 0.72, 0.0, 0.82))
-            soft_skin_m = raw_skin_m * subj1_spatial_gate
-            blonde_halo = _gaussian_blur_2d(torch.clamp(warm_skin_hair * (1.0 - s5_z['base_skin']) * torch.clamp((s5_lum - 0.35) * 2.5, 0.0, 1.0), 0.0, 1.0), 10.0) * subj1_spatial_gate
-            adj_lum = torch.clamp(s5_lum * (1.0 - blonde_halo * 0.52), 0.02, 0.88)
-            t_r, t_g, t_b = s1_skin_rgb_list[0], s1_skin_rgb_list[1], s1_skin_rgb_list[2]
-            t_lum = max(0.12, 0.299 * t_r + 0.587 * t_g + 0.114 * t_b)
-            c1_damp = 0.58 * (1.0 - 0.48 * (adj_lum ** 2))
-            r1_rat = 1.0 + min(0.78, max(-0.65, t_r / t_lum - 1.0)) * c1_damp
-            g1_rat = 1.0 + min(0.78, max(-0.65, t_g / t_lum - 1.0)) * c1_damp
-            b1_rat = 1.0 + min(0.78, max(-0.65, t_b / t_lum - 1.0)) * c1_damp
-            re_rgb = torch.cat([adj_lum * r1_rat, adj_lum * g1_rat, adj_lum * b1_rat], dim=1).clamp(0.0, 0.90)
-            base_bchw = torch.clamp(base_bchw * (1.0 - soft_skin_m * 0.56) + re_rgb * (soft_skin_m * 0.56), 0.0, 1.0)
         except Exception:
-            pass
-    s1_bchw = base_bchw.clone() if has_video_scene_template else s1_bchw_raw
-    s1_hard_fg = torch.clamp((s1_fg_alpha - 0.22) / 0.58, 0.0, 1.0)
-    s1_hard_fg = _gaussian_blur_2d(s1_hard_fg, max(1.5, float(slot1_feather_radius) * 0.28)).clamp(0.0, 1.0)
+            has_two_s5_people = False
 
     inpaint_mode_low = str(slot1_inpaint_mask_mode or 'Disabled_Full_Canvas').lower()
-    if 'keep_subject' in inpaint_mode_low:
-        inpaint_mask_bchw = 1.0 - s1_hard_fg
-    elif 'inpaint_subject' in inpaint_mode_low:
-        inpaint_mask_bchw = s1_hard_fg
+    needs_s1_fg_alpha = (
+        any(k in inpaint_mode_low for k in ('keep_subject', 'inpaint_subject'))
+        or ('auto_alpha' in inpaint_mode_low and s1_has_a and not has_video_scene_template)
+    )
+    needs_s1_slot4_bg_swap = bool(s1_bhwc is not None and s4_bhwc is not None and not has_video_scene_template)
+    s1_matte_source = 'none'
+    s1_matte_is_clean = False
+    if s1_bhwc is not None and not has_video_scene_template and (s2_rgb is not None or needs_s1_fg_alpha or needs_s1_slot4_bg_swap):
+        s1_subject_mask_bchw, s1_matte_source, s1_matte_is_clean = extract_layerdiffusion_foreground_alpha_with_source(
+            s1_bchw,
+            (None if has_video_scene_template else s1_alpha),
+            (False if has_video_scene_template else s1_has_a),
+            feather_radius=(max(2.0, float(slot1_feather_radius) * 0.5) if needs_s1_slot4_bg_swap else max(6.0, float(slot1_feather_radius))),
+            allow_neural_download=bool(needs_s1_slot4_bg_swap),
+        )
+    else:
+        s1_subject_mask_bchw = None
+    if needs_s1_fg_alpha:
+        s1_fg_alpha = (
+            s1_subject_mask_bchw
+            if isinstance(s1_subject_mask_bchw, torch.Tensor)
+            else extract_layerdiffusion_foreground_alpha(
+                s1_bchw,
+                (None if has_video_scene_template else s1_alpha),
+                (False if has_video_scene_template else s1_has_a),
+                feather_radius=float(slot1_feather_radius),
+            )
+        )
+        s1_hard_fg = torch.clamp((s1_fg_alpha - 0.22) / 0.58, 0.0, 1.0)
+        s1_hard_fg = _gaussian_blur_2d(s1_hard_fg, max(1.5, float(slot1_feather_radius) * 0.28)).clamp(0.0, 1.0)
+        inpaint_mask_bchw = s1_hard_fg if 'inpaint_subject' in inpaint_mode_low else (1.0 - s1_hard_fg)
     elif 'center_box' in inpaint_mode_low:
         yy = torch.linspace(-1.0, 1.0, h).view(1, 1, h, 1).expand(1, 1, h, w)
         xx = torch.linspace(-1.0, 1.0, w).view(1, 1, 1, w).expand(1, 1, h, w)
         box_m = ((xx.abs() < 0.55) & (yy.abs() < 0.55)).float()
         inpaint_mask_bchw = _gaussian_blur_2d(box_m, max(2.0, float(slot1_feather_radius)))
-    elif 'auto_alpha' in inpaint_mode_low and s1_has_a and not has_video_scene_template:
-        inpaint_mask_bchw = 1.0 - s1_hard_fg
     else:
         inpaint_mask_bchw = torch.zeros((1, 1, h, w), dtype=torch.float32)
 
     cn_maps = compute_controlnet_openpose_canny_lineart(s1_bchw)
-    canvas_bchw = s1_bchw.clone()
+    slot1_slot4_composited = False
+    slot1_slot4_pure_bg_fallback = False
+    s4_ref_str_13 = max(0.0, min(1.0, float(slot4_depth_and_tile_strength if slot4_depth_and_tile_strength is not None else 0.70)))
+    if needs_s1_slot4_bg_swap and s4_ref_str_13 <= 0.12:
+        canvas_bchw = s1_bchw.clone()
+        slot1_slot4_composited = False
+        slot1_slot4_pure_bg_fallback = False
+        print(f'[EZ-13-SLOT4-REF-ONLY] 🎨 Slot #4 styrka={s4_ref_str_13:.2f} (<=0.12) -> Ren atmosfärisk referens utan hård bakgrundskompositering.')
+    elif needs_s1_slot4_bg_swap:
+        s4_bchw_comp = s4_bhwc.permute(0, 3, 1, 2).contiguous().to(device=s1_bchw.device, dtype=torch.float32)
+        if s1_matte_is_clean and isinstance(s1_subject_mask_bchw, torch.Tensor):
+            raw_clean_a = s1_subject_mask_bchw.to(device=s1_bchw.device, dtype=torch.float32)
+            # Zero-ghosting binary-core snap: 0.0 outside subject (100% pure Slot #4), 1.0 inside subject, slider-scaled silhouette edge feather.
+            fg_core = torch.clamp((raw_clean_a - 0.42) / 0.16, 0.0, 1.0)
+            edge_feather_px = 1.4 + (1.0 - s4_ref_str_13) * 3.0
+            fg_m_comp = _gaussian_blur_2d(fg_core, edge_feather_px).clamp(0.0, 1.0)
+            fg_m_comp = torch.where(fg_m_comp < 0.04, torch.zeros_like(fg_m_comp), torch.where(fg_m_comp > 0.96, torch.ones_like(fg_m_comp), fg_m_comp))
+            relight_w = max(0.0, min(0.45, float(slot4_horizon_relight_match or 0.55) * 0.45))
+            fg_rgb_comp = s1_bchw
+            if relight_w > 0.01:
+                bg_tint = s4_bchw_comp.mean(dim=(2, 3), keepdim=True)
+                fg_mean = (s1_bchw * fg_m_comp).sum(dim=(2, 3), keepdim=True) / fg_m_comp.sum(dim=(2, 3), keepdim=True).clamp(min=1.0)
+                fg_rgb_comp = torch.clamp(s1_bchw + (bg_tint - fg_mean) * relight_w, 0.0, 1.0)
+            canvas_bchw = torch.clamp(fg_rgb_comp * fg_m_comp + s4_bchw_comp * (1.0 - fg_m_comp), 0.0, 1.0)
+            s1_subject_mask_bchw = fg_m_comp
+            slot1_slot4_composited = True
+            print(f'[EZ-13-SLOT4-COMP] 🌆 Slot #1 + Slot #4 aktiva (styrka={s4_ref_str_13:.2f}) -> Ren {s1_matte_source}-cutout mot Slot #4 referens (0% ghosting, relight={relight_w:.2f}, feather={edge_feather_px:.1f}px).')
+        else:
+            canvas_bchw = s4_bchw_comp.clone()
+            slot1_slot4_composited = False
+            slot1_slot4_pure_bg_fallback = True
+            print(f'[EZ-13-SLOT4-PURE-BG] 🛡️ Ingen ren neural/GrabCut-matte ({s1_matte_source}) -> Avbryter alfa-kompositering (0% dubbelexponerings-ghosting) och använder ren 100% Slot #4 bakgrund som bascanvas.')
+    else:
+        canvas_bchw = s1_bchw.clone()
     fusion_noise_mask_bchw = torch.full((1, 1, h, w), 0.35, dtype=torch.float32)
 
-    if s4_bhwc is not None:
-        s4_bchw = s4_bhwc.permute(0, 3, 1, 2).contiguous()
-        s4_mode_low = str(slot4_focus_mode or '').strip().lower()
-        d_tile_str = max(0.0, min(1.0, float(slot4_depth_and_tile_strength)))
-        depth_pack = compute_depth_anything_midas_map(s4_bchw)
-        if 'depth_lock' in s4_mode_low:
-            depth_pack['depth_1ch'] = torch.clamp((depth_pack['depth_1ch'] - 0.5) * (1.0 + 0.45 * d_tile_str) + 0.5, 0.0, 1.0)
-        if s1_bhwc is not None or has_video_scene_template:
-            relight_mult = (0.34 + 0.16 * d_tile_str) if 'environment_relight' in s4_mode_low else 0.24
-            relight_w = max(0.0, min(1.0, float(slot4_horizon_relight_match))) * relight_mult
-            bg_mean = s4_bchw.mean(dim=(2, 3), keepdim=True)
-            rim_band = torch.clamp(s1_fg_alpha - s1_hard_fg * 0.85, 0.0, 1.0)
-            fg_relit = torch.clamp(
-                canvas_bchw * (1.0 - relight_w * 0.45) + bg_mean * (relight_w * 0.45) + rim_band * (s4_bchw - canvas_bchw) * relight_w,
-                0.0,
-                1.0,
-            )
-            canvas_bchw = s1_hard_fg * fg_relit + (1.0 - s1_hard_fg) * s4_bchw
-            bg_Zone = 1.0 - s1_hard_fg
-            bg_noise_w = (0.45 * (1.0 - 0.35 * d_tile_str)) if 'temporal_background_anchor' in s4_mode_low else (0.72 * (1.0 - 0.25 * d_tile_str))
-            fusion_noise_mask_bchw = torch.maximum(fusion_noise_mask_bchw, bg_Zone * bg_noise_w + rim_band * 0.85)
-        else:
-            canvas_bchw = s4_bchw.clone()
-    else:
-        depth_pack = compute_depth_anything_midas_map(canvas_bchw)
-
-    ootd_preview_bchw = torch.zeros((1, 3, h, w), dtype=torch.float32)
-    s3_garment_isolated_bhwc = s3_bhwc
     same_s1_s3 = (
         s1_bhwc is not None
         and s3_bhwc is not None
         and float((s1_bhwc - s3_bhwc).abs().mean().item()) < 0.008
     )
-    if s3_bhwc is not None:
-        s3_bchw = s3_bhwc.permute(0, 3, 1, 2).contiguous()
-        s3_fg_alpha = extract_layerdiffusion_foreground_alpha(s3_bchw, s3_alpha, s3_has_a, feather_radius=3.5)
-        if same_s1_s3:
-            _, placed_gar, _ = extract_isolated_garment_region(s3_bchw, s3_fg_alpha)
-            eff_gar_a = _gaussian_blur_2d(s1_hard_fg, 3.0)
-        else:
-            canvas_bchw, eff_gar_a, placed_gar = warp_ootdiffusion_garment_to_subject(
-                canvas_bchw,
-                s3_bchw,
-                s3_fg_alpha,
-                ootd_strength=float(slot3_ootd_strength),
-                preserve_neck_and_hands=bool(slot3_preserve_neck_and_hands),
-                focus_mode=str(slot3_focus_mode),
-            )
-            fusion_noise_mask_bchw = torch.maximum(fusion_noise_mask_bchw, eff_gar_a * 0.78)
-        s3_garment_isolated_bhwc = torch.clamp(placed_gar.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
-        ootd_preview_bchw = torch.clamp(placed_gar * 0.85 + canvas_bchw * 0.15, 0.0, 1.0)
-    else:
-        ootd_preview_bchw = canvas_bchw * 0.45
+    s2_clean_bhwc = s2_bhwc
+    s3_clean_bhwc = s3_bhwc
+    s4_clean_bhwc = s4_bhwc
 
-    face_preview_bchw = s1_char_crop_bhwc.permute(0, 3, 1, 2).contiguous() if (has_video_scene_template and s1_char_crop_bhwc is not None) else canvas_bchw.clone()
-    s2_face_crop_bhwc = s2_bhwc
-    if s2_bhwc is not None:
-        s2_bchw = s2_bhwc.permute(0, 3, 1, 2).contiguous()
-        if 'dual_subject' in str(slot2_focus_mode or '').lower() and s1_bhwc is not None:
-            w_half = w // 2
-            left_p = comfy.utils.common_upscale(canvas_bchw, w_half, h, 'lanczos', 'center')
-            right_p2 = comfy.utils.common_upscale(s2_bchw, w - w_half, h, 'lanczos', 'center')
-            joined = torch.cat([left_p, right_p2], dim=3)
-            if s4_bhwc is not None:
-                j_alpha = extract_layerdiffusion_foreground_alpha(joined, feather_radius=5.0)
-                canvas_bchw = j_alpha * joined + (1.0 - j_alpha) * s4_bhwc.permute(0, 3, 1, 2).contiguous()
-            else:
-                canvas_bchw = joined
-            face_preview_bchw = canvas_bchw.clone()
-        else:
-            src_geom = _detect_primary_face_geometry(s2_bchw)
-            sx1 = max(0, int(round(src_geom['cx'] - src_geom['rx'] * 1.25)))
-            sx2 = min(w, int(round(src_geom['cx'] + src_geom['rx'] * 1.25)))
-            sy1 = max(0, int(round(src_geom['cy'] - src_geom['ry'] * 1.25)))
-            sy2 = min(h, int(round(src_geom['cy'] + src_geom['ry'] * 1.25)))
-            if sx2 - sx1 >= 24 and sy2 - sy1 >= 24:
-                f_crop = F.interpolate(s2_bchw[:, :, sy1:sy2, sx1:sx2], size=(h, w), mode='bicubic', align_corners=False).clamp(0.0, 1.0)
-                s2_face_crop_bhwc = f_crop.permute(0, 2, 3, 1).contiguous()
-                face_preview_bchw = f_crop
-            else:
-                face_preview_bchw = s2_bchw.clone()
-            canvas_bhwc_tmp = canvas_bchw.permute(0, 2, 3, 1).contiguous()
-            canvas_bhwc_re = apply_reactor_and_adetailer_pass(
-                canvas_bhwc_tmp,
-                s2_bhwc,
-                identity_strength=float(slot2_identity_strength) * 0.65,
-                adetailer_denoise=float(slot2_adetailer_denoise),
-                focus_mode=str(slot2_focus_mode),
-            )
-            canvas_bchw = canvas_bhwc_re.permute(0, 3, 1, 2).contiguous()
+    s2_prev_bchw = (
+        s2_clean_bhwc.permute(0, 3, 1, 2).contiguous()
+        if s2_clean_bhwc is not None
+        else (s1_bhwc.permute(0, 3, 1, 2).contiguous() if s1_bhwc is not None else canvas_bchw * 0.35)
+    )
+    s3_prev_bchw = s3_clean_bhwc.permute(0, 3, 1, 2).contiguous() if s3_clean_bhwc is not None else (canvas_bchw * 0.35)
+    s4_prev_bchw = (
+        s4_clean_bhwc.permute(0, 3, 1, 2).contiguous()
+        if s4_clean_bhwc is not None
+        else (
+            s5_first_fit_bhwc.permute(0, 3, 1, 2).contiguous()
+            if (s5_first_fit_bhwc is not None and not (s5_prompt_only_zero_latent or s5_action_only_override))
+            else (canvas_bchw * 0.35)
+        )
+    )
+    depth_ref_bchw = s4_prev_bchw if s4_clean_bhwc is not None else canvas_bchw
+    try:
+        depth_maps = compute_depth_anything_midas_map(depth_ref_bchw)
+        depth_1ch_out = depth_maps['depth_1ch']
+        depth_source_tag = str(depth_maps.get('source', 'geometric_fallback'))
+        if s4_clean_bhwc is not None and str(depth_source_tag).startswith('geo'):
+            print('[EZ-13-DEPTH] ℹ️ DepthAnything/MiDaS-nod ej installerad i ComfyUI -> Slot #4 använder geometrisk djupkarta + Qwen3-VL miljöanalys.')
+    except Exception:
+        depth_1ch_out = torch.clamp(
+            0.299 * depth_ref_bchw[:, 0:1] + 0.587 * depth_ref_bchw[:, 1:2] + 0.114 * depth_ref_bchw[:, 2:3],
+            0.0,
+            1.0,
+        )
+        depth_source_tag = 'luma_fallback'
 
     q_h, q_w = max(64, h // 2), max(64, w // 2)
     p1 = F.interpolate(cn_maps['preview_bchw'], size=(q_h, q_w), mode='bilinear', align_corners=False)
-    p2 = F.interpolate(face_preview_bchw, size=(q_h, q_w), mode='bilinear', align_corners=False)
-    p3 = F.interpolate(ootd_preview_bchw, size=(q_h, q_w), mode='bilinear', align_corners=False)
-    p4 = F.interpolate(depth_pack['preview_bchw'], size=(q_h, q_w), mode='bilinear', align_corners=False)
+    p2 = F.interpolate(s2_prev_bchw, size=(q_h, q_w), mode='bilinear', align_corners=False)
+    p3 = F.interpolate(s3_prev_bchw, size=(q_h, q_w), mode='bilinear', align_corners=False)
+    p4 = F.interpolate(s4_prev_bchw, size=(q_h, q_w), mode='bilinear', align_corners=False)
     quad_bchw = torch.cat([torch.cat([p1, p2], dim=3), torch.cat([p3, p4], dim=3)], dim=2)
 
     empty_canvas_out = torch.zeros((1, h, w, 3), dtype=torch.float32)
     master_out = torch.clamp(canvas_bchw.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0) if has_image_slots else empty_canvas_out
     mask_out = torch.clamp(inpaint_mask_bchw[:, 0, :, :], 0.0, 1.0) if has_image_slots else torch.zeros((1, h, w), dtype=torch.float32)
+    s1_subj_mask_out = (
+        torch.clamp(s1_subject_mask_bchw[:, 0, :, :], 0.0, 1.0).detach().cpu()
+        if isinstance(s1_subject_mask_bchw, torch.Tensor)
+        else None
+    )
     adaptive_fusion_mask = torch.clamp(fusion_noise_mask_bchw[:, 0, :, :], 0.0, 1.0)
-    person_out = s2_face_crop_bhwc if s2_face_crop_bhwc is not None else empty_canvas_out
-    cloth_out = s3_garment_isolated_bhwc if s3_garment_isolated_bhwc is not None else empty_canvas_out
-    bg_out = s4_bhwc if s4_bhwc is not None else empty_canvas_out
+    person_out = s2_clean_bhwc if s2_clean_bhwc is not None else empty_canvas_out
+    cloth_out = s3_clean_bhwc if s3_clean_bhwc is not None else empty_canvas_out
+    bg_out = s4_clean_bhwc if s4_clean_bhwc is not None else empty_canvas_out
     preview_out = torch.clamp(quad_bchw.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
     ref_video_out = s5_video_bhwc if use_s5_mocap else (s5_video_bhwc[:1] if s5_video_bhwc is not None else master_out)
 
+    s2_is_single_identity = bool(
+        s2_clean_bhwc is not None
+        and 'dual_subject' not in str(slot2_focus_mode or '').lower()
+    )
     prompt_directives = []
     if s1_bhwc is not None:
         if has_video_scene_template:
             prompt_directives.append('Use Reference Slot #1 strictly for the primary protagonist (<Main_Subject 1>) facial identity, species/race, skin color, hair, and anatomical traits, while using Reference Video Slot #5 as the scene layout, camera angle, posture, and action template to be re-enacted according to the user prompt.')
+        elif s2_is_single_identity:
+            if s4_clean_bhwc is not None:
+                prompt_directives.append('Use Reference Slot #1 strictly for camera framing distance and initial body/hand posture template ONLY — IGNORE Reference Slot #1\'s background room/walls (Reference Slot #4 replaces the entire background 100%), do NOT copy facial identity or personal likeness from Reference Slot #1, and NEVER invent smartphones or props absent from the scene.')
+            else:
+                prompt_directives.append('Use Reference Slot #1 strictly as the scene environment, camera framing distance, and initial body/hand posture template — do NOT copy facial identity or personal likeness from Reference Slot #1, and NEVER invent smartphones or props absent from the scene.')
         else:
-            prompt_directives.append('Preserve the primary protagonist (<Main_Subject 1>) species/race, skin pigment, facial identity, and anatomical traits from Reference Slot #1 while following the user prompt for scene setting, attire, and posture.')
-    if s2_bhwc is not None:
+            if s4_clean_bhwc is not None:
+                prompt_directives.append('Preserve the primary protagonist (<Main_Subject 1>) species/race, skin pigment, facial identity, anatomical traits, and camera framing aspect ratio from Reference Slot #1 while replacing 100% of Reference Slot #1\'s background with Reference Slot #4.')
+            else:
+                prompt_directives.append('Preserve the primary protagonist (<Main_Subject 1>) species/race, skin pigment, facial identity, anatomical traits, and camera framing aspect ratio from Reference Slot #1.')
+    if s2_clean_bhwc is not None:
         if 'dual_subject' in str(slot2_focus_mode or '').lower():
             prompt_directives.append('Include the second main protagonist (<Main_Subject 2>) from Reference Slot #2 interacting naturally alongside <Main_Subject 1>.')
+        elif s1_bhwc is not None:
+            prompt_directives.append('SINGLE SUBJECT IDENTITY AUTHORITY: Render strictly ONE unified protagonist (<Main_Subject 1>) in Reference Slot #1\'s exact pose and framing whose facial identity, eyes, bone structure, hair color/highlights, eyewear, choker/jewelry, tattoos, and skin tone match Reference Slot #2 (never output Reference Slot labels in the prompt text).')
         else:
-            prompt_directives.append('SINGLE SUBJECT ONLY: Render a single unified protagonist (<Main_Subject 1>) whose facial identity, eyes, and bone structure match Reference Slot #2.')
-    if s3_bhwc is not None and not same_s1_s3:
+            prompt_directives.append('SINGLE SUBJECT IDENTITY AUTHORITY: Render strictly ONE unified protagonist (<Main_Subject 1>) following the user prompt\'s exact pose, camera framing distance, and full-body composition whose facial identity, eyes, bone structure, hair color/highlights, eyewear, choker/jewelry, tattoos, and skin tone match Reference Slot #2 (never output Reference Slot labels in the prompt text).')
+    if s3_clean_bhwc is not None and not same_s1_s3:
         prompt_directives.append('Dress the character seamlessly in the exact armor/clothing design, materials, and color palette from Reference Slot #3.')
-    if s4_bhwc is not None:
-        prompt_directives.append('Place the character seamlessly inside the exact environment, architecture, sky, and atmospheric lighting of Reference Slot #4.')
+    if s4_clean_bhwc is not None:
+        if use_s5_mocap and (s5_prompt_only_zero_latent or s5_action_only_override or slot5_motion_only_guide):
+            prompt_directives.append(
+                'MANDATORY SLOT #4 BACKGROUND & ENVIRONMENT AUTHORITY (100% OVERRIDES REFERENCE VIDEO SETTING): '
+                'Place the character exclusively inside the exact environment, architecture, walls/floor/ground, sky, furniture, and atmospheric lighting of Reference Slot #4 — '
+                'COMPLETELY IGNORE and NEVER copy any room, bed, couch, wall, furniture, or background setting visible in Reference Video Slot #5.'
+            )
+        else:
+            prompt_directives.append('Place the character seamlessly inside the exact environment, architecture, sky, and atmospheric lighting of Reference Slot #4.')
     if use_s5_mocap:
-        prompt_directives.append('Use Reference Video Slot #5 (at start_offset_sec) as the scene composition, camera framing, posture, motion trajectory, and audio/dialogue template, transforming the scene and characters according to the user prompt.')
+        if slot5_motion_only_guide:
+            s5_anchor_lbl = 'Reference Slot #1 and Reference Slot #4\'s starting state' if (s1_bhwc is not None and s4_clean_bhwc is not None) else ('Reference Slot #4\'s environment starting state' if (s4_clean_bhwc is not None and s1_bhwc is None) else 'Reference Slot #1\'s starting state')
+            prompt_directives.append(
+                f'Use Reference Motion Video Slot #5 strictly as a KINETIC ACTION & BODY CHOREOGRAPHY GUIDE during its exact active timeline span ({eff_s5_entry_sec:.1f}s to {s5_timeline_exit_sec:.1f}s) for every chronological physical movement, body turn, garment transition, and handheld prop interaction <Main_Subject 1> performs (NEVER copying Reference Video Slot #5\'s background room, furniture, or lighting) — keeping 0.0s to {eff_s5_entry_sec:.1f}s strictly in {s5_anchor_lbl} without premature future props, and if the master video extends past {s5_timeline_exit_sec:.1f}s, continuing the story organically forward from Slot #5\'s final state without restarting or repeating initial setup actions.'
+            )
+        elif 'facial_and_vocal' in s5_focus_low:
+            prompt_directives.append('Use Reference Video Slot #5 (at start_offset_sec) as the scene composition, camera framing, posture, motion trajectory, and audio/dialogue template, transforming the scene and characters according to the user prompt.')
+        else:
+            prompt_directives.append('Use Reference Video Slot #5 (at start_offset_sec) as the scene composition, camera framing, posture, and motion trajectory template, transforming the scene and characters according to the user prompt.')
 
+    has_slot1_or_slot4_canvas = bool(s1_bhwc is not None or s4_bhwc is not None or has_video_scene_template)
     omni_bundle = {
         'active': True,
         'has_image_slots': bool(has_image_slots),
+        'has_slot1_image': bool(s1_bhwc is not None),
+        'has_slot1_or_slot4_canvas': bool(has_slot1_or_slot4_canvas),
+        'slot1_slot4_composited': bool(slot1_slot4_composited),
+        'slot1_slot4_pure_bg_fallback': bool(slot1_slot4_pure_bg_fallback),
+        'slot1_matte_source': str(s1_matte_source),
         'has_video_scene_template': bool(has_video_scene_template),
+        'slot5_motion_only_guide': bool(slot5_motion_only_guide),
         's5_has_two_people': bool(has_two_s5_people),
         'master_composite_image': master_out if has_image_slots else None,
         'slot5_scene_template_image': master_out if has_video_scene_template else None,
+        'slot5_motion_strip_image': s5_motion_strip_bhwc,
+        'slot5_action_keyframes': s5_action_keyframes_bhwc,
+        'slot5_kinematic_telemetry': {**dict(s5_kinematic_telemetry or {}), 's5_has_two_people': bool(has_two_s5_people)},
+        'slot5_timeline_entry_sec': float(eff_s5_entry_sec),
+        'slot5_timeline_exit_sec': float(s5_timeline_exit_sec),
+        'slot5_actual_duration_sec': float(s5_actual_dur_s),
+        'slot5_clip_exhausted': bool(s5_clip_exhausted),
+        'slot5_prompt_only_zero_latent': bool(s5_prompt_only_zero_latent),
+        'slot5_action_only_override': bool(s5_action_only_override),
         'slot1_character_ref_image': s1_char_crop_bhwc,
+        'slot1_subject_mask': s1_subj_mask_out,
         'slot1_skin_rgb': s1_skin_rgb_list,
         'raw_slot1_fullres': (master_out if has_video_scene_template else (s1_rgb if s1_rgb is not None else (master_out if has_image_slots else None))),
         'clean_slot1_image': (master_out if has_video_scene_template else (s1_bhwc if s1_bhwc is not None else (master_out if has_image_slots else None))),
         'inpaint_mask': mask_out,
         'has_inpaint_mask': bool(has_image_slots and float(mask_out.max().item()) > 0.02),
         'adaptive_fusion_noise_mask': adaptive_fusion_mask,
-        'prompt_directives': ' '.join(prompt_directives),
+        'prompt_directives': '\n\n'.join(prompt_directives),
         'slot1_focus_mode': str(slot1_focus_mode),
         'slot1_strength': float(slot1_strength),
-        'slot2_person_image': s2_bhwc,
-        'slot2_face_crop': s2_face_crop_bhwc,
+        'slot2_person_image': s2_clean_bhwc,
+        'slot2_raw_fullres_image': s2_rgb if s2_rgb is not None else s2_clean_bhwc,
+        'slot2_face_crop': s2_clean_bhwc,
         'slot2_focus_mode': str(slot2_focus_mode),
         'slot2_identity_strength': float(slot2_identity_strength),
         'slot2_adetailer_denoise': float(slot2_adetailer_denoise),
-        'slot3_clothing_image': s3_garment_isolated_bhwc if s3_bhwc is not None else None,
-        'slot3_raw_image': s3_bhwc,
+        'slot3_clothing_image': s3_clean_bhwc,
+        'slot3_raw_image': s3_clean_bhwc,
         'slot3_same_as_slot1': bool(same_s1_s3),
         'slot3_focus_mode': str(slot3_focus_mode),
         'slot3_ootd_strength': float(slot3_ootd_strength),
         'slot3_preserve_neck_and_hands': bool(slot3_preserve_neck_and_hands),
-        'slot4_background_image': s4_bhwc,
+        'slot4_background_image': s4_clean_bhwc,
         'slot4_focus_mode': str(slot4_focus_mode),
         'slot4_depth_and_tile_strength': float(slot4_depth_and_tile_strength),
         'slot4_horizon_relight_match': float(slot4_horizon_relight_match),
         'slot5_reference_video': s5_video_bhwc if use_s5_mocap else None,
-        'slot5_reference_audio': s5_audio_dict if use_s5_mocap else None,
+        'slot5_reference_audio': (s5_audio_dict if (use_s5_mocap and not s5_prompt_only_zero_latent and not s5_action_only_override) else None),
         'slot5_start_offset_sec': float(slot5_start_offset_sec or 0.0),
         'slot5_duration_mode': str(slot5_duration_mode),
         'slot5_duration_seconds': float(eff_slot5_dur_s),
@@ -1293,46 +2622,15 @@ def execute_omni_reference_studio(
         'slot5_motion_strength': float(slot5_motion_strength),
         'slot5_video_path': str(s5_video_path or ''),
         'control_maps_preview': preview_out,
-        'depth_1ch': depth_pack['depth_1ch'].detach().cpu(),
+        'depth_1ch': depth_1ch_out.detach().cpu(),
+        'depth_source': depth_source_tag,
         'openpose_map': cn_maps['openpose'].detach().cpu(),
         'canny_map': cn_maps['canny'].detach().cpu(),
         'lineart_map': cn_maps['lineart'].detach().cpu(),
+        'h3_refmod_spec': dict(h3_refmod_spec) if isinstance(h3_refmod_spec, dict) else None,
     }
-    bus['omni_reference_bundle'] = omni_bundle
-    if has_image_slots:
-        bus['ingest_image'] = master_out
-        bus['has_source_image'] = True
-        bus['generation_mode'] = 'I2I_From_Source_Image'
-    else:
-        bus['ingest_image'] = None
-        bus['has_source_image'] = False
-        bus['generation_mode'] = 'T2I_Generate_New_Image'
-    if s2_face_crop_bhwc is not None:
-        bus['ref_image_2_person'] = s2_face_crop_bhwc
-        bus['has_ref_image_2'] = True
-    else:
-        bus.pop('ref_image_2_person', None)
-        bus['has_ref_image_2'] = False
-    if s3_garment_isolated_bhwc is not None and not same_s1_s3:
-        bus['ref_image_3_clothing'] = s3_garment_isolated_bhwc
-        bus['has_ref_image_3'] = True
-    if s4_bhwc is not None:
-        bus['ref_image_4_background'] = s4_bhwc
-        bus['has_ref_image_4'] = True
-    if use_s5_mocap:
-        bus['reference_motion_video'] = s5_video_bhwc
-        bus['has_reference_motion_video'] = True
-        bus['slot5_start_offset_sec'] = float(slot5_start_offset_sec or 0.0)
-        bus['slot5_duration_mode'] = str(slot5_duration_mode)
-        bus['slot5_duration_seconds'] = float(eff_slot5_dur_s)
-        bus['slot5_follow_master_duration'] = bool(follow_master_dur)
-        bus['slot5_match_full_video'] = bool(match_full_vid)
-        bus['slot5_loaded_duration_sec'] = float(eff_slot5_dur_s)
-        bus['slot5_motion_strength'] = float(slot5_motion_strength)
-        bus['slot5_focus_mode'] = str(slot5_focus_mode)
-        bus['slot5_video_path'] = str(s5_video_path or '')
-        if isinstance(s5_audio_dict, dict):
-            bus['reference_video_audio'] = s5_audio_dict
+    raw_omni_bundle = dict(omni_bundle)
+    _merge_omni_bundle_into_bus(bus, raw_omni_bundle, t2i_locked_by_01, int(w), int(h))
 
     ui_meta = []
     try:
@@ -1348,46 +2646,15 @@ def execute_omni_reference_studio(
         q_pil = Image.fromarray(q_u8)
         draw = ImageDraw.Draw(q_pil)
         draw.text((8, 6), '[1] OPENPOSE 17J + CANNY + LINEART', fill=(0, 240, 255))
-        draw.text((q_w + 8, 6), '[2] REACTOR FACE-ID + ADETAILER', fill=(250, 204, 21))
-        draw.text((8, q_h + 6), '[3] OOTDIFFUSION + LAYERDIFFUSION', fill=(244, 114, 182))
-        draw.text((q_w + 8, q_h + 6), '[4] DEPTH-ANYTHING / MIDAS 3D', fill=(52, 211, 153))
+        draw.text((q_w + 8, 6), '[2] SLOT 2 PERSON REF (CLEAN)', fill=(250, 204, 21))
+        draw.text((8, q_h + 6), '[3] SLOT 3 GARMENT REF (CLEAN)', fill=(244, 114, 182))
+        draw.text((q_w + 8, q_h + 6), '[4] SLOT 4 BG / SLOT 5 MOCAP REF', fill=(52, 211, 153))
         q_pil.save(str(temp_dir / quad_fname))
         ui_meta.append({'filename': comp_fname, 'anatomy_png': quad_fname, 'subfolder': '', 'type': 'temp'})
     except Exception:
         pass
 
-    bus_delta = {
-        'ingest_image': master_out,
-        'has_source_image': True,
-        'generation_mode': 'I2I_From_Source_Image',
-        'base_width': int(w),
-        'base_height': int(h),
-        'source_aspect_ratio': round(float(w) / max(1.0, float(h)), 5),
-    }
-    if s2_face_crop_bhwc is not None:
-        bus_delta['ref_image_2_person'] = s2_face_crop_bhwc
-        bus_delta['has_ref_image_2'] = True
-    if s3_garment_isolated_bhwc is not None and not same_s1_s3:
-        bus_delta['ref_image_3_clothing'] = s3_garment_isolated_bhwc
-        bus_delta['has_ref_image_3'] = True
-    if s4_bhwc is not None:
-        bus_delta['ref_image_4_background'] = s4_bhwc
-        bus_delta['has_ref_image_4'] = True
-    if use_s5_mocap:
-        bus_delta['reference_motion_video'] = s5_video_bhwc
-        bus_delta['has_reference_motion_video'] = True
-        bus_delta['slot5_start_offset_sec'] = float(slot5_start_offset_sec or 0.0)
-        bus_delta['slot5_duration_mode'] = str(slot5_duration_mode)
-        bus_delta['slot5_duration_seconds'] = float(eff_slot5_dur_s)
-        bus_delta['slot5_follow_master_duration'] = bool(follow_master_dur)
-        bus_delta['slot5_match_full_video'] = bool(match_full_vid)
-        bus_delta['slot5_loaded_duration_sec'] = float(eff_slot5_dur_s)
-        bus_delta['slot5_motion_strength'] = float(slot5_motion_strength)
-        bus_delta['slot5_focus_mode'] = str(slot5_focus_mode)
-        bus_delta['slot5_video_path'] = str(s5_video_path or '')
-        if isinstance(s5_audio_dict, dict):
-            bus_delta['reference_video_audio'] = s5_audio_dict
     if len(omni_exec_cache) >= 8:
         omni_exec_cache.pop(next(iter(omni_exec_cache)), None)
-    omni_exec_cache[omni_cache_key] = (master_out, mask_out, person_out, cloth_out, bg_out, preview_out, dict(omni_bundle), ref_video_out, list(ui_meta), bus_delta)
+    omni_exec_cache[omni_cache_key] = (master_out, mask_out, person_out, cloth_out, bg_out, preview_out, raw_omni_bundle, ref_video_out, list(ui_meta), (int(w), int(h)))
     return master_out, mask_out, person_out, cloth_out, bg_out, preview_out, bus, ref_video_out, ui_meta

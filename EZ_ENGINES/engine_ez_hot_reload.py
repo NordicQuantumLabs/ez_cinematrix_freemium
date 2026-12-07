@@ -5,11 +5,13 @@ import inspect
 import os
 import sys
 import shutil
+import struct
 from pathlib import Path
 from typing import Optional
 
 _EZ_MTIME_LEDGER = globals().get("_EZ_MTIME_LEDGER", {})
 _EZ_TORCH_HUB_PATH = globals().get("_EZ_TORCH_HUB_PATH", None)
+_EZ_INPUT_DIM_CACHE = globals().get("_EZ_INPUT_DIM_CACHE", {})
 
 
 def unlock_and_bind_portable_torch_hub(suite_root: Path = None) -> str:
@@ -308,24 +310,160 @@ def emit_cinematrix_startup_diagnostics(node_count: int = 13, suite_root: Option
         pass
 
 
+def extract_fast_media_dimensions(file_path: Path) -> str:
+    try:
+        st = file_path.stat()
+        cache_key = (str(file_path), int(st.st_mtime_ns), int(st.st_size))
+        cached = _EZ_INPUT_DIM_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        w, h = 0, 0
+        with file_path.open("rb") as fh:
+            head = fh.read(64)
+            if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+                w, h = struct.unpack(">II", head[16:24])
+            elif len(head) >= 10 and head[:6] in (b"GIF87a", b"GIF89a"):
+                w, h = struct.unpack("<HH", head[6:10])
+            elif len(head) >= 26 and head[:2] == b"BM":
+                bw, bh = struct.unpack("<ii", head[18:26])
+                w, h = abs(int(bw)), abs(int(bh))
+            elif len(head) >= 30 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+                chunk = head[12:16]
+                if chunk == b"VP8X":
+                    w = 1 + (head[24] | (head[25] << 8) | (head[26] << 16))
+                    h = 1 + (head[27] | (head[28] << 8) | (head[29] << 16))
+                elif chunk == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+                    rw, rh = struct.unpack("<HH", head[26:30])
+                    w, h = int(rw & 0x3FFF), int(rh & 0x3FFF)
+                elif chunk == b"VP8L" and head[20] == 0x2F:
+                    b0, b1, b2, b3 = head[21], head[22], head[23], head[24]
+                    w = 1 + (((b1 & 0x3F) << 8) | b0)
+                    h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6))
+            elif len(head) >= 4 and head[:2] == b"\xff\xd8":
+                fh.seek(2)
+                for _ in range(256):
+                    b_raw = fh.read(1)
+                    if not b_raw:
+                        break
+                    if b_raw != b"\xff":
+                        continue
+                    while b_raw == b"\xff":
+                        b_raw = fh.read(1)
+                    if not b_raw:
+                        break
+                    marker = b_raw[0]
+                    if marker in (0xD8, 0xD9) or (0xD0 <= marker <= 0xD7) or marker == 0x01:
+                        continue
+                    seg_len_b = fh.read(2)
+                    if len(seg_len_b) < 2:
+                        break
+                    seg_len = struct.unpack(">H", seg_len_b)[0]
+                    if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                        sof = fh.read(5)
+                        if len(sof) == 5:
+                            h, w = struct.unpack(">HH", sof[1:5])
+                        break
+                    if seg_len < 2:
+                        break
+                    fh.seek(seg_len - 2, 1)
+        if (w <= 0 or h <= 0) and file_path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
+            try:
+                from PIL import Image
+                with Image.open(file_path) as im:
+                    w, h = int(im.width), int(im.height)
+            except Exception:
+                pass
+        dim_str = f"{int(w)}×{int(h)}" if (w > 0 and h > 0) else ""
+        if len(_EZ_INPUT_DIM_CACHE) > 4096:
+            _EZ_INPUT_DIM_CACHE.clear()
+        _EZ_INPUT_DIM_CACHE[cache_key] = dim_str
+        return dim_str
+    except Exception:
+        return ""
+
+
+def register_ez_omni_media_routes() -> None:
+    try:
+        from aiohttp import web
+        import folder_paths
+        from server import PromptServer
+        ps = getattr(PromptServer, "instance", None)
+        if ps is None or getattr(ps, "_ez_omni_media_routes_bound", False):
+            return
+        setattr(ps, "_ez_omni_media_routes_bound", True)
+
+        async def _ez_omni_media_list(_request):
+            images = []
+            videos = []
+            dimensions = {}
+            img_exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+            vid_exts = (".mp4", ".mkv", ".webp", ".mov", ".webm", ".avi", ".gif")
+            input_dir = folder_paths.get_input_directory()
+            if input_dir and os.path.exists(input_dir):
+                for r_dir, sub_dirs, f_list in os.walk(input_dir):
+                    sub_dirs[:] = [
+                        d for d in sub_dirs
+                        if not d.startswith(".") and d.lower() not in ("3d", "__pycache__")
+                    ]
+                    for f_name in f_list:
+                        low = f_name.lower()
+                        is_i = low.endswith(img_exts)
+                        is_v = low.endswith(vid_exts)
+                        if not is_i and not is_v:
+                            continue
+                        abs_p = Path(r_dir) / f_name
+                        rel_p = os.path.relpath(str(abs_p), input_dir).replace("\\", "/")
+                        if is_i:
+                            images.append(rel_p)
+                            d_txt = extract_fast_media_dimensions(abs_p)
+                            if d_txt:
+                                dimensions[rel_p] = d_txt
+                        if is_v:
+                            videos.append(rel_p)
+            images.sort(key=lambda s: s.lower())
+            videos.sort(key=lambda s: s.lower())
+            return web.json_response({
+                "status": "ok",
+                "images": images,
+                "videos": videos,
+                "dimensions": dimensions,
+            })
+
+        for route_p in ("/ez_cinematrix/omni_ref/media_list", "/api/ez_cinematrix/omni_ref/media_list"):
+            try:
+                ps.routes.get(route_p)(_ez_omni_media_list)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def bind_hot_reload_and_schema_guard(node_mapping: dict, suite_root: Path, package_root: str) -> None:
     unlock_and_bind_portable_torch_hub(suite_root)
+    register_ez_omni_media_routes()
     emit_cinematrix_startup_diagnostics(len(node_mapping), suite_root=suite_root)
     _scan_init = _scan_suite_py_mtimes(suite_root)
     _EZ_MTIME_LEDGER.update(_scan_init)
+    setattr(sys, "_EZ_CINEMATRIX_MTIME_LEDGER", _EZ_MTIME_LEDGER)
     for class_key, node_cls in list(node_mapping.items()):
         if getattr(node_cls, "_EZ_HOT_RELOAD_BOUND", False):
             continue
         fn_name = getattr(node_cls, "FUNCTION", None)
         if not fn_name or not hasattr(node_cls, fn_name):
             continue
-        mod_name = getattr(node_cls, "__module__", "")
+        base_cls = (
+            node_cls.__bases__[0]
+            if (node_cls.__name__.endswith(("_PRO", "_Freemium")) and getattr(node_cls, "__bases__", ()))
+            else node_cls
+        )
+        mod_name = getattr(base_cls, "__module__", "") or getattr(node_cls, "__module__", "")
+        target_cls_name = getattr(node_cls, "_EZ_BASE_CLS_NAME", None) or getattr(base_cls, "__name__", node_cls.__name__)
 
         def _make_exec_wrapper(orig_fn_name, cls_name, origin_mod):
             def _wrapped_exec(self, *args, **kwargs):
                 hot_reload_modified_ez_modules(suite_root, package_root)
                 live_mod = sys.modules.get(origin_mod)
-                live_cls = getattr(live_mod, cls_name, self.__class__)
+                live_cls = getattr(live_mod, cls_name, None) or self.__class__
                 healed_kw = sanitize_node_kwargs_against_schema(live_cls, kwargs)
                 raw_fn = getattr(live_cls, "_EZ_ORIG_FUNCTION_REF", None) or getattr(live_cls, orig_fn_name)
                 sig = inspect.signature(raw_fn)
@@ -339,15 +477,16 @@ def bind_hot_reload_and_schema_guard(node_mapping: dict, suite_root: Path, packa
                     if "unexpected keyword argument" in str(type_err):
                         hot_reload_modified_ez_modules(suite_root, package_root, force=True)
                         live_mod = sys.modules.get(origin_mod)
-                        live_cls = getattr(live_mod, cls_name, self.__class__)
+                        live_cls = getattr(live_mod, cls_name, None) or self.__class__
                         raw_fn = getattr(live_cls, "_EZ_ORIG_FUNCTION_REF", None) or getattr(live_cls, orig_fn_name)
                         return raw_fn(self, *args, **healed_kw)
                     raise
             return _wrapped_exec
 
-        setattr(node_cls, "_EZ_ORIG_FUNCTION_REF", getattr(node_cls, fn_name))
-        setattr(node_cls, fn_name, _make_exec_wrapper(fn_name, node_cls.__name__, mod_name))
-        orig_in_fn = getattr(node_cls.__dict__.get("INPUT_TYPES"), "__func__", None)
+        setattr(node_cls, "_EZ_ORIG_FUNCTION_REF", getattr(base_cls, fn_name, getattr(node_cls, fn_name)))
+        setattr(node_cls, fn_name, _make_exec_wrapper(fn_name, target_cls_name, mod_name))
+        orig_in_desc = base_cls.__dict__.get("INPUT_TYPES") or node_cls.__dict__.get("INPUT_TYPES")
+        orig_in_fn = getattr(orig_in_desc, "__func__", None)
         if orig_in_fn is not None:
             setattr(node_cls, "_EZ_ORIG_INPUT_TYPES_FN", orig_in_fn)
 
@@ -356,7 +495,7 @@ def bind_hot_reload_and_schema_guard(node_mapping: dict, suite_root: Path, packa
                 def _wrapped_input_types(cls):
                     hot_reload_modified_ez_modules(suite_root, package_root)
                     live_mod = sys.modules.get(origin_mod)
-                    live_cls = getattr(live_mod, cls_name, cls)
+                    live_cls = getattr(live_mod, cls_name, None) or cls
                     for attr_k in ("RETURN_TYPES", "RETURN_NAMES", "OUTPUT_NODE"):
                         if hasattr(live_cls, attr_k):
                             setattr(cls, attr_k, getattr(live_cls, attr_k))
@@ -374,7 +513,7 @@ def bind_hot_reload_and_schema_guard(node_mapping: dict, suite_root: Path, packa
                     return fallback_fn(cls)
                 return _wrapped_input_types
 
-            setattr(node_cls, "INPUT_TYPES", _make_input_types_wrapper(node_cls.__name__, mod_name, orig_in_fn))
+            setattr(node_cls, "INPUT_TYPES", _make_input_types_wrapper(target_cls_name, mod_name, orig_in_fn))
 
         @classmethod
         def _ez_validate_inputs(cls, **kwargs):
