@@ -104,33 +104,256 @@ const EZ_WIRING_GUIDE = {
     "EZCinematrixPipelineSwitchboard":           { step: "SWITCHBOARD [14]", next: "➔ Fast Bypass Remote: 1-Click Image Only [03-04] / Full Studio / Video Only [05-08] + Suno/VLM Toggles" }
 };
 
+const EZ_WIRING_GUIDE_I18N = {
+    SV: {
+        "EZCinematrixCivitaiController":             { step: "KONTROLL [10]", next: "➔ Koppla image_model/lora_spec till [03] | video_model/lora_spec till [05] | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "OMNI-REF [13]", next: "➔ Koppla master_composite_image, person/kläder/bakgrund & cinematrix_bus till [01] Canvas Ingest" },
+        "EZCinematrixCanvasIngest":                  { step: "STEG 1/8 [01]", next: "➔ Koppla image till [02] & [04] | width/height ➔ [03] & [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "STEG 2/8 [02]", next: "➔ Koppla krea2_image_prompt & adaptive_negative till [04] | timeline/neg ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "STEG 3/8 [03]", next: "➔ Koppla stage1_model, stage2_model, image_clip, image_vae & bus till [04]" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "STEG 4/8 [04]", next: "➔ Koppla keyframe_image till [06] | cinematrix_bus ➔ [14] Switchboard ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "STEG 5/8 [05]", next: "➔ Koppla video_model, gul video_clip, video_vae & audio_vae till [06] & [08] | bus ➔ [06]" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "STEG 6/8 [06]", next: "➔ Koppla active_video_model, positive, negative, latent & bus till [07]" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "STEG 7/8 [07]", next: "➔ MiniPyAV Live-Sampler! Koppla sampled_video_latent & bus till [08] Vault" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "STEG 8/8 [08]", next: "➔ MASTER VIDEOSPELARE (MP4/MKV + Suno/32kHz Ljud + 4x➔2x + 1x Hud + RIFE)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "ANATOMI [09]", next: "➔ VIDEODOCKA: Koppla anatomy_dock till [07] & [08]" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "HANDBOK [11]", next: "➔ Interaktiv Studiohandbok & Anteckningsnod (koppla cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Suno API & Beat-Sync-Studio (koppla cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "SWITCHBOARD [14]", next: "➔ Snabb-Bypass Fjärrkontroll: Endast Bild [03-04] / Full Studio / Endast Video [05-08]" }
+    },
+    ZH: {
+        "EZCinematrixCivitaiController":             { step: "控制中心 [10]", next: "➔ 连接 image_model/lora_spec 至 [03] | video_model/lora_spec 至 [05] | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "五槽参考 [13]", next: "➔ 连接 master_composite_image、人物/服装/背景及 cinematrix_bus 至 [01]" },
+        "EZCinematrixCanvasIngest":                  { step: "步骤 1/8 [01]", next: "➔ 连接 image 至 [02] 与 [04] | 宽高 ➔ [03] 与 [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "步骤 2/8 [02]", next: "➔ 连接 krea2_image_prompt 与负面提示词至 [04] | 时间轴提示词 ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "步骤 3/8 [03]", next: "➔ 连接 stage1/stage2_model、image_clip、image_vae 与 bus 至 [04]" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "步骤 4/8 [04]", next: "➔ 连接 keyframe_image 至 [06] | cinematrix_bus ➔ [14] 总控台 ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "步骤 5/8 [05]", next: "➔ 连接 video_model、黄色 video_clip、video_vae 与 audio_vae 至 [06] 与 [08]" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "步骤 6/8 [06]", next: "➔ 连接 active_video_model、正负面条件、潜空间与 bus 至 [07]" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "步骤 7/8 [07]", next: "➔ MiniPyAV 实时预览采样器！连接 sampled_video_latent 与 bus 至 [08]" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "步骤 8/8 [08]", next: "➔ 母版视频播放器 (最终 MP4/MKV + Suno/32kHz 音频 + 超分 + RIFE 插帧)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "解剖坞 [09]", next: "➔ 视频连续性坞: 连接 anatomy_dock 至 [07] 与 [08]" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "手册 [11]", next: "➔ 交互式工作室手册与笔记节点 (连接 cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Suno API 与节拍同步工作室 (连接 cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "总控台 [14]", next: "➔ 快速旁路遥控器: 一键仅图像 [03-04] / 完整流程 / 仅视频 [05-08]" }
+    },
+    JA: {
+        "EZCinematrixCivitaiController":             { step: "ハブ制御 [10]", next: "➔ image_model/lora_spec を [03] へ | video_model/lora_spec を [05] へ | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "5スロット [13]", next: "➔ master_composite_image、人物/衣装/背景 & cinematrix_bus を [01] へ配線" },
+        "EZCinematrixCanvasIngest":                  { step: "STEP 1/8 [01]", next: "➔ image を [02] & [04] へ | 幅/高さ ➔ [03] & [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "STEP 2/8 [02]", next: "➔ krea2_image_prompt & ネガティブを [04] へ | タイムライン ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "STEP 3/8 [03]", next: "➔ stage1/stage2_model、image_clip、image_vae & bus を [04] へ配線" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "STEP 4/8 [04]", next: "➔ keyframe_image を [06] へ | cinematrix_bus ➔ [14] リモコン ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "STEP 5/8 [05]", next: "➔ video_model、黄色 video_clip、video_vae & audio_vae を [06] & [08] へ" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "STEP 6/8 [06]", next: "➔ active_video_model、positive、negative、latent & bus を [07] へ" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "STEP 7/8 [07]", next: "➔ MiniPyAV ライブサンプラー！sampled_video_latent & bus を [08] へ" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "STEP 8/8 [08]", next: "➔ マスター動画プレイヤー (MP4/MKV + Suno/32kHz音声 + 超解像 + RIFE補間)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "解剖ドック [09]", next: "➔ 動画連続性ドック: anatomy_dock を [07] & [08] へ配線" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "ハンドブック [11]", next: "➔ 対話型ハンドブック & メモノード (cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Suno API & ビート同期スタジオ (cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "リモコン [14]", next: "➔ 高速バイパスリモコン: 画像のみ [03-04] / フルスタジオ / 動画のみ [05-08]" }
+    },
+    ES: {
+        "EZCinematrixCivitaiController":             { step: "CONTROL [10]", next: "➔ Conecta image_model/lora_spec a [03] | video_model/lora_spec a [05] | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "OMNI-REF [13]", next: "➔ Conecta master_composite_image, persona/ropa/fondo y cinematrix_bus a [01]" },
+        "EZCinematrixCanvasIngest":                  { step: "PASO 1/8 [01]", next: "➔ Conecta image a [02] y [04] | ancho/alto ➔ [03] y [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "PASO 2/8 [02]", next: "➔ Conecta krea2_image_prompt y negativo a [04] | timeline/neg ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "PASO 3/8 [03]", next: "➔ Conecta stage1/stage2_model, image_clip, image_vae y bus a [04]" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "PASO 4/8 [04]", next: "➔ Conecta keyframe_image a [06] | cinematrix_bus ➔ [14] Switchboard ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "PASO 5/8 [05]", next: "➔ Conecta video_model, video_clip amarillo, video_vae y audio_vae a [06] y [08]" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "PASO 6/8 [06]", next: "➔ Conecta active_video_model, positive, negative, latent y bus a [07]" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "PASO 7/8 [07]", next: "➔ ¡Sampler en vivo MiniPyAV! Conecta sampled_video_latent y bus a [08]" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "PASO 8/8 [08]", next: "➔ REPRODUCTOR MAESTRO (MP4/MKV + Audio Suno/32kHz + Escalado 4x➔2x + RIFE)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "ANATOMÍA [09]", next: "➔ DOCK DE VIDEO: Conecta anatomy_dock a [07] y [08]" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "MANUAL [11]", next: "➔ Manual Interactivo y Notas de Estudio (conecta cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Estudio Suno API y Beat-Sync (conecta cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "CENTRALITA [14]", next: "➔ Control Remoto Bypass: 1 Clic Solo Imagen [03-04] / Estudio Completo / Solo Video [05-08]" }
+    },
+    DE: {
+        "EZCinematrixCivitaiController":             { step: "HUB-STEUERUNG [10]", next: "➔ Verbinde image_model/lora_spec mit [03] | video_model/lora_spec mit [05] | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "OMNI-REF [13]", next: "➔ Verbinde master_composite_image, Person/Kleidung/Hintergrund & bus mit [01]" },
+        "EZCinematrixCanvasIngest":                  { step: "SCHRITT 1/8 [01]", next: "➔ Verbinde image mit [02] & [04] | Breite/Höhe ➔ [03] & [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "SCHRITT 2/8 [02]", next: "➔ Verbinde krea2_image_prompt & Negativ mit [04] | Timeline/Neg ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "SCHRITT 3/8 [03]", next: "➔ Verbinde stage1/stage2_model, image_clip, image_vae & bus mit [04]" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "SCHRITT 4/8 [04]", next: "➔ Verbinde keyframe_image mit [06] | cinematrix_bus ➔ [14] Switchboard ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "SCHRITT 5/8 [05]", next: "➔ Verbinde video_model, gelben video_clip, video_vae & audio_vae mit [06] & [08]" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "SCHRITT 6/8 [06]", next: "➔ Verbinde active_video_model, positive, negative, latent & bus mit [07]" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "SCHRITT 7/8 [07]", next: "➔ MiniPyAV Live-Sampler! Verbinde sampled_video_latent & bus mit [08]" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "SCHRITT 8/8 [08]", next: "➔ MASTER-VIDEOPLAYER (MP4/MKV + Suno/32kHz Audio + 4x➔2x Upscale + RIFE)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "ANATOMIE [09]", next: "➔ VIDEO-DOCK: Verbinde anatomy_dock mit [07] & [08]" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "HANDBUCH [11]", next: "➔ Interaktives Studio-Handbuch & Notizen (cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Suno API & Beat-Sync-Studio (cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "SCHALTZENTRALE [14]", next: "➔ Schnell-Bypass: 1-Klick Nur Bild [03-04] / Vollstudio / Nur Video [05-08]" }
+    },
+    FR: {
+        "EZCinematrixCivitaiController":             { step: "CONTRÔLEUR [10]", next: "➔ Relier image_model/lora_spec à [03] | video_model/lora_spec à [05] | bus ➔ [11]" },
+        "EZCinematrixOmniReferenceLoader":           { step: "OMNI-REF [13]", next: "➔ Relier master_composite_image, personne/tenue/décor & cinematrix_bus à [01]" },
+        "EZCinematrixCanvasIngest":                  { step: "ÉTAPE 1/8 [01]", next: "➔ Relier image à [02] & [04] | largeur/hauteur ➔ [03] & [06] | bus ➔ [02]" },
+        "EZCinematrixQwenVLTimelineCompiler":        { step: "ÉTAPE 2/8 [02]", next: "➔ Relier krea2_image_prompt & négatif à [04] | timeline/nég ➔ [06] | bus ➔ [03]" },
+        "EZCinematrixImageModelAndLoraSplitter":     { step: "ÉTAPE 3/8 [03]", next: "➔ Relier stage1/stage2_model, image_clip, image_vae & bus à [04]" },
+        "EZCinematrixKrea2ThreeStageSampler":        { step: "ÉTAPE 4/8 [04]", next: "➔ Relier keyframe_image à [06] | cinematrix_bus ➔ [14] Switchboard ➔ [05]" },
+        "EZCinematrixVideoEngineAndLoraStack":       { step: "ÉTAPE 5/8 [05]", next: "➔ Relier video_model, video_clip jaune, video_vae & audio_vae à [06] & [08]" },
+        "EZCinematrixVideoDirectorAndGuide":         { step: "ÉTAPE 6/8 [06]", next: "➔ Relier active_video_model, positive, negative, latent & bus à [07]" },
+        "EZCinematrixJointAVTemporalSampler":        { step: "ÉTAPE 7/8 [07]", next: "➔ MiniPyAV Live-Sampler ! Relier sampled_video_latent & bus à [08] Vault" },
+        "EZCinematrixCinemaVaultPostAndCombine":     { step: "ÉTAPE 8/8 [08]", next: "➔ LECTEUR VIDÉO MASTER (MP4/MKV + Audio Suno/32kHz + Upscale 4x➔2x + RIFE)" },
+        "EZCinematrixNeuralAnatomyContinuityDock":   { step: "ANATOMIE [09]", next: "➔ DOCK VIDÉO : Relier anatomy_dock à [07] & [08]" },
+        "EZCinematrixStudioNoteAndGuide":            { step: "MANUEL [11]", next: "➔ Manuel Studio Interactif & Notes (relier cinematrix_bus [10]➔[11]➔[12])" },
+        "EZCinematrixSunoMusicVideoStudio":          { step: "SUNO [12]", next: "➔ Studio Suno API & Beat-Sync (relier cinematrix_bus [11]➔[12]➔[13]➔[01])" },
+        "EZCinematrixPipelineSwitchboard":           { step: "STANDARD [14]", next: "➔ Télécommande Bypass : 1-Clic Image Seule [03-04] / Studio Complet / Vidéo Seule [05-08]" }
+    }
+};
+
+function getLocalizedWiringGuide(baseTypeName) {
+    let clean = stripEzEditionSuffix(baseTypeName);
+    if (clean === "EZ_13_Cinematrix_Omni_Reference_Loader") clean = "EZCinematrixOmniReferenceLoader";
+    const locTbl = (typeof EZ_ACTIVE_LOCALE === "string" && EZ_WIRING_GUIDE_I18N[EZ_ACTIVE_LOCALE]) || null;
+    if (locTbl && locTbl[clean]) return locTbl[clean];
+    return EZ_WIRING_GUIDE[clean] || EZ_WIRING_GUIDE[baseTypeName] || null;
+}
+
+const EZ_FLOWCHART_BODY_I18N = {
+    EN: `
+        <div><b style="color:#facc15;">[10] Civitai Controller, Download Manager & Recipe Hub</b> ➔ Wire <code>image_model_spec</code> & <code>image_lora_spec</code> to <b>[03]</b> | <code>video_model_spec</code> & <code>video_lora_spec</code> to <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] Studio Note, How-To & Model Guide</b> ➔ Interactive Studio Handbook (7 languages + Full Web Window) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Suno Music Video, Beat-Sync & Whisper ASR Studio</b> ➔ Fetches 48 kHz Stereo Master, runs Whisper ASR & auto-prompts if <b>[02]</b> is empty! Wire <code>cinematrix_bus</code> ➔ <b>[13]</b> (or directly to <b>[01]</b>)</div>
+        <div><b style="color:#22d3ee;">[13] Omni-Reference Load Image & Control Studio</b> ➔ Unified 5-Slot Reference Loader (Master/Pose, Face-ID, Clothing, Background + Slot [5] Video Scene). Wire reference outputs & <code>cinematrix_bus</code> ➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] Pipeline Switchboard & Fast Bypass Remote</b> ➔ 1-Click Image-Only / Video-Only / Full-Studio node group bypass controller</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] Canvas & Ingest</b> ➔ <code>image</code> to <b>[02]</b> (<code>reference_image</code>) & <b>[04]</b> (<code>source_image</code>) | <code>base_width/height</code> to <b>[03]</b> & <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Qwen3-VL Timeline (Auto-Load + Strict SFW Guard)</b> ➔ <code>krea2_image_prompt</code> & <code>adaptive_negative_prompt</code> to <b>[04]</b> | <code>video_timeline_prompt</code> & <code>adaptive_negative_prompt</code> to <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] Image Model & LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Wire <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> & <code>cinematrix_bus</code> to <b>[04]</b> (orange <code>positive</code>/<code>negative</code> fallback ports stay unconnected!)</div>
+        <div><b style="color:#fbbf24;">[04] Krea 2 3-Stage Sampler (T2I & I2I/Multi-Ref)</b> ➔ Owns Keyframe Preview! Wire <code>keyframe_image</code> to <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] Neural Anatomy Dock (Video Continuity Dock)</b> ➔ Wire <code>anatomy_dock</code> to <b>[07]</b> & <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] Video Engine & LoRA (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model_fl2va/ref2va</code>, <b>yellow <code>video_clip</code></b>, <code>video_vae</code>, <code>audio_vae</code> & <code>cinematrix_bus</code> to <b>[06]</b> (and <code>video_vae/audio_vae</code> to <b>[08]</b>)</div>
+        <div><b style="color:#34d399;">[06] Video Director Guide</b> ➔ Syncs <code>master_duration</code> from <b>[02] / [12]</b>! Wire <code>active_video_model</code>, <code>positive</code>, <code>negative</code>, <code>latent_video_audio</code> & <code>cinematrix_bus</code> to <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] Joint AV Temporal Sampler</b> ➔ Owns <b>MiniPyAV Live-Sampler-Preview</b>! Wire <code>sampled_video_latent</code> & <code>cinematrix_bus</code> to <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] Cinema Vault</b> ➔ Owns <b>🎬 FINAL OUTPUT // MASTER VIDEO PLAYER</b> (muxes 48 kHz Stereo Suno or 32 kHz H3 audio + SeedVR2 / 4x➔2x Supersampling & RIFE IFNet)!</div>
+    `,
+    SV: `
+        <div><b style="color:#facc15;">[10] Civitai Controller, Nedladdningshanterare & Recept-Hub</b> ➔ Koppla <code>image_model_spec</code> & <code>image_lora_spec</code> till <b>[03]</b> | <code>video_model_spec</code> & <code>video_lora_spec</code> till <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] Studio-Anteckningar, How-To & Modellhandbok</b> ➔ Interaktiv Studiohandbok (7 språk + Webbfönster) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Suno Musikvideo, Beat-Sync & Whisper ASR-Studio</b> ➔ Hämtar 48 kHz Stereo Master, kör Whisper ASR & bygger MV-prompt till <b>[02]</b>! Koppla <code>cinematrix_bus</code> ➔ <b>[13]</b> (eller direkt till <b>[01]</b>)</div>
+        <div><b style="color:#22d3ee;">[13] Omni-Reference 5-Slots Bildladdare & Kontrollstudio</b> ➔ Enhetlig 5-slots referensladdare (Huvudbild/Pose, Person, Kläder, Bakgrund + Slot [5] Referensvideo). Koppla referensutgångar & <code>cinematrix_bus</code> ➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] Pipeline Switchboard & Snabb-Bypass</b> ➔ 1-Klicks Endast Bild / Endast Video / Full Studio grupp-bypass</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] Canvas & Aspekt-Ingest</b> ➔ <code>image</code> till <b>[02]</b> (<code>reference_image</code>) & <b>[04]</b> (<code>source_image</code>) | <code>base_width/height</code> till <b>[03]</b> & <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Qwen3-VL Master Tidslinje-Kompilator</b> ➔ <code>krea2_image_prompt</code> & <code>adaptive_negative_prompt</code> till <b>[04]</b> | <code>video_timeline_prompt</code> & <code>adaptive_negative_prompt</code> till <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] Bildmodell & Dual-Stage LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Koppla <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> & <code>cinematrix_bus</code> till <b>[04]</b> (orangea reservportar lämnas okopplade!)</div>
+        <div><b style="color:#fbbf24;">[04] Krea 2 Tre-Stegs Keyframe-Sampler</b> ➔ Äger Keyframe-förhandsvisningen! Koppla <code>keyframe_image</code> till <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] Neural Anatomi- & Pose-Docka</b> ➔ Koppla <code>anatomy_dock</code> till <b>[07]</b> & <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] Videomodell & LoRA-Stacker (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model_fl2va/ref2va</code>, <b>gul <code>video_clip</code></b>, <code>video_vae</code>, <code>audio_vae</code> & <code>cinematrix_bus</code> till <b>[06]</b> (samt <code>video_vae/audio_vae</code> till <b>[08]</b>)</div>
+        <div><b style="color:#34d399;">[06] Video Director & Multi-Fönster Tidslinje</b> ➔ Synkar <code>master_duration</code> från <b>[02] / [12]</b>! Koppla <code>active_video_model</code>, <code>positive</code>, <code>negative</code>, <code>latent_video_audio</code> & <code>cinematrix_bus</code> till <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] Joint AV Sampler & PRISM-Lås</b> ➔ Äger <b>MiniPyAV Live-Sampler-Preview</b>! Koppla <code>sampled_video_latent</code> & <code>cinematrix_bus</code> till <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] Cinema Vault</b> ➔ Äger <b>🎬 SLUTPRODUKT // MASTER VIDEO PLAYER</b> (muxar 48 kHz Stereo Suno eller 32 kHz H3-ljud + SeedVR2 / 4x➔2x Upscaling & RIFE IFNet)!</div>
+    `,
+    ZH: `
+        <div><b style="color:#facc15;">[10] Civitai 模型中心、下载管理与预设库</b> ➔ 连接 <code>image_model_spec</code> 与 <code>image_lora_spec</code> 至 <b>[03]</b> | <code>video_model_spec</code> 与 <code>video_lora_spec</code> 至 <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] 工作室笔记、操作指南与模型手册</b> ➔ 交互式 7 语言手册（支持独立大窗口）| <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Suno 音乐视频、节拍同步与 Whisper 工作室</b> ➔ 提取 48 kHz 立体声母带并编译 MV 分镜至 <b>[02]</b> | 连接 <code>cinematrix_bus</code> ➔ <b>[13]</b></div>
+        <div><b style="color:#22d3ee;">[13] 五槽全能参考图与控制中心</b> ➔ 5 槽参考加载器（主图/姿态、人物面部、服装、背景 + 槽位 [5] 参考视频）➔ 连接输出与 <code>cinematrix_bus</code> 至 <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] 流程总控台与快速旁路控制器</b> ➔ 一键切换 仅图像 / 仅视频 / 完整制片流程 节点组旁路</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] 画布与画幅输入中心</b> ➔ <code>image</code> 连至 <b>[02]</b> 与 <b>[04]</b> | <code>base_width/height</code> 连至 <b>[03]</b> 与 <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Qwen3-VL 主时间轴编译器</b> ➔ <code>krea2_image_prompt</code> 与负面提示词连至 <b>[04]</b> | <code>video_timeline_prompt</code> 与负面提示词连至 <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] 图像主模型与双阶段 LoRA</b> ➔ 连接 <code>stage1_model</code>、<code>stage2_model</code>、<code>image_clip</code>、<code>image_vae</code> 与 <code>cinematrix_bus</code> 至 <b>[04]</b>（橙色备用端口保持不连！）</div>
+        <div><b style="color:#fbbf24;">[04] Krea 2 三阶段关键帧采样器</b> ➔ 关键帧预览窗口！连接 <code>keyframe_image</code> 至 <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] 神经解剖与骨骼姿态扩展坞</b> ➔ 连接 <code>anatomy_dock</code> 至 <b>[07]</b> 与 <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] 视频主模型与双槽位 LoRA</b> ➔ 连接 <code>video_model</code>、<b>黄色 <code>video_clip</code></b>、<code>video_vae</code>、<code>audio_vae</code> 与 <code>cinematrix_bus</code> 至 <b>[06]</b>（并将 VAE 连至 <b>[08]</b>）</div>
+        <div><b style="color:#34d399;">[06] 视频导演与多窗口时间轴调度器</b> ➔ 同步 <b>[02]/[12]</b> 时长！连接模型、正负面条件、潜空间与 <code>cinematrix_bus</code> 至 <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] 音视频联合采样器与 PRISM 锁</b> ➔ <b>MiniPyAV 实时采样监视器</b>！连接 <code>sampled_video_latent</code> 与 <code>cinematrix_bus</code> 至 <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] 主母带影院库</b> ➔ <b>🎬 最终成片 // 母版视频播放器</b>（混流 48 kHz Suno 或 32 kHz 原生音频 + SeedVR2 / 4x➔2x 超分与 RIFE 插帧）！</div>
+    `,
+    JA: `
+        <div><b style="color:#facc15;">[10] Civitai モデルハブ・DL管理 & レシピ</b> ➔ <code>image_model_spec</code> & <code>image_lora_spec</code> を <b>[03]</b> へ | <code>video_model_spec</code> & <code>video_lora_spec</code> を <b>[05]</b> へ | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] スタジオノート・操作ガイド & ハンドブック</b> ➔ 7言語対応対話型ハンドブック | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Suno ミュージックビデオ & Whisper ASRスタジオ</b> ➔ 48 kHz ステレオマスター取得 & MVプロンプト生成 ➔ <b>[02]</b> | <code>cinematrix_bus</code> ➔ <b>[13]</b></div>
+        <div><b style="color:#22d3ee;">[13] Omni-Reference 5スロット画像ロード & 制御スタジオ</b> ➔ 5スロット統合参照ローダー（メイン/ポーズ、人物、衣装、背景 + スロット [5] 参照動画）➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] パイプライン・スイッチボード & 高速バイパスリモコン</b> ➔ ワンクリック 画像のみ / 動画のみ / フルスタジオ 一括バイパス</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] キャンバス & アスペクト比インジェスト</b> ➔ <code>image</code> を <b>[02]</b> & <b>[04]</b> へ | <code>base_width/height</code> を <b>[03]</b> & <b>[06]</b> へ | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Qwen3-VL マスタータイムラインコンパイラ</b> ➔ <code>krea2_image_prompt</code> & ネガティブを <b>[04]</b> へ | <code>video_timeline_prompt</code> & ネガティブを <b>[06]</b> へ | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] 画像モデル & 2段階LoRA</b> ➔ <code>stage1_model</code>、<code>stage2_model</code>、<code>image_clip</code>、<code>image_vae</code> & <code>cinematrix_bus</code> を <b>[04]</b> へ（オレンジ色の予備ポートは未接続のまま！）</div>
+        <div><b style="color:#fbbf24;">[04] Krea 2 3段階キーフレームサンプラー</b> ➔ キーフレームプレビュー搭載！<code>keyframe_image</code> を <b>[06]</b> へ | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] ニューラル解剖学 & ポーズドック</b> ➔ <code>anatomy_dock</code> を <b>[07]</b> & <b>[08]</b> へ配線</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] 動画モデル & LoRAスタッカー</b> ➔ <code>video_model</code>、<b>黄色 <code>video_clip</code></b>、<code>video_vae</code>、<code>audio_vae</code> & <code>cinematrix_bus</code> を <b>[06]</b> へ（VAEは <b>[08]</b> へも配線）</div>
+        <div><b style="color:#34d399;">[06] ビデオディレクター & マルチウィンドウ</b> ➔ <b>[02]/[12]</b> の尺を同期！出力一式と <code>cinematrix_bus</code> を <b>[07]</b> へ</div>
+        <div><b style="color:#34d399;">[07] 音声・動画統合サンプラー & PRISMロック</b> ➔ <b>MiniPyAV ライブプレビュー</b>搭載！<code>sampled_video_latent</code> & <code>cinematrix_bus</code> を <b>[08]</b> へ</div>
+        <div><b style="color:#f472b6;">[08] シネマボールト</b> ➔ <b>🎬 完成マスター // マスター動画プレイヤー</b>（48 kHz Suno音声または32 kHz H3音声合成 + SeedVR2 / 4x➔2x超解像 & RIFE補間）！</div>
+    `,
+    ES: `
+        <div><b style="color:#facc15;">[10] Controlador Civitai, Gestor de Descargas y Recetas</b> ➔ Conecta <code>image_model_spec</code> e <code>image_lora_spec</code> a <b>[03]</b> | <code>video_model_spec</code> y <code>video_lora_spec</code> a <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] Notas de Estudio, Guía y Manual de Modelos</b> ➔ Manual interactivo en 7 idiomas (con ventana web completa) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Estudio de Video Musical Suno, Beat-Sync y Whisper ASR</b> ➔ Obtiene máster estéreo de 48 kHz y compila prompts MV hacia <b>[02]</b> | <code>cinematrix_bus</code> ➔ <b>[13]</b></div>
+        <div><b style="color:#22d3ee;">[13] Estudio de Carga de Imagen y Control Omni-Reference (5 Ranuras)</b> ➔ Cargador unificado de 5 ranuras (Principal/Pose, Persona, Ropa, Fondo + Ranura [5] Video) ➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] Centralita de Pipeline y Control Remoto Bypass</b> ➔ Bypass en 1 clic: Solo Imagen / Solo Video / Estudio Completo</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] Ingesta de Lienzo y Aspecto</b> ➔ <code>image</code> a <b>[02]</b> y <b>[04]</b> | <code>base_width/height</code> a <b>[03]</b> y <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Compilador Maestro de Línea de Tiempo Qwen3-VL</b> ➔ <code>krea2_image_prompt</code> y negativo a <b>[04]</b> | <code>video_timeline_prompt</code> y negativo a <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] Modelo de Imagen y LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Conecta <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> y <code>cinematrix_bus</code> a <b>[04]</b> (¡puertos naranjas sin conectar!)</div>
+        <div><b style="color:#fbbf24;">[04] Muestreador Keyframe Krea 2 de 3 Etapas</b> ➔ ¡Vista previa Keyframe! Conecta <code>keyframe_image</code> a <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] Dock de Anatomía Neural y Pose</b> ➔ Conecta <code>anatomy_dock</code> a <b>[07]</b> y <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] Motor de Video y LoRA (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model</code>, <b><code>video_clip</code> amarillo</b>, <code>video_vae</code>, <code>audio_vae</code> y <code>cinematrix_bus</code> a <b>[06]</b> (y VAEs a <b>[08]</b>)</div>
+        <div><b style="color:#34d399;">[06] Director de Video y Línea de Tiempo Multi-Ventana</b> ➔ Sincroniza duración desde <b>[02]/[12]</b> y envía modelo, condiciones, latente y bus a <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] Muestreador Conjunto Audio-Video y Bloqueo PRISM</b> ➔ ¡Monitor en vivo <b>MiniPyAV</b>! Conecta <code>sampled_video_latent</code> y <code>cinematrix_bus</code> a <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] Bóveda de Cine (Cinema Vault)</b> ➔ <b>🎬 SALIDA FINAL // REPRODUCTOR DE VIDEO MAESTRO</b> (audio Suno 48 kHz o H3 32 kHz + SeedVR2 / Escalado 4x➔2x y RIFE)!</div>
+    `,
+    DE: `
+        <div><b style="color:#facc15;">[10] Civitai-Controller, Download-Manager & Rezept-Hub</b> ➔ Verbinde <code>image_model_spec</code> & <code>image_lora_spec</code> mit <b>[03]</b> | <code>video_model_spec</code> & <code>video_lora_spec</code> mit <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] Studio-Notizen, Anleitung & Modell-Handbuch</b> ➔ Interaktives Handbuch in 7 Sprachen (+ Web-Fenster) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Suno Musikvideo-, Beat-Sync- & Whisper-ASR-Studio</b> ➔ Lädt 48-kHz-Stereo-Master & erstellt MV-Prompts für <b>[02]</b> | <code>cinematrix_bus</code> ➔ <b>[13]</b></div>
+        <div><b style="color:#22d3ee;">[13] Omni-Reference 5-Slot Bildlader & Kontrollstudio</b> ➔ 5-Slot-Referenzlader (Hauptbild/Pose, Person, Kleidung, Hintergrund + Slot [5] Referenzvideo) ➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] Pipeline-Schaltzentrale & Schnell-Bypass</b> ➔ 1-Klick Gruppen-Bypass: Nur Bild / Nur Video / Vollstudio</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] Canvas- & Seitenverhältnis-Ingest</b> ➔ <code>image</code> an <b>[02]</b> & <b>[04]</b> | <code>base_width/height</code> an <b>[03]</b> & <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Qwen3-VL Master-Timeline-Compiler</b> ➔ <code>krea2_image_prompt</code> & Negativ an <b>[04]</b> | <code>video_timeline_prompt</code> & Negativ an <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] Bildmodell & Dual-Stage LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Verbinde <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> & <code>cinematrix_bus</code> mit <b>[04]</b> (orangene Reserve-Ports frei lassen!)</div>
+        <div><b style="color:#fbbf24;">[04] Krea 2 Drei-Stufen-Keyframe-Sampler</b> ➔ Besitzt die Keyframe-Vorschau! Verbinde <code>keyframe_image</code> mit <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] Neurales Anatomie- & Pose-Dock</b> ➔ Verbinde <code>anatomy_dock</code> mit <b>[07]</b> & <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] Videomodell & LoRA-Stacker (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model</code>, <b>gelben <code>video_clip</code></b>, <code>video_vae</code>, <code>audio_vae</code> & <code>cinematrix_bus</code> mit <b>[06]</b> (und VAEs mit <b>[08]</b>) verbinden</div>
+        <div><b style="color:#34d399;">[06] Video-Regisseur & Multi-Fenster-Timeline</b> ➔ Synchronisiert Dauer aus <b>[02]/[12]</b> und sendet Modell, Bedingungen, Latent & Bus an <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] Audio-Video-Sampler & PRISM-Lock</b> ➔ Besitzt den <b>MiniPyAV Live-Monitor</b>! Verbinde <code>sampled_video_latent</code> & <code>cinematrix_bus</code> mit <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] Cinema Vault</b> ➔ Besitzt den <b>🎬 ENDERGEBNIS // MASTER-VIDEOPLAYER</b> (48 kHz Suno oder 32 kHz H3 Audio + SeedVR2 / 4x➔2x Upscaling & RIFE)!</div>
+    `,
+    FR: `
+        <div><b style="color:#facc15;">[10] Contrôleur Civitai, Téléchargements & Recettes</b> ➔ Reliez <code>image_model_spec</code> & <code>image_lora_spec</code> à <b>[03]</b> | <code>video_model_spec</code> & <code>video_lora_spec</code> à <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
+        <div><b style="color:#22d3ee;">[11] Notes de Studio, Guide & Manuel des Modèles</b> ➔ Manuel interactif en 7 langues (+ fenêtre web) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
+        <div><b style="color:#f0abfc;">[12] Studio Clip Musical Suno, Beat-Sync & Whisper ASR</b> ➔ Récupère le master stéréo 48 kHz et compile le prompt MV vers <b>[02]</b> | <code>cinematrix_bus</code> ➔ <b>[13]</b></div>
+        <div><b style="color:#22d3ee;">[13] Studio Omni-Reference 5 Emplacements & Contrôle</b> ➔ Chargeur 5 slots (Image principale/Pose, Personne, Tenue, Décor + Slot [5] Vidéo) ➔ <b>[01]</b></div>
+        <div><b style="color:#c084fc;">[14] Standard Pipeline & Télécommande Bypass</b> ➔ Bypass groupé en 1 clic : Image Seule / Vidéo Seule / Studio Complet</div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#00f0ff;">[01] Canevas & Ratio d’Aspect</b> ➔ <code>image</code> vers <b>[02]</b> & <b>[04]</b> | <code>base_width/height</code> vers <b>[03]</b> & <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
+        <div><b style="color:#c084fc;">[02] Compilateur Master Timeline Qwen3-VL</b> ➔ <code>krea2_image_prompt</code> & négatif vers <b>[04]</b> | <code>video_timeline_prompt</code> & négatif vers <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
+        <div><b style="color:#fbbf24;">[03] Modèle Image & LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Reliez <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> & <code>cinematrix_bus</code> à <b>[04]</b> (ports orange non connectés !)</div>
+        <div><b style="color:#fbbf24;">[04] Échantillonneur Keyframe Krea 2 à 3 Étapes</b> ➔ Aperçu Keyframe intégré ! Reliez <code>keyframe_image</code> à <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[14]</b> ➔ <b>[05]</b></div>
+        <div><b style="color:#38bdf8;">[09] Dock d’Anatomie Neurale & Pose</b> ➔ Reliez <code>anatomy_dock</code> à <b>[07]</b> & <b>[08]</b></div>
+        <hr style="border-color:#1e293b;margin:8px 0;"/>
+        <div><b style="color:#34d399;">[05] Moteur Vidéo & LoRA (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model</code>, <b><code>video_clip</code> jaune</b>, <code>video_vae</code>, <code>audio_vae</code> & <code>cinematrix_bus</code> vers <b>[06]</b> (et VAEs vers <b>[08]</b>)</div>
+        <div><b style="color:#34d399;">[06] Réalisateur Vidéo & Timeline Multi-Fenêtres</b> ➔ Synchronise la durée depuis <b>[02]/[12]</b> et envoie modèle, conditions, latent & bus vers <b>[07]</b></div>
+        <div><b style="color:#34d399;">[07] Échantillonneur Audio-Vidéo & Verrou PRISM</b> ➔ Moniteur live <b>MiniPyAV</b> ! Reliez <code>sampled_video_latent</code> & <code>cinematrix_bus</code> à <b>[08]</b></div>
+        <div><b style="color:#f472b6;">[08] Cinema Vault</b> ➔ <b>🎬 RENDU FINAL // LECTEUR VIDÉO MASTER</b> (audio Suno 48 kHz ou H3 32 kHz + SeedVR2 / Upscale 4x➔2x & RIFE) !</div>
+    `
+};
+
 function showEzFlowchartModal() {
     const old = document.getElementById("ez-cinematrix-flowchart-modal");
     if (old) old.remove();
     const modal = document.createElement("div");
     modal.id = "ez-cinematrix-flowchart-modal";
     modal.style.cssText = "position:fixed;inset:0;background:rgba(5,6,10,0.86);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:monospace;color:#e2e8f0;";
+    const flowBody = EZ_FLOWCHART_BODY_I18N[EZ_ACTIVE_LOCALE] || EZ_FLOWCHART_BODY_I18N.EN;
     modal.innerHTML = `<div style="background:#0c0d12;border:2px solid #00f0ff;border-radius:10px;padding:20px;max-width:960px;width:95%;box-shadow:0 0 35px rgba(0,240,255,0.25);">
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:10px;margin-bottom:12px;">
-        <span style="color:#00f0ff;font-size:15px;font-weight:bold;">🗺️ EZ CINEMATRIX CORE — WIRING GUIDE & FLOWCHART ([01] ➔ [13])</span>
-        <button id="ez-close-flow-btn" style="background:#ef4444;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;font-weight:bold;">CLOSE ✕</button>
+        <span style="color:#00f0ff;font-size:15px;font-weight:bold;">${ezTr("flowchart.title", "🗺️ EZ CINEMATRIX CORE — WIRING GUIDE & FLOWCHART")} ([01] ➔ [14])</span>
+        <button id="ez-close-flow-btn" style="background:#ef4444;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;font-weight:bold;">${ezTr("hub.modal.close", "✕ CLOSE")}</button>
       </div>
       <div style="font-size:12px;line-height:1.65;background:#13151a;padding:12px;border-radius:6px;border:1px solid #334155;">
-        <div><b style="color:#facc15;">[10] Civitai Controller, Download Manager & Recipe Hub</b> ➔ Wire <code>image_model_spec</code> & <code>image_lora_spec</code> to <b>[03]</b> | <code>video_model_spec</code> & <code>video_lora_spec</code> to <b>[05]</b> | <code>cinematrix_bus</code> ➔ <b>[11]</b></div>
-        <div><b style="color:#22d3ee;">[11] Studio Note, How-To & Model Guide</b> ➔ Interactive Studio Handbook (6 languages + Full Web Window) | <code>cinematrix_bus</code> ➔ <b>[12]</b></div>
-        <div><b style="color:#f0abfc;">[12] Suno Music Video, Beat-Sync & Whisper ASR Studio</b> ➔ Fetches 48 kHz Stereo Master, runs Whisper ASR & auto-prompts if <b>[02]</b> is empty! Wire <code>cinematrix_bus</code> ➔ <b>[13]</b> (or directly to <b>[01]</b>)</div>
-        <div><b style="color:#22d3ee;">[13] Omni-Reference Load Image & Control Studio</b> ➔ Unified 4-Slot Reference Loader (Master/Pose/Inpaint, Face-ID/ReActor, Clothing/OOTDiffusion, Background/DepthAnything). Wire <code>master_composite_image</code>, <code>person_reactor_image</code>, <code>clothing_ootd_image</code>, <code>background_depth_image</code> & <code>cinematrix_bus</code> ➔ <b>[01]</b></div>
-        <hr style="border-color:#1e293b;margin:8px 0;"/>
-        <div><b style="color:#00f0ff;">[01] Canvas & Ingest</b> ➔ <code>image</code> to <b>[02]</b> (<code>reference_image</code>) & <b>[04]</b> (<code>source_image</code>) | <code>base_width/height</code> to <b>[03]</b> & <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[02]</b></div>
-        <div><b style="color:#c084fc;">[02] Qwen3-VL Timeline (Auto-Load in LM Studio + Strict SFW Guard)</b> ➔ <code>krea2_image_prompt</code> & <code>adaptive_negative_prompt</code> to <b>[04]</b> | <code>video_timeline_prompt</code> & <code>adaptive_negative_prompt</code> to <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[03]</b></div>
-        <div><b style="color:#fbbf24;">[03] Image Model & LoRA (KREA2 / Flux.1 / SDXL)</b> ➔ Wire <code>stage1_model</code>, <code>stage2_model</code>, <code>image_clip</code>, <code>image_vae</code> & <code>cinematrix_bus</code> to <b>[04]</b> (orange <code>positive</code>/<code>negative</code> fallback ports stay unconnected!)</div>
-        <div><b style="color:#fbbf24;">[04] Krea 2 3-Stage Sampler (T2I & I2I/Multi-Ref)</b> ➔ Owns Keyframe Preview! Wire <code>keyframe_image</code> to <b>[06]</b> | <code>cinematrix_bus</code> ➔ <b>[05]</b></div>
-        <div><b style="color:#38bdf8;">[09] Neural Anatomy Dock (Video Continuity Dock)</b> ➔ Wire <code>anatomy_dock</code> to <b>[07]</b> & <b>[08]</b></div>
-        <hr style="border-color:#1e293b;margin:8px 0;"/>
-        <div><b style="color:#34d399;">[05] Video Engine & LoRA (MiniMax H3 / Wan 2.2 / LTXV)</b> ➔ <code>video_model_fl2va/ref2va</code>, <b>yellow <code>video_clip</code></b>, <code>video_vae</code>, <code>audio_vae</code> & <code>cinematrix_bus</code> to <b>[06]</b> (and <code>video_vae/audio_vae</code> to <b>[08]</b>)</div>
-        <div><b style="color:#34d399;">[06] Video Director Guide</b> ➔ Syncs <code>master_duration</code> from <b>[02] / [12]</b>! Wire <code>active_video_model</code>, <code>positive</code>, <code>negative</code>, <code>latent_video_audio</code> & <code>cinematrix_bus</code> to <b>[07]</b></div>
-        <div><b style="color:#34d399;">[07] Joint AV Temporal Sampler</b> ➔ Owns <b>MiniPyAV Live-Sampler-Preview</b>! Wire <code>sampled_video_latent</code> & <code>cinematrix_bus</code> to <b>[08]</b></div>
-        <div><b style="color:#f472b6;">[08] Cinema Vault</b> ➔ Owns <b>🎬 FINAL PRODUCT // MASTER VIDEO PLAYER</b> (muxes 48 kHz Stereo Suno or 32 kHz H3 audio + 4x➔2x Supersampling + 1x Skin Detailer & RIFE IFNet)!</div>
+        ${flowBody}
       </div>
     </div>`;
     document.body.appendChild(modal);
@@ -242,8 +465,10 @@ function autoBuildAndWireCinematrixSuite(triggerNode = null) {
     wire("EZCinematrixCanvasIngest", "cinematrix_bus", "EZCinematrixQwenVLTimelineCompiler", "cinematrix_bus");
     wire("EZCinematrixQwenVLTimelineCompiler", "krea2_image_prompt", "EZCinematrixKrea2ThreeStageSampler", "krea2_image_prompt");
     wire("EZCinematrixQwenVLTimelineCompiler", "adaptive_negative_prompt", "EZCinematrixKrea2ThreeStageSampler", "adaptive_negative_prompt");
+    wire("EZCinematrixQwenVLTimelineCompiler", "image_negative_prompt", "EZCinematrixKrea2ThreeStageSampler", "image_negative_prompt");
     wire("EZCinematrixQwenVLTimelineCompiler", "video_timeline_prompt", "EZCinematrixVideoDirectorAndGuide", "timeline_prompt");
     wire("EZCinematrixQwenVLTimelineCompiler", "adaptive_negative_prompt", "EZCinematrixVideoDirectorAndGuide", "negative_prompt");
+    wire("EZCinematrixQwenVLTimelineCompiler", "video_negative_prompt", "EZCinematrixVideoDirectorAndGuide", "video_negative_prompt");
     wire("EZCinematrixQwenVLTimelineCompiler", "cinematrix_bus", "EZCinematrixImageModelAndLoraSplitter", "cinematrix_bus");
     wire("EZCinematrixImageModelAndLoraSplitter", "stage1_model", "EZCinematrixKrea2ThreeStageSampler", "stage1_model");
     wire("EZCinematrixImageModelAndLoraSplitter", "stage2_model", "EZCinematrixKrea2ThreeStageSampler", "stage2_model");
@@ -359,15 +584,17 @@ function forwardRightClickToNode(domEl, node) {
 // SAMPLER-EXCLUSIVE MINIPYAV LIVE PREVIEW (Mounted ONLY on EZ [07] Joint AV Sampler during sampling)
 function mountEzLiveStreamWidget(node, meta) {
     if (!node || !meta || !meta.filename || meta.is_final_master) return;
+    node._ezLastLiveMeta = meta;
     if (!node._ezLiveDom) {
         const wrap = document.createElement("div");
-        wrap.style.cssText = "background:#090a0f;border:1px solid #10b981;border-radius:6px;padding:6px;margin-top:4px;font-family:monospace;color:#e2e8f0;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;";
+        wrap.style.cssText = "background:linear-gradient(180deg,#0c0e14 0%,#07080c 100%);border:1px solid #00f0ff;box-shadow:0 0 14px rgba(0,240,255,0.14);border-radius:6px;padding:6px 8px;margin-top:4px;font-family:monospace;color:#e2e8f0;display:flex;flex-direction:column;gap:5px;box-sizing:border-box;";
         wrap.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <div class="ez-live-hud" style="font-size:10px;color:#34d399;font-weight:bold;">⚡ MINIPYAV LIVE SAMPLER MONITOR</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid #1e293b;padding-bottom:4px;">
+            <div class="ez-live-hud" style="font-size:10px;color:#22d3ee;font-weight:bold;letter-spacing:0.03em;">⚡ MINIPYAV STUDIO MONITOR</div>
+            <span class="ez-live-pill" style="font-size:9px;color:#cbd5e1;background:#0f172a;border:1px solid #334155;border-radius:3px;padding:1px 5px;">TRUE-RGB CALIBRATED</span>
           </div>
-          <video class="ez-live-vid" controls autoplay loop muted playsinline style="width:100%;max-height:260px;background:#000;border-radius:4px;display:none;"></video>
-          <img class="ez-live-img" style="width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:4px;display:none;" />
+          <video class="ez-live-vid" controls autoplay loop muted playsinline style="width:100%;max-height:340px;background:#050608;border:1px solid #1e293b;border-radius:4px;display:none;"></video>
+          <img class="ez-live-img" style="width:100%;max-height:340px;object-fit:contain;background:#050608;border:1px solid #1e293b;border-radius:4px;display:none;" />
         `;
         forwardRightClickToNode(wrap, node);
         node._ezLiveDom = wrap;
@@ -377,11 +604,22 @@ function mountEzLiveStreamWidget(node, meta) {
     }
     const wrap = node._ezLiveDom;
     const hud = wrap.querySelector(".ez-live-hud");
+    const pill = wrap.querySelector(".ez-live-pill");
     const vid = wrap.querySelector(".ez-live-vid");
     const img = wrap.querySelector(".ez-live-img");
+    const refreshLiveLabels = () => {
+        const m = node._ezLastLiveMeta || meta;
+        if (hud) {
+            hud.style.color = "#22d3ee";
+            hud.textContent = `⚡ MINIPYAV LIVE // ${ezTr("viewer.window", "WINDOW")} ${m.window || 1}/${m.total_windows || 1}`;
+        }
+        if (pill) {
+            pill.textContent = `${ezTr("viewer.step", "STEP")} ${m.step || 1}/${m.total_steps || 1} · ${m.frames || 1}f`;
+        }
+    };
+    node._ezRefreshLiveMonitorLocale = refreshLiveLabels;
+    refreshLiveLabels();
     const url = buildViewUrl(meta.filename, meta.subfolder || "", meta.type || "temp");
-    hud.style.color = "#34d399";
-    hud.textContent = `⚡ MINIPYAV LIVE // FÖNSTER ${meta.window || 1}/${meta.total_windows || 1} // STEG ${meta.step || 1}/${meta.total_steps || 1} (${meta.frames || 1}f)`;
     const isVid = meta.format === "mp4" || /\.(mp4|webm|mov|mkv)$/i.test(String(meta.filename || ""));
     if (isVid) {
         img.style.display = "none";
@@ -396,7 +634,7 @@ function mountEzLiveStreamWidget(node, meta) {
         img.style.display = "block";
         img.src = meta.preview_webp ? buildViewUrl(meta.preview_webp, "", "temp") : url;
     }
-    if (node.size[1] < 560) node.setSize([Math.max(node.size[0], 400), 560]);
+    if (node.size[1] < 580) node.setSize([Math.max(node.size[0], 410), 580]);
     if (app.graph) app.graph.setDirtyCanvas(true, true);
 }
 
@@ -408,10 +646,10 @@ function mountEzVaultArchiveHudWidget(node, meta) {
         wrap.style.cssText = "background:#090a0f;border:1px solid #f472b6;border-radius:6px;padding:6px;margin-top:4px;font-family:monospace;color:#f8fafc;display:flex;flex-direction:column;gap:5px;box-sizing:border-box;";
         wrap.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <span class="ez-vault-status" style="font-size:10px;color:#f472b6;font-weight:bold;">🎬 SLUTPRODUKT // MASTER VIDEO PLAYER</span>
+            <span class="ez-vault-status" style="font-size:10px;color:#f472b6;font-weight:bold;"></span>
             <div style="display:flex;gap:4px;">
-              <button class="ez-vault-anat-btn" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:9px;cursor:pointer;font-weight:bold;">🧬 VISA ANATOMI-MASK</button>
-              <a class="ez-dl-link" target="_blank" style="background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:3px;padding:2px 6px;font-size:9px;text-decoration:none;font-weight:bold;">⬇ SPARA / ÖPPNA MASTER</a>
+              <button class="ez-vault-anat-btn" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:9px;cursor:pointer;font-weight:bold;"></button>
+              <a class="ez-dl-link" target="_blank" style="background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:3px;padding:2px 6px;font-size:9px;text-decoration:none;font-weight:bold;"></a>
             </div>
           </div>
           <div class="ez-vault-hud" style="font-size:10px;color:#cbd5e1;padding:3px 5px;background:#0c0d12;border-radius:3px;"></div>
@@ -425,11 +663,19 @@ function mountEzVaultArchiveHudWidget(node, meta) {
         }
     }
     const wrap = node._ezVaultHudDom;
+    const statusEl = wrap.querySelector(".ez-vault-status");
     const hudEl = wrap.querySelector(".ez-vault-hud");
     const dlLink = wrap.querySelector(".ez-dl-link");
     const masterVid = wrap.querySelector(".ez-vault-master-vid");
     const anatBtn = wrap.querySelector(".ez-vault-anat-btn");
     const anatImg = wrap.querySelector(".ez-vault-anat-img");
+    const refreshVaultLabels = () => {
+        if (statusEl) statusEl.textContent = ezTr("viewer.master_player", "🎬 FINAL OUTPUT // MASTER VIDEO PLAYER");
+        if (anatBtn) anatBtn.textContent = ezTr("viewer.show_anatomy_mask", "🧬 SHOW ANATOMY MASK");
+        if (dlLink) dlLink.textContent = ezTr("viewer.save_open_master", "⬇ SAVE / OPEN MASTER");
+    };
+    node._ezRefreshVaultLocale = refreshVaultLabels;
+    refreshVaultLabels();
     const videoUrl = buildViewUrl(meta.filename, meta.subfolder || "", meta.type || "output");
     dlLink.href = videoUrl;
     hudEl.textContent = `Master: ${meta.filename} // ${meta.codec || "H.264"} ${meta.container || "MP4"} (CRF ${meta.quality ?? 18}) // ${meta.size_mb ?? 0} MB // ${meta.fps ?? 24} FPS (${meta.frames ?? 0}f)`;
@@ -456,8 +702,8 @@ function mountEzKrea2PreviewWidget(node, meta) {
         wrap.style.cssText = "background:#090a0f;border:1px solid #f59e0b;border-radius:6px;padding:6px;margin-top:4px;font-family:monospace;color:#f8fafc;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;";
         wrap.innerHTML = `
           <div style="display:flex;gap:4px;">
-            <button class="ez-k-img-btn" style="background:#f59e0b;color:#000;border:none;border-radius:3px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;">🖼️ KEYFRAME</button>
-            <button class="ez-k-ana-btn" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;">🧬 ANATOMI-MASK</button>
+            <button class="ez-k-img-btn" style="background:#f59e0b;color:#000;border:none;border-radius:3px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;"></button>
+            <button class="ez-k-ana-btn" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;"></button>
           </div>
           <img class="ez-k-view" style="width:100%;max-height:520px;object-fit:contain;background:#000;border-radius:4px;display:block;" />
         `;
@@ -471,6 +717,12 @@ function mountEzKrea2PreviewWidget(node, meta) {
     const imgEl = wrap.querySelector(".ez-k-view");
     const btnI = wrap.querySelector(".ez-k-img-btn");
     const btnA = wrap.querySelector(".ez-k-ana-btn");
+    const refreshKreaLabels = () => {
+        if (btnI) btnI.textContent = ezTr("viewer.keyframe", "🖼️ KEYFRAME");
+        if (btnA) btnA.textContent = ezTr("viewer.anatomy_mask", "🧬 ANATOMY MASK");
+    };
+    node._ezRefreshKrea2Locale = refreshKreaLabels;
+    refreshKreaLabels();
     const mainUrl = buildViewUrl(meta.filename, meta.subfolder || "", meta.type || "temp");
     const anatUrl = meta.anatomy_png ? buildViewUrl(meta.anatomy_png, "", "temp") : mainUrl;
     btnI.onclick = () => { btnI.style.background = "#f59e0b"; btnI.style.color = "#000"; btnA.style.background = "#1e293b"; btnA.style.color = "#cbd5e1"; imgEl.src = mainUrl; };
@@ -497,6 +749,24 @@ function buildEzInputImageUrl(rawVal) {
     return api.apiURL(`/view?${p.toString()}`);
 }
 
+function buildEzMediaThumbUrl(rawVal, size = 96) {
+    let s = String(rawVal || "").trim();
+    if (!s || s === "None") return "";
+    let type = "input";
+    const typeMatch = s.match(/\s+\[(input|output|temp)\]$/i);
+    if (typeMatch) {
+        type = typeMatch[1].toLowerCase();
+        s = s.slice(0, s.length - typeMatch[0].length).trim();
+    }
+    const norm = s.replace(/\\/g, "/");
+    const slashIdx = norm.lastIndexOf("/");
+    const subfolder = slashIdx !== -1 ? norm.slice(0, slashIdx) : "";
+    const filename = slashIdx !== -1 ? norm.slice(slashIdx + 1) : norm;
+    const clampedSz = Math.max(48, Math.min(256, Number(size) || 96));
+    const p = new URLSearchParams({ filename, subfolder, type, size: String(clampedSz) });
+    return api.apiURL(`/ez_cinematrix/omni_ref/media_thumb?${p.toString()}`);
+}
+
 const EZ_LIVE_UPLOADED_IMAGES = new Set();
 const EZ_LIVE_UPLOADED_VIDEOS = new Set();
 const EZ_THUMB_IMG_CACHE = new Map();
@@ -515,10 +785,10 @@ const EZ_OMNI_ALL_SLOT_NAMES = [
     "slot5_reference_video"
 ];
 const EZ_OMNI_UPLOAD_BTN_SPECS = [
-    { slot: "slot1_master_image", btnName: "ez_slot1_upload_btn", label: "📂 choose file to upload ([1] Huvudbild)" },
+    { slot: "slot1_master_image", btnName: "ez_slot1_upload_btn", label: "📂 choose file to upload ([1] Master Image)" },
     { slot: "slot2_person_image", btnName: "ez_slot2_upload_btn", label: "📂 choose file to upload ([2] Person)" },
-    { slot: "slot3_clothing_image", btnName: "ez_slot3_upload_btn", label: "📂 choose file to upload ([3] Kläder)" },
-    { slot: "slot4_background_image", btnName: "ez_slot4_upload_btn", label: "📂 choose file to upload ([4] Bakgrund)" },
+    { slot: "slot3_clothing_image", btnName: "ez_slot3_upload_btn", label: "📂 choose file to upload ([3] Clothing)" },
+    { slot: "slot4_background_image", btnName: "ez_slot4_upload_btn", label: "📂 choose file to upload ([4] Background)" },
     { slot: "slot5_reference_video", btnName: "ez_slot5_video_upload_btn", label: "🎬 choose file to upload ([5] Video)" }
 ];
 
@@ -533,16 +803,22 @@ function isEzVideoFilename(val) {
 }
 
 function getCachedEzThumbImage(rawVal) {
-    const url = buildEzInputImageUrl(rawVal);
-    if (!url || !isEzImageFilename(rawVal)) return null;
+    const isImg = isEzImageFilename(rawVal);
+    const isVid = !isImg && isEzVideoFilename(rawVal);
+    if (!isImg && !isVid) return null;
+    const url = buildEzMediaThumbUrl(rawVal, 128);
+    if (!url) return null;
     if (EZ_THUMB_IMG_CACHE.has(url)) return EZ_THUMB_IMG_CACHE.get(url);
     const im = new Image();
     im.decoding = "async";
     im.onload = () => {
-        if (im.naturalWidth > 0 && im.naturalHeight > 0) {
-            EZ_MEDIA_DIM_CACHE.set(String(rawVal), `${im.naturalWidth}×${im.naturalHeight}`);
-        }
         if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+    };
+    im.onerror = () => {
+        if (isImg && !im.dataset.ezFb) {
+            im.dataset.ezFb = "1";
+            im.src = buildEzInputImageUrl(rawVal);
+        }
     };
     im.src = url;
     EZ_THUMB_IMG_CACHE.set(url, im);
@@ -625,6 +901,11 @@ async function syncEzLiveInputMediaFromServer(force = false) {
         const resp = await api.fetchApi("/ez_cinematrix/omni_ref/media_list");
         if (resp && resp.status === 200) {
             const data = await resp.json();
+            if (data && data.dimensions && typeof data.dimensions === "object") {
+                for (const [k, dVal] of Object.entries(data.dimensions)) {
+                    if (k && dVal) EZ_MEDIA_DIM_CACHE.set(String(k), String(dVal));
+                }
+            }
             const imgs = Array.isArray(data.images) ? data.images : [];
             const vids = Array.isArray(data.videos) ? data.videos : [];
             broadcastEzMediaListsToAllGraphNodes(imgs, vids);
@@ -697,22 +978,35 @@ function getOrCreateEzMenuHoverLoupe() {
     return loupe;
 }
 
+let EZ_HOVER_LOUPE_VID_TIMER = null;
+
 function hideEzMenuHoverLoupe() {
+    if (EZ_HOVER_LOUPE_VID_TIMER) {
+        clearTimeout(EZ_HOVER_LOUPE_VID_TIMER);
+        EZ_HOVER_LOUPE_VID_TIMER = null;
+    }
     const loupe = document.getElementById("ez-omni-menu-hover-loupe");
     if (!loupe) return;
     loupe.style.display = "none";
     const vid = loupe.querySelector(".ez-loupe-vid");
     if (vid) {
         try { vid.pause(); } catch (e) {}
+        vid.dataset.rawVal = "";
         vid.removeAttribute("src");
+        try { vid.load(); } catch (e) {}
     }
 }
 
 function showEzMenuHoverLoupe(rawVal, anchorRect) {
-    const url = buildEzInputImageUrl(rawVal);
-    if (!url || !anchorRect) {
+    const thumbUrl = buildEzMediaThumbUrl(rawVal, 256);
+    const fullUrl = buildEzInputImageUrl(rawVal);
+    if (!thumbUrl || !anchorRect) {
         hideEzMenuHoverLoupe();
         return;
+    }
+    if (EZ_HOVER_LOUPE_VID_TIMER) {
+        clearTimeout(EZ_HOVER_LOUPE_VID_TIMER);
+        EZ_HOVER_LOUPE_VID_TIMER = null;
     }
     const loupe = getOrCreateEzMenuHoverLoupe();
     const imgEl = loupe.querySelector(".ez-loupe-img");
@@ -720,25 +1014,49 @@ function showEzMenuHoverLoupe(rawVal, anchorRect) {
     const capEl = loupe.querySelector(".ez-loupe-caption");
     const cleanName = String(rawVal).replace(/\s+\[(input|output|temp)\]$/i, "").split(/[\\/]/).pop();
     const isVid = isEzVideoFilename(rawVal) && !isEzImageFilename(rawVal);
-    if (isVid) {
-        imgEl.style.display = "none";
-        vidEl.style.display = "block";
+
+    // Always display crisp disk-cached 256px WebP immediately (<2ms) without spawning video decoders on mouse sweep
+    if (vidEl) {
+        try { vidEl.pause(); } catch (e) {}
+        vidEl.style.display = "none";
         if (vidEl.dataset.rawVal !== rawVal) {
-            vidEl.dataset.rawVal = rawVal;
-            vidEl.src = url;
+            vidEl.dataset.rawVal = "";
+            vidEl.removeAttribute("src");
+            try { vidEl.load(); } catch (e) {}
+        }
+    }
+    imgEl.style.display = "block";
+    if (imgEl.dataset.rawVal !== rawVal) {
+        imgEl.dataset.rawVal = rawVal;
+        imgEl.dataset.ezFb = "";
+        imgEl.onerror = () => {
+            if (!isVid && !imgEl.dataset.ezFb && fullUrl) {
+                imgEl.dataset.ezFb = "1";
+                imgEl.src = fullUrl;
+            }
+        };
+        imgEl.src = thumbUrl;
+    }
+    if (isVid && fullUrl) {
+        const targetVal = rawVal;
+        EZ_HOVER_LOUPE_VID_TIMER = setTimeout(() => {
+            EZ_HOVER_LOUPE_VID_TIMER = null;
+            if (!loupe.isConnected || loupe.style.display === "none" || imgEl.dataset.rawVal !== targetVal) return;
+            vidEl.dataset.rawVal = targetVal;
+            vidEl.onloadeddata = () => {
+                if (vidEl.dataset.rawVal === targetVal && loupe.style.display !== "none") {
+                    imgEl.style.display = "none";
+                    vidEl.style.display = "block";
+                }
+            };
+            vidEl.src = fullUrl;
             try {
                 const p = vidEl.play();
                 if (p && typeof p.catch === "function") p.catch(() => {});
             } catch (e) {}
-        }
-    } else {
-        vidEl.style.display = "none";
-        imgEl.style.display = "block";
-        if (imgEl.dataset.rawVal !== rawVal) {
-            imgEl.dataset.rawVal = rawVal;
-            imgEl.src = url;
-        }
+        }, 160);
     }
+
     const dimTxt = EZ_MEDIA_DIM_CACHE.get(String(rawVal));
     capEl.textContent = dimTxt ? `${dimTxt} · ${cleanName}` : cleanName;
     loupe.style.display = "flex";
@@ -753,146 +1071,590 @@ function showEzMenuHoverLoupe(rawVal, anchorRect) {
     loupe.style.top = `${Math.round(topPos)}px`;
 }
 
+const EZ_IMG_BADGE_SVG = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;display:block;"><rect x="1" y="2" width="14" height="12" rx="2" fill="#0ea5e9" stroke="#cbd5e1" stroke-width="1.2"/><circle cx="5.2" cy="5.6" r="1.4" fill="#fde047"/><path d="M1.8 12.8L5.6 8.6L8.7 11.4L11.3 9.1L14.2 12.8H1.8Z" fill="#4ade80"/></svg>`;
+const EZ_VID_BADGE_SVG = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;display:block;"><rect x="1" y="2.5" width="14" height="11" rx="2" fill="#1e1b4b" stroke="#fbbf24" stroke-width="1.2"/><polygon points="6.5,5.2 11.5,8 6.5,10.8" fill="#fbbf24"/></svg>`;
+
+function ensureEzMediaDropdownStyles() {
+    if (document.getElementById("ez-media-dropdown-styles")) return;
+    const st = document.createElement("style");
+    st.id = "ez-media-dropdown-styles";
+    st.textContent = `
+      .ez-media-menu-surface {
+        background: #17181c !important;
+        border: 1px solid #2e323d !important;
+        border-radius: 8px !important;
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.82) !important;
+      }
+      .ez-media-opt-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        padding: 6px 12px !important;
+        min-height: 54px !important;
+        box-sizing: border-box !important;
+        border-radius: 4px !important;
+        cursor: pointer !important;
+        transition: background-color 90ms ease !important;
+      }
+      .ez-media-opt-row:hover,
+      .ez-media-opt-row.p-focus,
+      .ez-media-opt-row[data-p-focused="true"] {
+        background: rgba(228, 228, 231, 0.20) !important;
+      }
+      .ez-media-opt-row[data-ez-selected="1"] {
+        background: rgba(56, 189, 248, 0.20) !important;
+        box-shadow: inset 3px 0 0 #38bdf8 !important;
+      }
+      .ez-media-opt-row:hover .ez-opt-name-txt,
+      .ez-media-opt-row.p-focus .ez-opt-name-txt {
+        color: #ffffff !important;
+      }
+      .ez-media-opt-row:hover .ez-opt-dim-txt,
+      .ez-media-opt-row.p-focus .ez-opt-dim-txt {
+        color: #e2e8f0 !important;
+      }
+    `;
+    document.head.appendChild(st);
+}
+
+const EZ_DROPDOWN_CONTAINER_SEL = ".litecontextmenu, .p-select-overlay, .p-listbox, .p-contextmenu, .p-tieredmenu, [role='listbox']";
+const EZ_DROPDOWN_ITEM_SEL = ".litemenu-entry, .p-select-option, .p-listbox-option, .p-tieredmenu-item-content, [role='option']";
+
+function extractEzOptionRawValue(entry) {
+    if (!entry) return "";
+    const attrVal = entry.getAttribute("data-value") || entry.getAttribute("aria-label") || "";
+    if (attrVal && attrVal.trim()) return attrVal.trim();
+    if (entry.dataset && entry.dataset.ezRawMediaValue) return entry.dataset.ezRawMediaValue;
+    return String(entry.textContent || "").trim();
+}
+
 function decorateEzMediaContextMenu(menuEl) {
     if (!menuEl || !(menuEl instanceof HTMLElement)) return;
-    const entries = Array.from(menuEl.querySelectorAll(".litemenu-entry"));
+    ensureEzMediaDropdownStyles();
+    const isLiteMenu = menuEl.classList.contains("litecontextmenu");
+    const entries = Array.from(menuEl.querySelectorAll(EZ_DROPDOWN_ITEM_SEL));
     if (!entries.length) return;
-    const activeCtx = (Date.now() - EZ_ACTIVE_MEDIA_PICKER_CTX.ts < 8000) ? EZ_ACTIVE_MEDIA_PICKER_CTX : null;
-    const hasMediaItems = Boolean(activeCtx) || entries.some(el => {
-        const v = String(el.getAttribute("data-value") || el.textContent || "").trim();
+    const activeCtx = (Date.now() - EZ_ACTIVE_MEDIA_PICKER_CTX.ts < 9000) ? EZ_ACTIVE_MEDIA_PICKER_CTX : null;
+    const hasMediaItems = entries.some(el => {
+        if (el.querySelector("img:not(.ez-opt-thumb-img)")) return false;
+        const v = extractEzOptionRawValue(el);
         return isEzImageFilename(v) || isEzVideoFilename(v);
-    });
+    }) || (Boolean(activeCtx) && entries.some(el => extractEzOptionRawValue(el) === "None"));
     if (!hasMediaItems) return;
 
-    menuEl.style.minWidth = "340px";
-    menuEl.style.maxWidth = "520px";
+    const surfaceEl = menuEl.closest(".p-select-overlay, .litecontextmenu") || menuEl;
+    if (surfaceEl instanceof HTMLElement) {
+        surfaceEl.classList.add("ez-media-menu-surface");
+        surfaceEl.style.minWidth = "410px";
+        surfaceEl.style.maxWidth = "580px";
+    }
 
-    if (activeCtx && activeCtx.node && activeCtx.slotName && !menuEl.querySelector(".ez-menu-upload-bar")) {
-        const upBar = document.createElement("div");
-        upBar.className = "ez-menu-upload-bar";
-        upBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 7px;margin-bottom:3px;background:#0b1120;border-bottom:1px solid #1e293b;position:sticky;top:0;z-index:3;";
-        const upBtn = document.createElement("button");
-        upBtn.type = "button";
-        upBtn.textContent = "📂 choose file to upload";
-        upBtn.style.cssText = "width:100%;background:linear-gradient(90deg,#0284c7,#0ea5e9);color:#fff;font-family:monospace;font-weight:bold;font-size:11px;border:1px solid #38bdf8;border-radius:4px;padding:5px 8px;cursor:pointer;text-align:center;";
-        const hiddenPicker = document.createElement("input");
-        hiddenPicker.type = "file";
-        hiddenPicker.style.display = "none";
-        hiddenPicker.accept = activeCtx.slotName === "slot5_reference_video"
-            ? ".mp4,.mkv,.webp,.mov,.webm,.avi,.gif,video/*"
-            : ".png,.jpg,.jpeg,.webp,.bmp,.gif,image/png,image/jpeg,image/webp,image/bmp";
-        upBtn.onclick = (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            hiddenPicker.value = "";
-            hiddenPicker.click();
-        };
-        hiddenPicker.onchange = async (ev) => {
-            ev.stopPropagation();
-            const f = hiddenPicker.files && hiddenPicker.files[0];
-            if (!f) return;
-            await uploadFileToEzNodeSlot(f, activeCtx.node, activeCtx.slotName);
-            hideEzMenuHoverLoupe();
-            try { menuEl.remove(); } catch (e) {}
-        };
-        upBar.appendChild(upBtn);
-        upBar.appendChild(hiddenPicker);
+    if (isLiteMenu) {
         const filterInput = menuEl.querySelector("input");
-        if (filterInput && filterInput.nextSibling) {
-            menuEl.insertBefore(upBar, filterInput.nextSibling);
-        } else if (filterInput) {
-            menuEl.appendChild(upBar);
-        } else {
-            menuEl.insertBefore(upBar, menuEl.firstChild);
+        if (filterInput && !filterInput.dataset.ezFilterBound) {
+            filterInput.dataset.ezFilterBound = "1";
+            const redecorate = () => requestAnimationFrame(() => decorateEzMediaContextMenu(menuEl));
+            filterInput.addEventListener("input", redecorate);
+            filterInput.addEventListener("keyup", redecorate);
         }
     }
 
+    // Clean Body-Reference-style media dropdown: no "choose file to upload" bar inside the menu surface.
+
     const curSelected = activeCtx && activeCtx.widget ? String(activeCtx.widget.value || "") : "";
     for (const entry of entries) {
-        if (entry.dataset.ezThumbDecorated === "1") continue;
-        const rawVal = String(entry.getAttribute("data-value") || entry.textContent || "").trim();
+        if (!(entry instanceof HTMLElement)) continue;
+        if (entry.querySelector("img:not(.ez-opt-thumb-img)")) continue;
+        const rawVal = extractEzOptionRawValue(entry);
         if (!rawVal) continue;
+        if (entry.dataset.ezThumbDecorated === "1" && entry.dataset.ezRawMediaValue === rawVal) continue;
+
         const isNone = rawVal === "None";
         const isImg = !isNone && isEzImageFilename(rawVal);
         const isVid = !isNone && !isImg && isEzVideoFilename(rawVal);
         if (!isNone && !isImg && !isVid) continue;
 
         entry.dataset.ezThumbDecorated = "1";
-        entry.textContent = "";
-        entry.style.cssText += ";display:flex !important;align-items:center !important;gap:9px !important;padding:4px 8px !important;min-height:46px !important;box-sizing:border-box !important;";
-        if (curSelected && rawVal === curSelected) {
-            entry.style.background = "rgba(14, 165, 233, 0.22)";
-            entry.style.borderLeft = "3px solid #22d3ee";
+        entry.dataset.ezRawMediaValue = rawVal;
+        entry.classList.add("ez-media-opt-row");
+        if ((curSelected && rawVal === curSelected) || entry.getAttribute("aria-selected") === "true") {
+            entry.dataset.ezSelected = "1";
+        } else {
+            delete entry.dataset.ezSelected;
         }
 
+        const oldCard = entry.querySelector(":scope > .ez-media-opt-card");
+        if (oldCard) oldCard.remove();
+
+        if (isLiteMenu) {
+            entry.textContent = "";
+        } else {
+            Array.from(entry.childNodes).forEach(ch => {
+                if (ch.nodeType === Node.TEXT_NODE && ch.textContent && ch.textContent.trim()) {
+                    const hiddenSpan = document.createElement("span");
+                    hiddenSpan.style.display = "none";
+                    hiddenSpan.textContent = ch.textContent;
+                    entry.replaceChild(hiddenSpan, ch);
+                } else if (ch instanceof HTMLElement && !ch.classList.contains("ez-media-opt-card")) {
+                    ch.style.display = "none";
+                }
+            });
+        }
+
+        const cardWrap = document.createElement("div");
+        cardWrap.className = "ez-media-opt-card";
+        cardWrap.style.cssText = "display:flex;align-items:center;gap:12px;width:100%;min-width:0;pointer-events:none;";
+
         const thumbBox = document.createElement("div");
-        thumbBox.style.cssText = "width:42px;height:42px;min-width:42px;border-radius:4px;background:#050608;border:1px solid #334155;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;";
+        thumbBox.style.cssText = "width:44px;height:44px;min-width:44px;border-radius:6px;background:#090a0f;border:1px solid rgba(255,255,255,0.13);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;";
         const labelWrap = document.createElement("div");
-        labelWrap.style.cssText = "display:flex;flex-direction:column;min-width:0;flex:1;overflow:hidden;line-height:1.25;";
+        labelWrap.style.cssText = "display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;flex:1;overflow:hidden;";
         const nameSpan = document.createElement("span");
-        nameSpan.style.cssText = "font-size:11.5px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace;";
+        nameSpan.className = "ez-opt-name-txt";
+        nameSpan.style.cssText = "font-size:12.5px;font-weight:500;color:#f4f4f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.25;";
         nameSpan.textContent = rawVal;
-        const subSpan = document.createElement("span");
-        subSpan.style.cssText = "font-size:9.5px;color:#94a3b8;font-family:monospace;";
+        const metaRow = document.createElement("div");
+        metaRow.style.cssText = "display:flex;align-items:center;gap:6px;min-width:0;";
+        const dimSpan = document.createElement("span");
+        dimSpan.className = "ez-opt-dim-txt";
+        dimSpan.style.cssText = "font-size:11px;color:#9ca3af;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;line-height:1.1;";
 
         if (isNone) {
-            thumbBox.innerHTML = `<span style="font-size:14px;color:#64748b;">∅</span>`;
-            subSpan.textContent = "Ingen fil vald (Tom slot)";
-        } else if (isImg) {
+            thumbBox.innerHTML = `<span style="font-size:15px;color:#64748b;">∅</span>`;
+            dimSpan.textContent = ezTr("picker.none_selected", "None (No reference)");
+            metaRow.appendChild(dimSpan);
+        } else if (isImg || isVid) {
+            if (!surfaceEl._ezThumbIO && typeof IntersectionObserver !== "undefined") {
+                surfaceEl._ezThumbIO = new IntersectionObserver((ioEntries, obs) => {
+                    for (const ioE of ioEntries) {
+                        if (!ioE.isIntersecting) continue;
+                        const im = ioE.target;
+                        const pending = im.dataset && im.dataset.ezThumbSrc;
+                        if (pending) {
+                            im.src = pending;
+                            delete im.dataset.ezThumbSrc;
+                        }
+                        obs.unobserve(im);
+                    }
+                }, { root: surfaceEl, rootMargin: "180px 0px" });
+            }
             const tImg = document.createElement("img");
+            tImg.className = "ez-opt-thumb-img";
             tImg.loading = "lazy";
             tImg.decoding = "async";
-            tImg.src = buildEzInputImageUrl(rawVal);
-            tImg.style.cssText = "width:42px;height:42px;object-fit:cover;display:block;";
+            tImg.style.cssText = "width:44px;height:44px;object-fit:cover;display:block;";
+            const thumbUrl = buildEzMediaThumbUrl(rawVal, 96);
+            tImg.onerror = () => {
+                if (isImg && !tImg.dataset.ezFbDone) {
+                    tImg.dataset.ezFbDone = "1";
+                    tImg.src = buildEzInputImageUrl(rawVal);
+                } else {
+                    tImg.style.display = "none";
+                    thumbBox.innerHTML = isVid ? EZ_VID_BADGE_SVG : EZ_IMG_BADGE_SVG;
+                }
+            };
+            if (surfaceEl._ezThumbIO) {
+                tImg.dataset.ezThumbSrc = thumbUrl;
+                surfaceEl._ezThumbIO.observe(tImg);
+            } else {
+                tImg.src = thumbUrl;
+            }
             const cachedDim = EZ_MEDIA_DIM_CACHE.get(rawVal);
-            subSpan.textContent = cachedDim ? `🖼️ ${cachedDim}` : "🖼️ Bildreferens";
-            tImg.onload = () => {
-                if (tImg.naturalWidth > 0 && tImg.naturalHeight > 0) {
-                    const dStr = `${tImg.naturalWidth}×${tImg.naturalHeight}`;
-                    EZ_MEDIA_DIM_CACHE.set(rawVal, dStr);
-                    subSpan.textContent = `🖼️ ${dStr}`;
-                }
-            };
+            metaRow.innerHTML = isVid ? EZ_VID_BADGE_SVG : EZ_IMG_BADGE_SVG;
+            dimSpan.textContent = cachedDim || (isVid ? ezUi("picker.video", "Video") : "…");
+            metaRow.appendChild(dimSpan);
             thumbBox.appendChild(tImg);
-        } else if (isVid) {
-            const tVid = document.createElement("video");
-            tVid.preload = "metadata";
-            tVid.muted = true;
-            tVid.playsInline = true;
-            tVid.src = `${buildEzInputImageUrl(rawVal)}#t=0.1`;
-            tVid.style.cssText = "width:42px;height:42px;object-fit:cover;display:block;";
-            subSpan.textContent = "🎬 Videoreferens";
-            tVid.onloadedmetadata = () => {
-                if (tVid.videoWidth > 0 && tVid.videoHeight > 0) {
-                    const dStr = `${tVid.videoWidth}×${tVid.videoHeight}`;
-                    EZ_MEDIA_DIM_CACHE.set(rawVal, dStr);
-                    subSpan.textContent = `🎬 ${dStr}`;
-                }
-            };
-            thumbBox.appendChild(tVid);
         }
 
         labelWrap.appendChild(nameSpan);
-        labelWrap.appendChild(subSpan);
-        entry.appendChild(thumbBox);
-        entry.appendChild(labelWrap);
+        labelWrap.appendChild(metaRow);
+        cardWrap.appendChild(thumbBox);
+        cardWrap.appendChild(labelWrap);
+        entry.insertBefore(cardWrap, entry.firstChild);
 
-        if (!isNone) {
+        if (!entry.dataset.ezHoverBound) {
+            entry.dataset.ezHoverBound = "1";
             entry.addEventListener("mouseenter", () => {
-                showEzMenuHoverLoupe(rawVal, menuEl.getBoundingClientRect());
+                const curV = entry.dataset.ezRawMediaValue || "";
+                if (curV && curV !== "None") {
+                    showEzMenuHoverLoupe(curV, surfaceEl.getBoundingClientRect());
+                } else {
+                    hideEzMenuHoverLoupe();
+                }
             });
             entry.addEventListener("mouseleave", () => {
                 hideEzMenuHoverLoupe();
             });
-        } else {
-            entry.addEventListener("mouseenter", hideEzMenuHoverLoupe);
         }
     }
+}
+
+let EZ_ACTIVE_THUMB_PICKER_CLEANUP = null;
+
+function closeEzThumbnailMediaPicker() {
+    hideEzMenuHoverLoupe();
+    if (typeof EZ_ACTIVE_THUMB_PICKER_CLEANUP === "function") {
+        const fn = EZ_ACTIVE_THUMB_PICKER_CLEANUP;
+        EZ_ACTIVE_THUMB_PICKER_CLEANUP = null;
+        try { fn(); } catch (e) {}
+    }
+    const existing = document.getElementById("ez-thumb-media-picker-popover");
+    if (existing) existing.remove();
+}
+
+function collectEzMediaPickerChoices(widget, slotName) {
+    const isVidSlot = slotName === "slot5_reference_video";
+    const rawVals = [];
+    const seen = new Set();
+    const pushItem = (v) => {
+        const s = String(v == null ? "" : v).trim();
+        if (!s || seen.has(s)) return;
+        seen.add(s);
+        rawVals.push(s);
+    };
+    pushItem("None");
+    if (widget && widget.options && Array.isArray(widget.options.values)) {
+        for (const v of widget.options.values) pushItem(v);
+    }
+    const liveSet = isVidSlot ? EZ_LIVE_UPLOADED_VIDEOS : EZ_LIVE_UPLOADED_IMAGES;
+    for (const v of liveSet) pushItem(v);
+    const noneFirst = rawVals.filter(v => v === "None");
+    const rest = rawVals.filter(v => v !== "None").sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+    return [...noneFirst, ...rest];
+}
+
+function openEzThumbnailMediaPicker(node, widget, slotName, anchorEvOrRect) {
+    if (!node || !widget) return;
+    closeEzThumbnailMediaPicker();
+    ensureEzMediaDropdownStyles();
+
+    const pop = document.createElement("div");
+    pop.id = "ez-thumb-media-picker-popover";
+    pop.style.cssText = [
+        "position:fixed",
+        "z-index:100040",
+        "width:460px",
+        "max-width:calc(100vw - 20px)",
+        "max-height:min(540px, calc(100vh - 24px))",
+        "background:#17181c",
+        "border:1px solid #2b2e38",
+        "border-radius:8px",
+        "box-shadow:0 20px 50px rgba(0,0,0,0.82)",
+        "display:flex",
+        "flex-direction:column",
+        "overflow:hidden",
+        "font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif"
+    ].join(";");
+
+    const headerWrap = document.createElement("div");
+    headerWrap.style.cssText = "padding:6px 6px 5px 6px;background:#17181c;border-bottom:1px solid #23252e;flex-shrink:0;";
+    const filterInput = document.createElement("input");
+    filterInput.type = "text";
+    filterInput.placeholder = "Filter list";
+    if (EZ_ACTIVE_LOCALE !== "EN") {
+        filterInput.placeholder = ezTr("picker.filter_placeholder", "Filter list");
+    }
+    filterInput.autocomplete = "off";
+    filterInput.spellcheck = false;
+    filterInput.style.cssText = "width:100%;box-sizing:border-box;background:#121317;color:#f4f4f5;border:1.5px solid #e4e4e7;border-radius:5px;padding:6px 10px;font-size:13px;outline:none;";
+    headerWrap.appendChild(filterInput);
+
+    const listWrap = document.createElement("div");
+    listWrap.style.cssText = "overflow-y:auto;overflow-x:hidden;flex:1;padding:4px 0;overscroll-behavior:contain;";
+    listWrap.addEventListener("wheel", (wEv) => { wEv.stopPropagation(); }, { passive: true });
+
+    pop.appendChild(headerWrap);
+    pop.appendChild(listWrap);
+    document.body.appendChild(pop);
+
+    let ax = 120;
+    let ay = 120;
+    if (anchorEvOrRect && typeof anchorEvOrRect.clientX === "number") {
+        ax = anchorEvOrRect.clientX;
+        ay = anchorEvOrRect.clientY + 8;
+    } else if (anchorEvOrRect && typeof anchorEvOrRect.left === "number") {
+        ax = anchorEvOrRect.left;
+        ay = anchorEvOrRect.bottom + 4;
+    }
+    const placePopover = () => {
+        const rect = pop.getBoundingClientRect();
+        const pw = rect.width || 460;
+        const ph = rect.height || 420;
+        const left = Math.max(10, Math.min(window.innerWidth - pw - 10, ax));
+        const top = (ay + ph > window.innerHeight - 10)
+            ? Math.max(10, ay - ph - 26)
+            : Math.max(10, ay);
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+    };
+
+    let activeIdx = 0;
+    let visibleChoices = [];
+    let lastRenderedSig = "";
+    let thumbObserver = null;
+
+    const disconnectThumbObserver = () => {
+        if (thumbObserver) {
+            try { thumbObserver.disconnect(); } catch (e) {}
+            thumbObserver = null;
+        }
+    };
+
+    const highlightActiveRow = () => {
+        const curVal = String(widget.value || "None");
+        const children = listWrap.children;
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            if (ch instanceof HTMLElement) {
+                ch.style.background = i === activeIdx
+                    ? "#24262d"
+                    : (visibleChoices[i] === curVal ? "rgba(56,189,248,0.10)" : "transparent");
+            }
+        }
+    };
+
+    const refreshVisibleDimLabels = () => {
+        const children = listWrap.children;
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            if (!(ch instanceof HTMLElement)) continue;
+            const rv = ch.dataset.rawVal || "";
+            if (!rv || rv === "None") continue;
+            const cachedD = EZ_MEDIA_DIM_CACHE.get(rv);
+            if (!cachedD) continue;
+            const dEl = ch.querySelector(".ez-picker-dim-lbl");
+            if (dEl && dEl.textContent !== cachedD) dEl.textContent = cachedD;
+        }
+    };
+
+    const commitChoice = (chosenVal) => {
+        closeEzThumbnailMediaPicker();
+        if (typeof node._ezSetOmniSlotValue === "function" && EZ_OMNI_ALL_SLOT_NAMES.includes(slotName)) {
+            node._ezSetOmniSlotValue(slotName, chosenVal);
+        } else {
+            if (widget.options && Array.isArray(widget.options.values) && chosenVal && !widget.options.values.includes(chosenVal)) {
+                widget.options.values.push(chosenVal);
+            }
+            widget.value = chosenVal;
+            if (typeof widget.callback === "function") {
+                try { widget.callback(chosenVal); } catch (e) {}
+            }
+            if (typeof node._ezRefreshCanvasIngestPreview === "function") {
+                node._ezRefreshCanvasIngestPreview();
+            }
+        }
+        if (slotName === "source_image" && chosenVal && chosenVal !== "None" && Array.isArray(node.widgets)) {
+            const wGen = node.widgets.find(x => x && x.name === "generation_mode");
+            if (wGen && wGen.options && Array.isArray(wGen.options.values)) {
+                const i2iOpt = wGen.options.values.find(v => String(v).toUpperCase().startsWith("I2I"));
+                if (i2iOpt) wGen.value = i2iOpt;
+            }
+        }
+        if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+    };
+
+    const renderRows = (forceRebuild = false) => {
+        const q = String(filterInput.value || "").trim().toLowerCase();
+        const allChoices = collectEzMediaPickerChoices(widget, slotName);
+        visibleChoices = q ? allChoices.filter(v => v.toLowerCase().includes(q)) : allChoices;
+        const curVal = String(widget.value || "None");
+        const sig = `${q}||${curVal}||${visibleChoices.length}||${visibleChoices[0] || ""}||${visibleChoices[visibleChoices.length - 1] || ""}`;
+        if (!forceRebuild && sig === lastRenderedSig) {
+            refreshVisibleDimLabels();
+            highlightActiveRow();
+            return;
+        }
+        lastRenderedSig = sig;
+        if (!q) {
+            const curPos = visibleChoices.indexOf(curVal);
+            if (curPos >= 0) activeIdx = curPos;
+        }
+        if (activeIdx >= visibleChoices.length) activeIdx = Math.max(0, visibleChoices.length - 1);
+
+        disconnectThumbObserver();
+        listWrap.innerHTML = "";
+        if (!visibleChoices.length) {
+            const emptyRow = document.createElement("div");
+            emptyRow.style.cssText = "padding:18px 14px;color:#71717a;font-size:12.5px;text-align:center;";
+            emptyRow.textContent = ezTr("picker.empty_list", "No matching files in ComfyUI/input");
+            listWrap.appendChild(emptyRow);
+            return;
+        }
+
+        if (typeof IntersectionObserver !== "undefined") {
+            thumbObserver = new IntersectionObserver((ioEntries, obs) => {
+                for (const ioE of ioEntries) {
+                    if (!ioE.isIntersecting) continue;
+                    const im = ioE.target;
+                    const pending = im.dataset && im.dataset.ezThumbSrc;
+                    if (pending) {
+                        im.src = pending;
+                        delete im.dataset.ezThumbSrc;
+                    }
+                    obs.unobserve(im);
+                }
+            }, { root: listWrap, rootMargin: "180px 0px" });
+        }
+
+        const frag = document.createDocumentFragment();
+        visibleChoices.forEach((rawVal, idx) => {
+            const row = document.createElement("div");
+            const isSelected = rawVal === curVal;
+            const isActive = idx === activeIdx;
+            row.dataset.idx = String(idx);
+            row.dataset.rawVal = rawVal;
+            row.style.cssText = [
+                "display:flex",
+                "align-items:center",
+                "gap:12px",
+                "padding:6px 12px",
+                "cursor:pointer",
+                "user-select:none",
+                `background:${isActive ? "#24262d" : (isSelected ? "rgba(56,189,248,0.10)" : "transparent")}`,
+                "transition:background 0.08s ease"
+            ].join(";");
+
+            const thumbBox = document.createElement("div");
+            thumbBox.style.cssText = "width:48px;height:48px;min-width:48px;border-radius:7px;background:#0d0e12;border:1px solid rgba(255,255,255,0.10);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;";
+
+            const infoCol = document.createElement("div");
+            infoCol.style.cssText = "display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;flex:1;overflow:hidden;";
+
+            const nameSpan = document.createElement("div");
+            nameSpan.style.cssText = "font-size:13px;font-weight:500;color:#f4f4f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;";
+            nameSpan.textContent = rawVal;
+
+            const metaRow = document.createElement("div");
+            metaRow.style.cssText = "display:flex;align-items:center;gap:6px;min-width:0;";
+
+            const dimSpan = document.createElement("span");
+            dimSpan.className = "ez-picker-dim-lbl";
+            dimSpan.style.cssText = "font-size:11.5px;color:#9ca3af;font-variant-numeric:tabular-nums;line-height:1.1;";
+
+            const isNone = rawVal === "None";
+            const isImg = !isNone && isEzImageFilename(rawVal);
+            const isVid = !isNone && !isImg && isEzVideoFilename(rawVal);
+
+            if (isNone) {
+                thumbBox.innerHTML = `<span style="font-size:16px;color:#71717a;">∅</span>`;
+                dimSpan.textContent = ezTr("picker.none_selected", "None (No reference)");
+                metaRow.appendChild(dimSpan);
+            } else if (isImg || isVid) {
+                const tImg = document.createElement("img");
+                tImg.loading = "lazy";
+                tImg.decoding = "async";
+                tImg.style.cssText = "width:48px;height:48px;object-fit:cover;display:block;";
+                const thumbUrl = buildEzMediaThumbUrl(rawVal, 96);
+                tImg.onerror = () => {
+                    if (isImg && !tImg.dataset.ezFbDone) {
+                        tImg.dataset.ezFbDone = "1";
+                        tImg.src = buildEzInputImageUrl(rawVal);
+                    } else {
+                        tImg.style.display = "none";
+                        thumbBox.innerHTML = isVid ? EZ_VID_BADGE_SVG : EZ_IMG_BADGE_SVG;
+                    }
+                };
+                if (thumbObserver) {
+                    tImg.dataset.ezThumbSrc = thumbUrl;
+                    thumbObserver.observe(tImg);
+                } else {
+                    tImg.src = thumbUrl;
+                }
+                metaRow.innerHTML = isVid ? EZ_VID_BADGE_SVG : EZ_IMG_BADGE_SVG;
+                const cachedDim = EZ_MEDIA_DIM_CACHE.get(rawVal);
+                dimSpan.textContent = cachedDim || (isVid ? ezUi("picker.video", "Video") : "…");
+                metaRow.appendChild(dimSpan);
+                thumbBox.appendChild(tImg);
+            } else {
+                thumbBox.innerHTML = `<span style="font-size:14px;color:#9ca3af;">📄</span>`;
+                dimSpan.textContent = ezUi("picker.media_file", "Media file");
+                metaRow.appendChild(dimSpan);
+            }
+
+            infoCol.appendChild(nameSpan);
+            infoCol.appendChild(metaRow);
+            row.appendChild(thumbBox);
+            row.appendChild(infoCol);
+
+            row.addEventListener("mouseenter", () => {
+                activeIdx = idx;
+                highlightActiveRow();
+                if (!isNone) showEzMenuHoverLoupe(rawVal, pop.getBoundingClientRect());
+                else hideEzMenuHoverLoupe();
+            });
+            row.addEventListener("mouseleave", () => hideEzMenuHoverLoupe());
+            row.addEventListener("mousedown", (mEv) => {
+                mEv.preventDefault();
+                mEv.stopPropagation();
+                commitChoice(rawVal);
+            });
+            frag.appendChild(row);
+        });
+        listWrap.appendChild(frag);
+    };
+
+    filterInput.addEventListener("input", () => {
+        activeIdx = 0;
+        renderRows(true);
+    });
+    filterInput.addEventListener("keydown", (kEv) => {
+        if (kEv.key === "Escape") {
+            kEv.preventDefault();
+            kEv.stopPropagation();
+            closeEzThumbnailMediaPicker();
+        } else if (kEv.key === "ArrowDown") {
+            kEv.preventDefault();
+            if (visibleChoices.length > 0) {
+                activeIdx = (activeIdx + 1) % visibleChoices.length;
+                highlightActiveRow();
+                const actEl = listWrap.querySelector(`[data-idx="${activeIdx}"]`);
+                if (actEl && actEl.scrollIntoView) actEl.scrollIntoView({ block: "nearest" });
+            }
+        } else if (kEv.key === "ArrowUp") {
+            kEv.preventDefault();
+            if (visibleChoices.length > 0) {
+                activeIdx = (activeIdx - 1 + visibleChoices.length) % visibleChoices.length;
+                highlightActiveRow();
+                const actEl = listWrap.querySelector(`[data-idx="${activeIdx}"]`);
+                if (actEl && actEl.scrollIntoView) actEl.scrollIntoView({ block: "nearest" });
+            }
+        } else if (kEv.key === "Enter") {
+            kEv.preventDefault();
+            if (visibleChoices[activeIdx] !== undefined) {
+                commitChoice(visibleChoices[activeIdx]);
+            }
+        }
+    });
+
+    const onOutsidePointer = (pEv) => {
+        if (!pop.contains(pEv.target)) {
+            closeEzThumbnailMediaPicker();
+        }
+    };
+    setTimeout(() => document.addEventListener("pointerdown", onOutsidePointer, true), 15);
+    EZ_ACTIVE_THUMB_PICKER_CLEANUP = () => {
+        disconnectThumbObserver();
+        document.removeEventListener("pointerdown", onOutsidePointer, true);
+    };
+
+    renderRows(true);
+    placePopover();
+    requestAnimationFrame(() => {
+        placePopover();
+        filterInput.focus();
+        const selEl = listWrap.querySelector(`[data-idx="${activeIdx}"]`);
+        if (selEl && selEl.scrollIntoView) selEl.scrollIntoView({ block: "nearest" });
+    });
+
+    syncEzLiveInputMediaFromServer(false).then(() => {
+        if (pop.isConnected) renderRows(false);
+    }).catch(() => {});
 }
 
 function installEzGlobalMediaSyncAndThumbnailMenu() {
     if (window._ezGlobalMediaSyncInstalled) return;
     window._ezGlobalMediaSyncInstalled = true;
+    ensureEzMediaDropdownStyles();
 
     if (api && typeof api.fetchApi === "function" && !api._ezUploadSyncWrapped) {
         api._ezUploadSyncWrapped = true;
@@ -905,6 +1667,7 @@ function installEzGlobalMediaSyncAndThumbnailMenu() {
                         if (data && data.name) {
                             const uploadedPath = data.subfolder ? `${data.subfolder}/${data.name}` : data.name;
                             broadcastEzUploadedMediaToGraph(uploadedPath);
+                            syncEzLiveInputMediaFromServer(true);
                         }
                     }).catch(() => {});
                 }
@@ -919,7 +1682,10 @@ function installEzGlobalMediaSyncAndThumbnailMenu() {
 
     document.addEventListener("pointerdown", (ev) => {
         try {
-            if (!ev.target || !(ev.target instanceof HTMLElement) || !ev.target.closest(".litecontextmenu")) {
+            if (ev.button !== 0) return;
+            const tgt = ev.target instanceof HTMLElement ? ev.target : null;
+            if (tgt && tgt.closest("#ez-thumb-media-picker-popover")) return;
+            if (!tgt || !tgt.closest(EZ_DROPDOWN_CONTAINER_SEL)) {
                 hideEzMenuHoverLoupe();
             }
             const cv = app && app.canvas;
@@ -929,36 +1695,81 @@ function installEzGlobalMediaSyncAndThumbnailMenu() {
             const is13 = (bType === "EZCinematrixOmniReferenceLoader" || bType === "EZ_13_Cinematrix_Omni_Reference_Loader");
             const is01 = (bType === "EZCinematrixCanvasIngest");
             if (!is13 && !is01) return;
-            syncEzLiveInputMediaFromServer(false);
-            if (cv.graph_mouse && Array.isArray(n.pos)) {
+            const slotCandidates = is13 ? EZ_OMNI_ALL_SLOT_NAMES : ["source_image"];
+            if (tgt) {
+                const domSlotEl = tgt.closest("[data-widget-name]");
+                const domSlotName = domSlotEl ? String(domSlotEl.getAttribute("data-widget-name") || "") : "";
+                if (domSlotName && slotCandidates.includes(domSlotName)) {
+                    const wDom = n.widgets.find(x => x && x.name === domSlotName);
+                    if (wDom) {
+                        EZ_ACTIVE_MEDIA_PICKER_CTX = { node: n, widget: wDom, slotName: domSlotName, ts: Date.now() };
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        openEzThumbnailMediaPicker(n, wDom, domSlotName, domSlotEl.getBoundingClientRect());
+                        return;
+                    }
+                }
+            }
+            if (cv.graph_mouse && Array.isArray(n.pos) && (!tgt || tgt.tagName === "CANVAS")) {
+                const localX = cv.graph_mouse[0] - n.pos[0];
                 const localY = cv.graph_mouse[1] - n.pos[1];
-                const slotCandidates = is13 ? EZ_OMNI_ALL_SLOT_NAMES : ["source_image"];
-                for (const sName of slotCandidates) {
-                    const w = n.widgets.find(x => x && x.name === sName);
-                    if (w && typeof w.last_y === "number" && localY >= w.last_y - 2 && localY <= w.last_y + 24) {
-                        EZ_ACTIVE_MEDIA_PICKER_CTX = { node: n, widget: w, slotName: sName, ts: Date.now() };
-                        break;
+                const nodeW = Array.isArray(n.size) ? n.size[0] : 420;
+                if (localX >= 8 && localX <= nodeW - 8) {
+                    for (const sName of slotCandidates) {
+                        const w = n.widgets.find(x => x && x.name === sName);
+                        if (w && typeof w.last_y === "number" && localY >= w.last_y - 2 && localY <= w.last_y + 22) {
+                            EZ_ACTIVE_MEDIA_PICKER_CTX = { node: n, widget: w, slotName: sName, ts: Date.now() };
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            openEzThumbnailMediaPicker(n, w, sName, ev);
+                            return;
+                        }
                     }
                 }
             }
         } catch (e) {}
     }, true);
 
+    let rafPendingMenus = new Set();
+    let rafScheduled = false;
+    const flushPendingMenus = () => {
+        rafScheduled = false;
+        const batch = Array.from(rafPendingMenus);
+        rafPendingMenus.clear();
+        for (const mEl of batch) {
+            if (mEl && mEl.isConnected) decorateEzMediaContextMenu(mEl);
+        }
+    };
+    const queueMenuDecorate = (el) => {
+        if (!el || !(el instanceof HTMLElement)) return;
+        rafPendingMenus.add(el);
+        if (!rafScheduled) {
+            rafScheduled = true;
+            requestAnimationFrame(flushPendingMenus);
+        }
+    };
+
     const obs = new MutationObserver((mutations) => {
         let checkClose = false;
         for (const m of mutations) {
+            if (m.target instanceof HTMLElement) {
+                const parentMenu = m.target.closest && m.target.closest(EZ_DROPDOWN_CONTAINER_SEL);
+                if (parentMenu) queueMenuDecorate(parentMenu);
+            }
             for (const added of m.addedNodes) {
                 if (!(added instanceof HTMLElement)) continue;
-                const menu = added.classList.contains("litecontextmenu")
+                const directMenu = (added.matches && added.matches(EZ_DROPDOWN_CONTAINER_SEL))
                     ? added
-                    : (added.closest && added.closest(".litecontextmenu")) || (added.querySelector && added.querySelector(".litecontextmenu"));
-                if (menu) {
-                    decorateEzMediaContextMenu(menu);
+                    : (added.closest && added.closest(EZ_DROPDOWN_CONTAINER_SEL));
+                if (directMenu) {
+                    queueMenuDecorate(directMenu);
+                } else if (added.querySelectorAll) {
+                    added.querySelectorAll(EZ_DROPDOWN_CONTAINER_SEL).forEach(queueMenuDecorate);
                 }
             }
             if (m.removedNodes && m.removedNodes.length > 0) checkClose = true;
         }
-        if (checkClose && !document.querySelector(".litecontextmenu")) {
+        if (checkClose && !document.querySelector(EZ_DROPDOWN_CONTAINER_SEL)) {
             hideEzMenuHoverLoupe();
         }
     });
@@ -979,64 +1790,64 @@ function mountEzOmniReferencePreviewStrip(node) {
     wrap.innerHTML = `
       <div class="ez-omni-s1-card" style="display:flex;flex-direction:column;align-items:center;background:#050608;border:1px solid #1e293b;border-radius:5px;padding:4px;position:relative;">
         <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;padding:0 2px;gap:4px;">
-          <span style="font-size:9.5px;color:#22d3ee;font-weight:bold;">🎯 [1] HUVUDBILD / MASTER COMPOSITE</span>
+          <span class="ez-omni-s1-badge" style="font-size:9.5px;color:#22d3ee;font-weight:bold;"></span>
           <div style="display:flex;align-items:center;gap:4px;">
             <span class="ez-omni-s1-dim" style="font-size:9px;color:#94a3b8;">—</span>
-            <button class="ez-omni-up-btn" data-slot="slot1_master_image" title="choose file to upload — [1] Huvudbild" style="background:#0369a1;color:#f8fafc;border:1px solid #38bdf8;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;font-family:monospace;">📂 Upload</button>
-            <button class="ez-omni-clr-btn" data-slot="slot1_master_image" title="Rensa [1] Huvudbild (None)" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:1px 4px;font-size:8.5px;cursor:pointer;">✕</button>
+            <button class="ez-omni-up-btn ez-omni-s1-up" data-slot="slot1_master_image" style="background:#0369a1;color:#f8fafc;border:1px solid #38bdf8;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;font-family:monospace;"></button>
+            <button class="ez-omni-clr-btn" data-slot="slot1_master_image" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:1px 4px;font-size:8.5px;cursor:pointer;">✕</button>
           </div>
         </div>
-        <img class="ez-omni-s1-img" style="width:100%;max-height:220px;object-fit:contain;background:#000;border-radius:4px;display:none;cursor:pointer;" title="Klicka för att välja / ladda upp ny bild till [1] Huvudbild" />
-        <div class="ez-omni-s1-empty" style="height:110px;width:100%;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:4px;color:#64748b;font-size:10px;cursor:pointer;text-align:center;">+ Klicka här eller på choose file to upload ([1] Huvudbild)</div>
+        <img class="ez-omni-s1-img" style="width:100%;max-height:220px;object-fit:contain;background:#000;border-radius:4px;display:none;cursor:pointer;" />
+        <div class="ez-omni-s1-empty" style="height:110px;width:100%;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:4px;color:#64748b;font-size:10px;cursor:pointer;text-align:center;padding:4px;box-sizing:border-box;"></div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;">
         <div class="ez-omni-subcard" data-slot="slot2_person_image" style="background:#050608;border:1px solid #1e293b;border-radius:5px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;">
           <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:8px;color:#c084fc;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">👤 [2] PERSON</span>
+            <span class="ez-omni-s2-badge" style="font-size:8px;color:#c084fc;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
             <div style="display:flex;gap:2px;">
-              <button class="ez-omni-up-btn" data-slot="slot2_person_image" title="Ladda upp bild till [2] Person" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
-              <button class="ez-omni-clr-btn" data-slot="slot2_person_image" title="Rensa [2] Person (None)" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
+              <button class="ez-omni-up-btn" data-slot="slot2_person_image" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
+              <button class="ez-omni-clr-btn" data-slot="slot2_person_image" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
             </div>
           </div>
-          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" title="Klicka för att ladda upp ny bild till [2] Person" />
-          <div class="ez-omni-sub-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;">+ Välj / Ladda<br/>Person</div>
+          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" />
+          <div class="ez-omni-sub-empty ez-omni-s2-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;white-space:pre-line;"></div>
           <div class="ez-omni-sub-meta" style="font-size:7.5px;color:#94a3b8;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">None</div>
         </div>
         <div class="ez-omni-subcard" data-slot="slot3_clothing_image" style="background:#050608;border:1px solid #1e293b;border-radius:5px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;">
           <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:8px;color:#38bdf8;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">👗 [3] KLÄDER</span>
+            <span class="ez-omni-s3-badge" style="font-size:8px;color:#38bdf8;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
             <div style="display:flex;gap:2px;">
-              <button class="ez-omni-up-btn" data-slot="slot3_clothing_image" title="Ladda upp bild till [3] Kläder" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
-              <button class="ez-omni-clr-btn" data-slot="slot3_clothing_image" title="Rensa [3] Kläder (None)" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
+              <button class="ez-omni-up-btn" data-slot="slot3_clothing_image" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
+              <button class="ez-omni-clr-btn" data-slot="slot3_clothing_image" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
             </div>
           </div>
-          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" title="Klicka för att ladda upp ny bild till [3] Kläder" />
-          <div class="ez-omni-sub-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;">+ Välj / Ladda<br/>Kläder</div>
+          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" />
+          <div class="ez-omni-sub-empty ez-omni-s3-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;white-space:pre-line;"></div>
           <div class="ez-omni-sub-meta" style="font-size:7.5px;color:#94a3b8;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">None</div>
         </div>
         <div class="ez-omni-subcard" data-slot="slot4_background_image" style="background:#050608;border:1px solid #1e293b;border-radius:5px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;">
           <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:8px;color:#34d399;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🌆 [4] BAKGRUND</span>
+            <span class="ez-omni-s4-badge" style="font-size:8px;color:#34d399;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
             <div style="display:flex;gap:2px;">
-              <button class="ez-omni-up-btn" data-slot="slot4_background_image" title="Ladda upp bild till [4] Bakgrund" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
-              <button class="ez-omni-clr-btn" data-slot="slot4_background_image" title="Rensa [4] Bakgrund (None)" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
+              <button class="ez-omni-up-btn" data-slot="slot4_background_image" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
+              <button class="ez-omni-clr-btn" data-slot="slot4_background_image" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
             </div>
           </div>
-          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" title="Klicka för att ladda upp ny bild till [4] Bakgrund" />
-          <div class="ez-omni-sub-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;">+ Välj / Ladda<br/>Bakgrund</div>
+          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" />
+          <div class="ez-omni-sub-empty ez-omni-s4-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;white-space:pre-line;"></div>
           <div class="ez-omni-sub-meta" style="font-size:7.5px;color:#94a3b8;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">None</div>
         </div>
         <div class="ez-omni-subcard" data-slot="slot5_reference_video" data-kind="video" style="background:#050608;border:1px solid #1e293b;border-radius:5px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;">
           <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:8px;color:#fbbf24;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎬 [5] VIDEO</span>
+            <span class="ez-omni-s5-badge" style="font-size:8px;color:#fbbf24;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
             <div style="display:flex;gap:2px;">
-              <button class="ez-omni-up-btn" data-slot="slot5_reference_video" title="Ladda upp video till [5] Referensvideo" style="background:#1e293b;color:#fbbf24;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
-              <button class="ez-omni-clr-btn" data-slot="slot5_reference_video" title="Rensa [5] Referensvideo (None)" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
+              <button class="ez-omni-up-btn" data-slot="slot5_reference_video" style="background:#1e293b;color:#fbbf24;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">📂</button>
+              <button class="ez-omni-clr-btn" data-slot="slot5_reference_video" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:0 3px;font-size:8px;cursor:pointer;">✕</button>
             </div>
           </div>
-          <video class="ez-omni-sub-vid" muted loop autoplay playsinline style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" title="Klicka för att ladda upp ny video (.mp4, .mkv, .webp) till [5] Referensvideo"></video>
-          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" title="Klicka för att ladda upp ny video/WebP/GIF till [5] Referensvideo" />
-          <div class="ez-omni-sub-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;">+ Välj / Ladda<br/>MP4 · MKV · WEBP</div>
+          <video class="ez-omni-sub-vid" muted loop autoplay playsinline style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;"></video>
+          <img class="ez-omni-sub-img" style="width:100%;height:86px;object-fit:contain;background:#000;border-radius:3px;display:none;cursor:pointer;" />
+          <div class="ez-omni-sub-empty ez-omni-s5-empty" style="width:100%;height:86px;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:3px;color:#475569;font-size:8px;text-align:center;cursor:pointer;white-space:pre-line;"></div>
           <div class="ez-omni-sub-meta" style="font-size:7.5px;color:#94a3b8;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">None</div>
         </div>
       </div>
@@ -1050,6 +1861,30 @@ function mountEzOmniReferencePreviewStrip(node) {
     const s1Dim = wrap.querySelector(".ez-omni-s1-dim");
     const fileInput = wrap.querySelector(".ez-omni-hidden-file");
     let pendingUploadSlot = "slot1_master_image";
+
+    const applyOmniLocaleStrings = () => {
+        const setTxt = (sel, txt) => { const el = wrap.querySelector(sel); if (el) el.textContent = txt; };
+        setTxt(".ez-omni-s1-badge", `🎯 ${ezTr("omni.slot1_badge", "[1] MAIN IMAGE // MASTER COMPOSITE")}`);
+        setTxt(".ez-omni-s2-badge", `👤 ${ezTr("omni.slot2_badge", "[2] PERSON")}`);
+        setTxt(".ez-omni-s3-badge", `👗 ${ezTr("omni.slot3_badge", "[3] CLOTHING")}`);
+        setTxt(".ez-omni-s4-badge", `🌆 ${ezTr("omni.slot4_badge", "[4] BACKGROUND")}`);
+        setTxt(".ez-omni-s5-badge", `🎬 ${ezTr("omni.slot5_badge", "[5] VIDEO")}`);
+        setTxt(".ez-omni-s1-up", ezTr("omni.upload_btn", "📂 Upload"));
+        setTxt(".ez-omni-s1-empty", ezTr("omni.empty_slot1", "+ Click here or select an image above"));
+        setTxt(".ez-omni-s2-empty", ezTr("omni.empty_person", "+ Select / Load\nPerson"));
+        setTxt(".ez-omni-s3-empty", ezTr("omni.empty_clothing", "+ Select / Load\nClothing"));
+        setTxt(".ez-omni-s4-empty", ezTr("omni.empty_background", "+ Select / Load\nBackground"));
+        setTxt(".ez-omni-s5-empty", ezTr("omni.empty_video", "+ Select / Load\nMP4 / MOV / WEBP"));
+        const upTip = ezUi("omni.upload_tip", "Upload file to slot");
+        const clrTip = ezUi("omni.clear_tip", "Clear slot (None)");
+        const pickTip = ezUi("omni.pick_tip", "Click to pick or upload media");
+        wrap.querySelectorAll(".ez-omni-up-btn").forEach(b => { b.title = upTip; });
+        wrap.querySelectorAll(".ez-omni-clr-btn").forEach(b => { b.title = clrTip; });
+        if (s1Img) s1Img.title = pickTip;
+        wrap.querySelectorAll(".ez-omni-sub-img, .ez-omni-sub-vid").forEach(el => { el.title = pickTip; });
+    };
+    node._ezRefreshOmniLocale = applyOmniLocaleStrings;
+    applyOmniLocaleStrings();
 
     s1Img.onload = () => {
         s1Dim.textContent = `${s1Img.naturalWidth} × ${s1Img.naturalHeight}`;
@@ -1100,35 +1935,7 @@ function mountEzOmniReferencePreviewStrip(node) {
 
     const ensureAndOrderOmniSlotWidgets = () => {
         if (!Array.isArray(node.widgets) || typeof node.addWidget !== "function") return;
-        for (const spec of EZ_OMNI_UPLOAD_BTN_SPECS) {
-            let btnW = node.widgets.find(x => x && x.name === spec.btnName);
-            if (!btnW) {
-                btnW = node.addWidget("button", spec.label, null, () => {
-                    triggerUploadForSlot(spec.slot);
-                });
-                if (btnW) {
-                    btnW.name = spec.btnName;
-                    btnW.label = spec.label;
-                }
-            }
-            if (btnW) {
-                btnW.serialize = false;
-                btnW.options = Object.assign({}, btnW.options || {}, { serialize: false });
-            }
-        }
-        for (const w of node.widgets) {
-            if (w && w.name === "upload" && w.type === "button") {
-                w.serialize = false;
-                w.options = Object.assign({}, w.options || {}, { serialize: false });
-                w.callback = () => triggerUploadForSlot("slot1_master_image");
-            }
-        }
-        const btnBySlot = new Map();
-        for (const spec of EZ_OMNI_UPLOAD_BTN_SPECS) {
-            const bw = node.widgets.find(x => x && x.name === spec.btnName);
-            if (bw) btnBySlot.set(spec.slot, bw);
-        }
-        const btnSet = new Set(btnBySlot.values());
+        const legacyBtnNames = new Set(EZ_OMNI_UPLOAD_BTN_SPECS.map(s => s.btnName));
         let dockW = node.widgets.find(x => x && x.name === "ez_omni_ref_preview_dock");
         if (!dockW && typeof node.addDOMWidget === "function") {
             dockW = node.addDOMWidget("ez_omni_ref_preview_dock", "div", wrap, { serialize: false, hideOnZoom: false });
@@ -1140,11 +1947,8 @@ function mountEzOmniReferencePreviewStrip(node) {
         }
         const reordered = [];
         for (const w of node.widgets) {
-            if (!w || btnSet.has(w) || w === dockW || (w.name === "upload" && w.type === "button")) continue;
+            if (!w || w === dockW || legacyBtnNames.has(w.name) || (w.name === "upload" && w.type === "button")) continue;
             reordered.push(w);
-            if (btnBySlot.has(w.name)) {
-                reordered.push(btnBySlot.get(w.name));
-            }
         }
         if (dockW) reordered.push(dockW);
         node.widgets = reordered;
@@ -1243,8 +2047,17 @@ function mountEzOmniReferencePreviewStrip(node) {
 
     node._ezRefreshOmniPreviews = refreshOmniPreviews;
 
-    if (s1Img) s1Img.onclick = () => triggerUploadForSlot("slot1_master_image");
-    if (s1Empty) s1Empty.onclick = () => triggerUploadForSlot("slot1_master_image");
+    const openOmniSlotPicker = (ev, slotKey) => {
+        if (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+        }
+        const w = Array.isArray(node.widgets) ? node.widgets.find(x => x && x.name === slotKey) : null;
+        if (w) openEzThumbnailMediaPicker(node, w, slotKey, ev);
+    };
+
+    if (s1Img) s1Img.onclick = (ev) => openOmniSlotPicker(ev, "slot1_master_image");
+    if (s1Empty) s1Empty.onclick = (ev) => openOmniSlotPicker(ev, "slot1_master_image");
 
     wrap.querySelectorAll(".ez-omni-up-btn").forEach(btn => {
         btn.onclick = (e) => {
@@ -1263,9 +2076,9 @@ function mountEzOmniReferencePreviewStrip(node) {
         const vidEl = card.querySelector(".ez-omni-sub-vid");
         const imgEl = card.querySelector(".ez-omni-sub-img");
         const emptyEl = card.querySelector(".ez-omni-sub-empty");
-        if (vidEl) vidEl.onclick = () => triggerUploadForSlot(slotKey);
-        if (imgEl) imgEl.onclick = () => triggerUploadForSlot(slotKey);
-        if (emptyEl) emptyEl.onclick = () => triggerUploadForSlot(slotKey);
+        if (vidEl) vidEl.onclick = (ev) => openOmniSlotPicker(ev, slotKey);
+        if (imgEl) imgEl.onclick = (ev) => openOmniSlotPicker(ev, slotKey);
+        if (emptyEl) emptyEl.onclick = (ev) => openOmniSlotPicker(ev, slotKey);
     });
 
     fileInput.onchange = async () => {
@@ -1298,6 +2111,186 @@ function mountEzOmniReferencePreviewStrip(node) {
     };
     syncEzLiveInputMediaFromServer(false);
     refreshOmniPreviews();
+}
+
+function mountEzCanvasIngestPreviewCard(node) {
+    if (!node) return;
+    if (node._ezCanvas01PreviewDom) {
+        if (typeof node._ezRefreshCanvasIngestPreview === "function") node._ezRefreshCanvasIngestPreview();
+        return;
+    }
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "background:#08090d;border:1px solid rgba(56,189,248,0.32);border-radius:6px;padding:6px;margin-top:4px;font-family:monospace;color:#e2e8f0;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;width:100%;";
+    wrap.innerHTML = `
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:4px;">
+        <span class="ez-c01-title" style="font-size:9.5px;color:#38bdf8;font-weight:bold;"></span>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="ez-c01-dim" style="font-size:9.5px;color:#94a3b8;font-variant-numeric:tabular-nums;">None</span>
+          <button type="button" class="ez-c01-up-btn" style="background:#0369a1;color:#f8fafc;border:1px solid #38bdf8;border-radius:3px;padding:1px 6px;font-size:8.5px;cursor:pointer;font-family:monospace;"></button>
+          <button type="button" class="ez-c01-clr-btn" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <img class="ez-c01-img" style="width:100%;max-height:220px;object-fit:contain;background:#020305;border-radius:4px;display:none;cursor:pointer;" />
+      <div class="ez-c01-empty" style="height:46px;width:100%;display:flex;align-items:center;justify-content:center;background:#090a10;border:1px dashed #1e293b;border-radius:4px;color:#64748b;font-size:9.5px;cursor:pointer;text-align:center;"></div>
+      <input type="file" class="ez-c01-file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/png,image/jpeg,image/webp,image/bmp,image/gif" style="display:none;" />
+    `;
+    forwardRightClickToNode(wrap, node);
+    node._ezCanvas01PreviewDom = wrap;
+
+    const titleEl = wrap.querySelector(".ez-c01-title");
+    const imgEl = wrap.querySelector(".ez-c01-img");
+    const emptyEl = wrap.querySelector(".ez-c01-empty");
+    const dimEl = wrap.querySelector(".ez-c01-dim");
+    const upBtn = wrap.querySelector(".ez-c01-up-btn");
+    const clrBtn = wrap.querySelector(".ez-c01-clr-btn");
+    const fileIn = wrap.querySelector(".ez-c01-file");
+    let dockW = null;
+
+    const applyCanvas01LocaleStrings = () => {
+        if (titleEl) titleEl.textContent = ezTr("canvas01.preview_title", "🖼️ SOURCE IMAGE PREVIEW ([01] I2I / I2V)");
+        if (upBtn) upBtn.textContent = ezTr("omni.upload_btn", "📂 Upload");
+        if (clrBtn) clrBtn.title = ezUi("omni.clear_tip", "Clear source_image (None)");
+        if (imgEl) imgEl.title = ezUi("omni.pick_tip", "Click to pick or upload source_image");
+        if (emptyEl) emptyEl.textContent = ezTr("canvas01.empty_hint", "+ Select in source_image or click here (choose file to upload)");
+    };
+    node._ezRefreshCanvas01Locale = applyCanvas01LocaleStrings;
+    applyCanvas01LocaleStrings();
+
+    if (typeof node.addDOMWidget === "function") {
+        dockW = node.addDOMWidget("ez_canvas01_preview_dock", "div", wrap, { serialize: false, hideOnZoom: false });
+        if (dockW) {
+            dockW.serialize = false;
+            dockW.options = Object.assign({}, dockW.options || {}, { serialize: false, hideOnZoom: false });
+            dockW.computeSize = (w) => [w, imgEl.style.display === "block" ? 256 : 78];
+        }
+    }
+
+    const triggerUpload = () => {
+        fileIn.value = "";
+        fileIn.click();
+    };
+
+    const refreshPreview = () => {
+        node.imgs = null;
+        node.imageIndex = null;
+        const wSrc = Array.isArray(node.widgets) ? node.widgets.find(x => x && x.name === "source_image") : null;
+        const val = wSrc ? String(wSrc.value || "None").trim() : "None";
+        const url = buildEzInputImageUrl(val);
+        if (url && val !== "None") {
+            imgEl.style.display = "block";
+            emptyEl.style.display = "none";
+            const cDim = EZ_MEDIA_DIM_CACHE.get(val);
+            if (cDim) dimEl.textContent = cDim;
+            if (imgEl.dataset.rawVal !== val) {
+                imgEl.dataset.rawVal = val;
+                imgEl.src = url;
+            }
+            getCachedEzThumbImage(val);
+        } else {
+            imgEl.style.display = "none";
+            emptyEl.style.display = "flex";
+            dimEl.textContent = "None";
+            imgEl.dataset.rawVal = "";
+        }
+        if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+    };
+    node._ezRefreshCanvasIngestPreview = refreshPreview;
+
+    imgEl.onload = () => {
+        if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+            const dTxt = `${imgEl.naturalWidth}×${imgEl.naturalHeight}`;
+            dimEl.textContent = dTxt;
+            if (imgEl.dataset.rawVal) EZ_MEDIA_DIM_CACHE.set(imgEl.dataset.rawVal, dTxt);
+        }
+    };
+    const openC01Picker = (ev) => {
+        if (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+        }
+        const wSrc = Array.isArray(node.widgets) ? node.widgets.find(x => x && x.name === "source_image") : null;
+        if (wSrc) openEzThumbnailMediaPicker(node, wSrc, "source_image", ev);
+    };
+    imgEl.onclick = openC01Picker;
+    emptyEl.onclick = openC01Picker;
+    upBtn.onclick = (e) => { e.stopPropagation(); triggerUpload(); };
+    clrBtn.onclick = (e) => {
+        e.stopPropagation();
+        const wSrc = Array.isArray(node.widgets) ? node.widgets.find(x => x && x.name === "source_image") : null;
+        if (wSrc) {
+            wSrc.value = "None";
+            if (typeof wSrc.callback === "function") {
+                try { wSrc.callback("None"); } catch (err) {}
+            }
+        }
+        refreshPreview();
+    };
+    fileIn.onchange = async () => {
+        const f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        await uploadFileToEzNodeSlot(f, node, "source_image");
+        const wGen = Array.isArray(node.widgets) ? node.widgets.find(x => x && x.name === "generation_mode") : null;
+        if (wGen && wGen.options && Array.isArray(wGen.options.values)) {
+            const i2iOpt = wGen.options.values.find(v => String(v).toUpperCase().startsWith("I2I"));
+            if (i2iOpt) wGen.value = i2iOpt;
+        }
+        refreshPreview();
+    };
+
+    if (Array.isArray(node.widgets)) {
+        const reordered = [];
+        for (const w of node.widgets) {
+            if (!w || w === dockW || ((w.name === "upload" || w.name === "ez_c01_upload_btn") && w.type === "button")) continue;
+            reordered.push(w);
+        }
+        if (dockW) reordered.push(dockW);
+        node.widgets = reordered;
+
+        const wSrc = node.widgets.find(x => x && x.name === "source_image");
+        if (wSrc && !wSrc._ezC01PreviewHooked) {
+            wSrc._ezC01PreviewHooked = true;
+            const origCb = wSrc.callback;
+            wSrc.callback = function () {
+                const r = origCb ? origCb.apply(this, arguments) : undefined;
+                setTimeout(refreshPreview, 10);
+                return r;
+            };
+        }
+    }
+    syncEzLiveInputMediaFromServer(false);
+    refreshPreview();
+}
+
+function inferEzImageArchFromUnetName(filename) {
+    const raw = String(filename || "").replace(/\\/g, "/").toLowerCase();
+    if (!raw || raw === "none") {
+        return { clipType: "krea2", clipSkip: -1, civitaiArch: "KREA2" };
+    }
+    if (/(?:^|[\\/\s_\-.])moss(?:[\s_\-.]?(?:image|sft|base|5b|dmd|turbo|edit)|[\\/\s_\-.]|$)/.test(raw)) {
+        return { clipType: "moss_image", clipSkip: -1, civitaiArch: "MOSS-Image" };
+    }
+    const isKrea = /(krea[\s_\-]?2|krea2|flux1[\s_\-]?krea|musebystableyogi|cutedisaster.*krea|snofs.*krea)/.test(raw);
+    if (!isKrea) {
+        if (/(illustrious|ilxl|noobai|wainsfw|wai[\s_\-]?illustrious|wai[\s_\-]?nsfw|inanime|arblend|hassaku)/.test(raw)) {
+            return { clipType: "illustrious", clipSkip: -2, civitaiArch: "Illustrious" };
+        }
+        if (/(pony|pdxl|autismmix|cyberrealistic[\s_\-]?pony|ponydiffusion)/.test(raw)) {
+            return { clipType: "pony", clipSkip: -2, civitaiArch: "Pony" };
+        }
+        if (/(sdxl|juggernaut|realvis|lustify|bigasp|epicrealismxl|dreamshaperxl)/.test(raw)) {
+            return { clipType: "sdxl", clipSkip: -1, civitaiArch: "SDXL 1.0" };
+        }
+        if (/(qwen[\s_\-]?image|qwenimage)/.test(raw)) {
+            return { clipType: "krea2", clipSkip: -1, civitaiArch: "Qwen-Image" };
+        }
+        if (/(flux1[\s_\-]?schnell|flux\.1[\s_\-]?schnell|schnell)/.test(raw)) {
+            return { clipType: "flux", clipSkip: -1, civitaiArch: "Flux.1 S" };
+        }
+        if (/(flux|chroma|shuttle|pixelwave)/.test(raw)) {
+            return { clipType: "flux", clipSkip: -1, civitaiArch: "Flux.1 D" };
+        }
+    }
+    return { clipType: "krea2", clipSkip: -1, civitaiArch: "KREA2" };
 }
 
 // CIVITAI CONTROLLER & LORA MANAGER WEB-WINDOW STUDIO (Mounted on EZ [10])
@@ -1512,6 +2505,11 @@ function mountEzCivitaiControllerWidget(node) {
             if (spec.isVid ? isVideoLoaderNode(gn) : isImageLoaderNode(gn)) {
                 if (filename !== null && filename !== undefined) {
                     setNodeDownstreamWidget(gn, spec.w, filename);
+                    if (slotKey === "image_unet_name" && filename && filename !== "None") {
+                        const infArch = inferEzImageArchFromUnetName(filename);
+                        setNodeDownstreamWidget(gn, "clip_type", infArch.clipType);
+                        setNodeDownstreamWidget(gn, "stop_at_clip_layer", infArch.clipSkip);
+                    }
                 }
                 if (spec.sW && typeof strengthVal === "number" && !Number.isNaN(strengthVal)) {
                     setNodeDownstreamWidget(gn, spec.sW, strengthVal);
@@ -1524,12 +2522,47 @@ function mountEzCivitaiControllerWidget(node) {
         app.graph.setDirtyCanvas(true, true);
     };
 
+    const assignVaultUpscalerOrRife = (role, filename) => {
+        if (!filename || filename === "None" || !app || !app.graph || !Array.isArray(app.graph._nodes)) return false;
+        const rUp = String(role || "").toUpperCase();
+        const baseClean = String(filename).replace(/\\/g, "/").split("/").pop().replace(/\s*\[[^\]]*\]\s*$/g, "").trim();
+        let applied = false;
+        const myEd = detectEzNodeEdition(node);
+        const candidates = app.graph._nodes.filter(gn => {
+            if (!gn) return false;
+            const ct = stripEzEditionSuffix(String(gn.comfyClass || gn.type || ""));
+            return ct === "EZCinematrixCinemaVaultPostAndCombine" || ct.includes("08_Cinematrix");
+        });
+        const targets = candidates.filter(gn => detectEzNodeEdition(gn) === myEd);
+        const finalTargets = targets.length ? targets : candidates;
+        for (const gn of finalTargets) {
+            if (rUp === "SEEDVR2") {
+                if (/ema_vae/i.test(baseClean)) continue;
+                const valStr = baseClean.toUpperCase().startsWith("SEEDVR2/") ? baseClean : `SEEDVR2/${baseClean}`;
+                if (setNodeDownstreamWidget(gn, "upscale_model_name", valStr)) {
+                    setNodeDownstreamWidget(gn, "enable_4x_to_2x_refiner", true);
+                    applied = true;
+                }
+            } else if (rUp === "RIFE") {
+                if (setNodeDownstreamWidget(gn, "rife_model", baseClean)) {
+                    setNodeDownstreamWidget(gn, "enable_2x_interpolation", true);
+                    applied = true;
+                }
+            }
+        }
+        if (applied && app.graph) app.graph.setDirtyCanvas(true, true);
+        return applied;
+    };
+
     const syncResourceToDownstreamGraphNodes = (role, filename, modality = "IMAGE") => {
         if (!filename || filename === "None" || !app || !app.graph || !Array.isArray(app.graph._nodes)) return false;
         const rUp = String(role || "").toUpperCase();
         const isVid = String(modality || "").toUpperCase() === "VIDEO";
         if (rUp === "VLM") {
             return assignVlmToTimelineCompiler(filename);
+        }
+        if (rUp === "SEEDVR2" || rUp === "RIFE") {
+            return assignVaultUpscalerOrRife(rUp, filename);
         }
         if (rUp === "UNET") {
             return assignAssetToSlot(isVid ? "video_unet_fl2va" : "image_unet_name", filename, isVid ? "VIDEO" : "IMAGE");
@@ -1541,7 +2574,8 @@ function mountEzCivitaiControllerWidget(node) {
         for (const gn of app.graph._nodes) {
             if (!isVid && isImageLoaderNode(gn)) {
                 if (rUp === "CLIP" && setNodeDownstreamWidget(gn, "clip_name", filename)) {
-                    if (/qwen3vl|qwen3-vl|krea/i.test(filename)) setNodeDownstreamWidget(gn, "clip_type", "krea2");
+                    if (/qwen[\s_\-]?3\.5|qwen3_5|9b|moss/i.test(filename)) setNodeDownstreamWidget(gn, "clip_type", "moss_image");
+                    else if (/qwen3vl|qwen3-vl|krea/i.test(filename)) setNodeDownstreamWidget(gn, "clip_type", "krea2");
                     updated = true;
                 }
                 if (rUp === "VAE" && setNodeDownstreamWidget(gn, "vae_name", filename)) updated = true;
@@ -1576,9 +2610,13 @@ function mountEzCivitaiControllerWidget(node) {
     const detectFrontendAssetTrueRole = (nameStr, assetTypeHint = "") => {
         const raw = String(nameStr || "").trim();
         if (!raw || raw === "None") return "NONE";
-        let baseLow = raw.split(/[\\/]/).pop().toLowerCase();
+        const normRel = raw.replace(/\\/g, "/").toLowerCase();
+        let baseLow = normRel.split("/").pop();
         if (baseLow.startsWith("img_")) baseLow = baseLow.slice(4);
         if (baseLow.startsWith("vid_")) baseLow = baseLow.slice(4);
+        if (normRel.startsWith("seedvr2/") || /^seedvr2_ema_/i.test(baseLow)) return "SEEDVR2";
+        if (baseLow === "ema_vae_fp16.safetensors") return "SEEDVR2_VAE";
+        if (normRel.startsWith("rife/") || /^rife4[0-9]\.pth$/i.test(baseLow)) return "RIFE";
         if (baseLow.includes("mmproj") && baseLow.endsWith(".gguf")) return "MMPROJ";
         const isVlmName = /qwen3vl|qwen3-vl|qwen3_vl|qwen2\.5-vl|qwen2_5_vl|qwen-vl|qwen_vl|huihui|llava|florence|minicpm|internvl/i.test(baseLow);
         if (isVlmName && baseLow.endsWith(".gguf")) return "VLM";
@@ -1616,6 +2654,22 @@ function mountEzCivitaiControllerWidget(node) {
                         if (w && w.value && String(w.value) !== "None") {
                             if (sKey === "image_unet_name" && detectFrontendAssetTrueRole(w.value) !== "UNET") continue;
                             setWidgetVal(sKey, String(w.value));
+                        }
+                    }
+                }
+                const wUnet03H = gn.widgets.find(x => x && x.name === "unet_name");
+                const wHub03H = gn.widgets.find(x => x && x.name === "remote_hub_mode");
+                const isLocalPri03H = !wHub03H || !String(wHub03H.value || "").toLowerCase().includes("civitai_hub_override");
+                if (isLocalPri03H && wUnet03H && wUnet03H.value && String(wUnet03H.value) !== "None") {
+                    const inf03H = inferEzImageArchFromUnetName(wUnet03H.value);
+                    const curArch10H = String(getWidgetVal("image_architecture", "KREA2"));
+                    if (inf03H.civitaiArch && curArch10H !== inf03H.civitaiArch) {
+                        setWidgetVal("image_architecture", inf03H.civitaiArch);
+                        setWidgetVal("image_unet_name", String(wUnet03H.value));
+                        const curTurbo10H = String(getWidgetVal("image_turbo_lora", "None"));
+                        if (curTurbo10H !== "None" && /krea|raw_to_turbo/i.test(curTurbo10H) && inf03H.civitaiArch !== "KREA2") {
+                            setWidgetVal("image_turbo_lora", "None");
+                            setWidgetVal("enable_image_turbo_lora", false);
                         }
                     }
                 }
@@ -1657,7 +2711,7 @@ function mountEzCivitaiControllerWidget(node) {
                 if (detectFrontendAssetTrueRole(nameVal, "Checkpoint") !== "UNET") return false;
                 const bLow = String(nameVal).split(/[\\/]/).pop().toLowerCase();
                 const isVidUnet = /(?:^|[\s_\-.])(minimax|h3|fl2va|ref2va|hailuo|wan2\.1|wan2\.2|wan2|wan_video|ltxv|ltx[\s_\-]?video|hunyuan[\s_\-]?video|mochi|cogvideox)(?:$|[\s_\-.])|^vid_/i.test(bLow);
-                const isImgUnet = /(?:^|[\s_\-.])(krea2?|flux|sdxl|pony|illustrious|juggernaut|qwen[\s_\-]?image|sd1\.?5|sd3\.?5|playground|pixart|auraflow|kolors)(?:$|[\s_\-.])|^img_/i.test(bLow);
+                const isImgUnet = /(?:^|[\s_\-.])(krea2?|moss(?:[\s_\-]?(?:image|sft|base|5b|dmd))?|flux|chroma|sdxl|pony|pdxl|autismmix|illustrious|ilxl|noobai|wainsfw|inanime|arblend|juggernaut|realvis|lustify|qwen[\s_\-]?image|sd1\.?5|sd3\.?5|playground|pixart|auraflow|kolors)(?:$|[\s_\-.])|^img_/i.test(bLow);
                 if (!isVid && isVidUnet && !isImgUnet) return false;
                 if (isVid && isImgUnet && !isVidUnet) return false;
             }
@@ -1691,21 +2745,21 @@ function mountEzCivitaiControllerWidget(node) {
             const trueRole = detectFrontendAssetTrueRole(filename, "Checkpoint");
             if (trueRole === "VLM" || trueRole === "MMPROJ") {
                 assignVlmToTimelineCompiler(filename);
-                state.statusMsg = `🧠 Auto-dirigerade Qwen3-VL (${shortLabel(filename)}) till [02] Qwen3-VL Timeline (ej till UNet-loader)!`;
+                state.statusMsg = `🧠 ${ezUi("hub.routed_vlm", "Auto-routed Qwen3-VL")} (${shortLabel(filename)}) -> [02]!`;
                 syncAllViews();
                 return true;
             }
             if (trueRole === "CLIP") {
                 const targetMod = isVideoSlot ? "VIDEO" : "IMAGE";
                 syncResourceToDownstreamGraphNodes("CLIP", filename, targetMod);
-                state.statusMsg = `🔤 Auto-dirigerade Text Encoder (${shortLabel(filename)}) till ${isVideoSlot ? "[05] video_clip_name" : "[03] clip_name"} (ej till UNet-loader)!`;
+                state.statusMsg = `🔤 ${ezUi("hub.routed_clip", "Auto-routed Text Encoder")} (${shortLabel(filename)}) -> ${isVideoSlot ? "[05] video_clip_name" : "[03] clip_name"}!`;
                 syncAllViews();
                 return true;
             }
             if (trueRole === "VAE" || trueRole === "AUDIO_VAE") {
                 const targetMod = trueRole === "AUDIO_VAE" || isVideoSlot ? "VIDEO" : "IMAGE";
                 syncResourceToDownstreamGraphNodes(trueRole, filename, targetMod);
-                state.statusMsg = `🎨 Auto-dirigerade ${trueRole} (${shortLabel(filename)}) till ${targetMod === "VIDEO" ? "[05]" : "[03]"} VAE-slot!`;
+                state.statusMsg = `🎨 ${ezUi("hub.routed_vae", "Auto-routed")} ${trueRole} (${shortLabel(filename)}) -> ${targetMod === "VIDEO" ? "[05]" : "[03]"} VAE!`;
                 syncAllViews();
                 return true;
             }
@@ -1722,6 +2776,10 @@ function mountEzCivitaiControllerWidget(node) {
             return false;
         }
         setWidgetVal(slotKey, filename);
+        if (slotKey === "image_unet_name" && filename && filename !== "None") {
+            const infArch = inferEzImageArchFromUnetName(filename);
+            setWidgetVal("image_architecture", infArch.civitaiArch);
+        }
         const sKey = SLOT_STRENGTH_MAP[slotKey];
         let appliedStrength = null;
         if (sKey && optSettings && typeof optSettings.rec_strength === "number") {
@@ -1753,13 +2811,13 @@ function mountEzCivitaiControllerWidget(node) {
             const trueRole = detectFrontendAssetTrueRole(filename, assetType);
             if (trueRole === "VLM" || trueRole === "MMPROJ") {
                 assignVlmToTimelineCompiler(filename);
-                state.statusMsg = `🧠 Kopplade ${shortLabel(filename)} till [02] Qwen3-VL Timeline!`;
+                state.statusMsg = `🧠 ${ezUi("hub.linked_to", "Linked")} ${shortLabel(filename)} -> [02] Qwen3-VL Timeline!`;
                 syncAllViews();
                 return true;
             }
             if (trueRole === "CLIP" || trueRole === "VAE" || trueRole === "AUDIO_VAE") {
                 syncResourceToDownstreamGraphNodes(trueRole, filename, trueRole === "AUDIO_VAE" || isVid ? "VIDEO" : "IMAGE");
-                state.statusMsg = `✅ Kopplade ${shortLabel(filename)} (${trueRole}) till ${isVid ? "[05]" : "[03]"}!`;
+                state.statusMsg = `✅ ${ezUi("hub.linked_to", "Linked")} ${shortLabel(filename)} (${trueRole}) -> ${isVid ? "[05]" : "[03]"}!`;
                 syncAllViews();
                 return true;
             }
@@ -1938,7 +2996,7 @@ function mountEzCivitaiControllerWidget(node) {
         }
         if (app.graph) app.graph.setDirtyCanvas(true, true);
         const syncedStr = syncedModelsSummary.length > 0 ? ` [${syncedModelsSummary.join(" · ")}]` : "";
-        state.statusMsg = `⚡ Applicerade Modell, LoRAs & Optimala inställningar (${opt.sampler}/${opt.scheduler}, Steps ${opt.steps}, CFG ${opt.cfg}) på ${updatedCount} noder (${isVid ? "[05] & [07]" : "[03] & [04]"})${syncedStr}!`;
+        state.statusMsg = `⚡ ${ezUi("hub.applied_opt", "Applied Model, LoRAs & Optimal Settings")} (${opt.sampler}/${opt.scheduler}, Steps ${opt.steps}, CFG ${opt.cfg}) -> ${updatedCount} (${isVid ? "[05] & [07]" : "[03] & [04]"})${syncedStr}!`;
         syncAllViews();
     };
 
@@ -1957,17 +3015,17 @@ function mountEzCivitaiControllerWidget(node) {
                     fetchLocalCatalog();
                     const newestDone = qList.find(x => x.status === "completed");
                     if (newestDone && activeCnt === 0) {
-                        state.statusMsg = `✅ Nedladdning klar (${newestDone.total_mb || newestDone.downloaded_mb || 0} MB): ${newestDone.filename}`;
+                        state.statusMsg = `✅ ${ezUi("hub.dl_complete", "Download complete")} (${newestDone.total_mb || newestDone.downloaded_mb || 0} MB): ${newestDone.filename}`;
                     }
                 }
                 const newestErr = qList.find(x => x.status === "failed" || x.status === "error");
                 if (newestErr && activeCnt === 0 && newestErr.error) {
-                    state.statusMsg = `❌ Nedladdningsfel (${newestErr.filename}): ${newestErr.error}`;
+                    state.statusMsg = `❌ ${ezUi("hub.dl_error", "Download error")} (${newestErr.filename}): ${newestErr.error}`;
                 }
                 if (activeCnt > 0) {
                     const topAct = state.downloadsQueue.find(x => x.status === "downloading");
                     if (topAct) {
-                        state.statusMsg = `⬇️ Laddar ner ${topAct.filename}: ${Number(topAct.percent || 0).toFixed(1)}% (${topAct.downloaded_mb}/${topAct.total_mb} MB @ ${topAct.speed_mbps} MB/s, ETA ${Math.round(topAct.eta_sec || 0)}s)`;
+                        state.statusMsg = `⬇️ ${ezUi("hub.downloading", "Downloading")} ${topAct.filename}: ${Number(topAct.percent || 0).toFixed(1)}% (${topAct.downloaded_mb}/${topAct.total_mb} MB @ ${topAct.speed_mbps} MB/s, ETA ${Math.round(topAct.eta_sec || 0)}s)`;
                     }
                     ensureDownloadPolling(true);
                 } else if (state.dlPollTimer) {
@@ -2054,7 +3112,7 @@ function mountEzCivitaiControllerWidget(node) {
         const tierSelection = getActiveGraphHardwareTier();
         const contentRating = getActiveGraphContentRating();
         if (action === "download") {
-            state.statusMsg = `⬇️ Laddar ner saknad VAE & CLIP för ${arch} från HuggingFace...`;
+            state.statusMsg = `⬇️ ${ezUi("hub.dl_companions_start", "Downloading missing VAE & CLIP for")} ${arch}...`;
             syncAllViews();
         }
         try {
@@ -2071,11 +3129,49 @@ function mountEzCivitaiControllerWidget(node) {
                 if (action === "download") {
                     const dlCount = Array.isArray(d.downloaded) ? d.downloaded.length : 0;
                     state.statusMsg = dlCount > 0
-                        ? `✓ Laddade ner ${dlCount} matchande VAE/CLIP-resursfiler för ${arch}!`
-                        : `✓ Alla VAE/CLIP-resursfiler för ${arch} finns redan lokalt på disken.`;
+                        ? `✓ ${ezUi("hub.dl_companions_done", "Downloaded matching VAE/CLIP resources")}: ${dlCount} (${arch})!`
+                        : `✓ ${ezUi("hub.dl_companions_exists", "All VAE/CLIP resources already exist on disk")} (${arch}).`;
                 }
             }
         } catch (e) {}
+        syncAllViews();
+    };
+
+    node._ezSyncFromImageLoader = (unetName, infArch) => {
+        if (!unetName || unetName === "None" || !infArch || !infArch.civitaiArch) return;
+        const targetArch = String(infArch.civitaiArch);
+        const prevArch = String(getWidgetVal("image_architecture", "KREA2"));
+        setWidgetVal("image_architecture", targetArch);
+        setWidgetVal("image_unet_name", String(unetName));
+        if (prevArch !== targetArch) {
+            const curTurbo = String(getWidgetVal("image_turbo_lora", "None"));
+            if (curTurbo !== "None") {
+                const isKreaTurbo = /krea|raw_to_turbo/i.test(curTurbo);
+                const isMossTurbo = /moss/i.test(curTurbo);
+                if ((targetArch !== "KREA2" && isKreaTurbo) || (targetArch !== "MOSS-Image" && isMossTurbo)) {
+                    setWidgetVal("image_turbo_lora", "None");
+                    setWidgetVal("enable_image_turbo_lora", false);
+                }
+            }
+            const styleSlots = [
+                ["image_style_lora_1", "enable_image_lora_1"],
+                ["image_style_lora_2", "enable_image_lora_2"],
+                ["image_style_lora_3", "enable_image_lora_3"],
+                ["image_style_lora_4", "enable_image_lora_4"]
+            ];
+            for (const [lKey, eKey] of styleSlots) {
+                const lVal = String(getWidgetVal(lKey, "None"));
+                if (!lVal || lVal === "None") continue;
+                const lLow = lVal.toLowerCase();
+                if (targetArch === "MOSS-Image" && /(krea2?|flux|sdxl|pony|illustrious|ilxl)/.test(lLow) && !/moss/.test(lLow)) {
+                    setWidgetVal(eKey, false);
+                } else if (targetArch === "KREA2" && /(moss|sdxl|pony|illustrious|ilxl)/.test(lLow) && !/krea/.test(lLow)) {
+                    setWidgetVal(eKey, false);
+                }
+            }
+            state.statusMsg = `🔄 Synced [10] Image Hub -> ${targetArch} (from EZ [03]: ${shortLabel(unetName)})`;
+        }
+        fetchArchitectureCompanions(targetArch, "IMAGE", "resolve");
         syncAllViews();
     };
 
@@ -2099,7 +3195,7 @@ function mountEzCivitaiControllerWidget(node) {
 
     const deleteLocalAsset = async (category, relName) => {
         if (!category || !relName) return;
-        state.statusMsg = `🗑️ Raderar ${shortLabel(relName)} från models/${category}...`;
+        state.statusMsg = `🗑️ ${ezUi("hub.deleting", "Deleting")} ${shortLabel(relName)} (models/${category})...`;
         state.pendingDeleteKey = "";
         syncAllViews();
         try {
@@ -2127,12 +3223,12 @@ function mountEzCivitaiControllerWidget(node) {
                         setWidgetVal(sk, "None");
                     }
                 }
-                state.statusMsg = `✅ Raderade ${shortLabel(relName)} (Frigjorde ${d.freed_mb || 0} MB på disken)!`;
+                state.statusMsg = `✅ ${ezUi("hub.deleted", "Deleted")} ${shortLabel(relName)} (${d.freed_mb || 0} MB)!`;
             } else {
-                state.statusMsg = `⚠️ ${(d && d.message) || "Kunde inte radera filen."}`;
+                state.statusMsg = `⚠️ ${(d && d.message) || ezUi("hub.delete_err", "Could not delete file.")}`;
             }
         } catch (e) {
-            state.statusMsg = `⚠️ Raderingsfel: ${String(e)}`;
+            state.statusMsg = `⚠️ ${ezUi("hub.delete_err", "Delete error")}: ${String(e)}`;
         }
         syncAllViews();
     };
@@ -2273,15 +3369,69 @@ function mountEzCivitaiControllerWidget(node) {
         } catch (e) {}
     };
 
-    // Dedicated Download-Only Function (Supports specific version/file & async background download with live telemetry)
-    const downloadOnlyCivitaiItem = async (item, explicitVerIdx = null, explicitFileIdx = null, waitForCompletion = false) => {
+    const buildGgufOptInBannerHtml = () => {
+        const p = state.pendingGgufConfirm;
+        if (!p) return "";
+        return `
+          <div style="background:#451a03;border:1.5px solid #f59e0b;border-radius:6px;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+            <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px;">
+              <span style="font-size:9.5px;font-weight:bold;color:#fde68a;">${ezUi("hub.gguf_req_title", "⚠️ EXPLICIT OPT-IN REQUIRED FOR GGUF:")} ${String(p.filename || "").replace(/</g, "&lt;")}</span>
+              <span style="font-size:8.2px;color:#fed7aa;line-height:1.3;">${String(p.message || ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF for optimal Tensor-Core speed. Confirm explicit opt-in to download this GGUF file.")).replace(/</g, "&lt;")}</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0;">
+              <button type="button" class="ez-gguf-confirm-yes" style="background:#f59e0b;color:#000;border:none;border-radius:4px;padding:4px 9px;font-size:8.5px;font-weight:bold;cursor:pointer;">${ezUi("hub.gguf_confirm_yes", "✅ Confirm & Download GGUF")}</button>
+              <button type="button" class="ez-gguf-confirm-no" style="background:#1e293b;color:#f8fafc;border:1px solid #64748b;border-radius:4px;padding:4px 8px;font-size:8.5px;font-weight:bold;cursor:pointer;">${ezUi("hub.gguf_confirm_no", "✕ Cancel (Keep Safetensors)")}</button>
+            </div>
+          </div>
+        `;
+    };
+
+    const bindGgufOptInBannerEvents = (container) => {
+        if (!container) return;
+        const yesBtn = container.querySelector(".ez-gguf-confirm-yes");
+        if (yesBtn) {
+            yesBtn.onclick = () => {
+                const pending = state.pendingGgufConfirm;
+                state.pendingGgufConfirm = null;
+                if (pending && typeof pending.retryFn === "function") {
+                    pending.retryFn();
+                } else {
+                    syncAllViews();
+                }
+            };
+        }
+        const noBtn = container.querySelector(".ez-gguf-confirm-no");
+        if (noBtn) {
+            noBtn.onclick = () => {
+                state.pendingGgufConfirm = null;
+                state.statusMsg = ezUi("hub.gguf_cancelled", "🛡️ GGUF download cancelled — Safetensors prioritized by default.");
+                syncAllViews();
+            };
+        }
+    };
+
+    // Dedicated Download-Only Function (Supports specific version/file, Safetensors > GGUF explicit opt-in & async background download)
+    const downloadOnlyCivitaiItem = async (item, explicitVerIdx = null, explicitFileIdx = null, waitForCompletion = false, allowExplicitGguf = false) => {
         const sel = resolveSelectedVersionAndFile(item, explicitVerIdx, explicitFileIdx);
         if (!sel || (!sel.download_url && !item.id && !sel.version_id)) {
-            state.statusMsg = "⚠️ Ingen nedladdnings-URL eller Model ID tillgänglig för denna fil.";
+            state.statusMsg = ezUi("hub.no_dl_url", "⚠️ No download URL or Model ID available for this file.");
             syncAllViews();
             return null;
         }
-        state.statusMsg = `⬇️ Startar nedladdning av ${sel.filename} (${sel.fp} · ${sel.size_label}) till ComfyUI...`;
+        const isGgufTarget = /\.gguf$/i.test(String(sel.filename || "")) || Boolean(sel.file && sel.file.requires_explicit_gguf_opt_in);
+        if (isGgufTarget && !allowExplicitGguf) {
+            state.pendingGgufConfirm = {
+                source: "civitai",
+                filename: sel.filename,
+                message: ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF for optimal Tensor-Core speed. Confirm explicit opt-in to download this GGUF file."),
+                retryFn: () => downloadOnlyCivitaiItem(item, sel.verIdx, sel.fileIdx, waitForCompletion, true)
+            };
+            state.statusMsg = `${ezUi("hub.gguf_req_title", "⚠️ EXPLICIT OPT-IN REQUIRED FOR GGUF:")} ${sel.filename}`;
+            syncAllViews();
+            return null;
+        }
+        state.pendingGgufConfirm = null;
+        state.statusMsg = `⬇️ ${ezUi("hub.downloading", "Downloading")} ${sel.filename} (${sel.fp} · ${sel.size_label})...`;
         ensureDownloadPolling(true);
         syncAllViews();
         const sample = (Array.isArray(sel.samples) && sel.samples[0]) || null;
@@ -2300,34 +3450,46 @@ function mountEzCivitaiControllerWidget(node) {
                     asset_type: item.type || state.civType,
                     modality: item.modality || state.civModality,
                     sample_url: sample ? (sample.remote_url || sample.url || "") : "",
-                    async_bg: !waitForCompletion
+                    async_bg: !waitForCompletion,
+                    allow_explicit_gguf: Boolean(allowExplicitGguf)
                 })
             });
             const d = await r.json();
             await pollDownloadsStatus();
+            if (d && d.status === "gguf_confirmation_required") {
+                state.pendingGgufConfirm = {
+                    source: "civitai",
+                    filename: d.filename || sel.filename,
+                    message: d.message || ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF. Confirm explicit opt-in to download GGUF."),
+                    retryFn: () => downloadOnlyCivitaiItem(item, sel.verIdx, sel.fileIdx, waitForCompletion, true)
+                };
+                state.statusMsg = `⚠️ ${d.message || ezUi("hub.gguf_req_title", "Explicit opt-in required for GGUF.")}`;
+                syncAllViews();
+                return null;
+            }
             if (d && (d.status === "started" || d.status === "downloading")) {
                 ensureDownloadPolling(true);
-                state.statusMsg = `⬇️ Laddar ner ${d.filename || sel.filename} i bakgrunden — följ realtids-status under fliken ⬇️ Downloads!`;
+                state.statusMsg = `⬇️ ${ezUi("hub.downloading", "Downloading")} ${d.filename || sel.filename} (${ezTr("hub.tab.downloads", "⬇️ Downloads")})`;
                 syncAllViews();
                 return d;
             }
             if (d && d.status === "ok" && d.filename) {
                 await fetchLocalCatalog();
-                state.statusMsg = `✓ Nedladdad till disk (${d.size_mb} MB): ${d.filename}`;
+                state.statusMsg = `✓ ${ezUi("hub.dl_complete", "Download complete")} (${d.size_mb} MB): ${d.filename}`;
                 syncAllViews();
                 return d;
             } else {
-                state.statusMsg = `⚠️ ${(d && d.message) || "Kunde inte ladda ner filen (kontrollera Civitai API-nyckel i 🔑 API)."}`;
+                state.statusMsg = `⚠️ ${(d && d.message) || ezUi("hub.dl_error", "Could not download file (check API key in 🔑 API).")}`;
             }
         } catch (e) {
-            state.statusMsg = `⚠️ Nedladdningsfel: ${String(e)}`;
+            state.statusMsg = `⚠️ ${ezUi("hub.dl_error", "Download error")}: ${String(e)}`;
         }
         syncAllViews();
         return null;
     };
 
     // Dedicated Send-to-Slot Function (Assigns selected version/file to slot, or downloads first if not on disk)
-    const sendCivitaiItemToSlot = async (item, targetSlot = "", explicitVerIdx = null, explicitFileIdx = null) => {
+    const sendCivitaiItemToSlot = async (item, targetSlot = "", explicitVerIdx = null, explicitFileIdx = null, allowExplicitGguf = false) => {
         if (!item) return;
         const sel = resolveSelectedVersionAndFile(item, explicitVerIdx, explicitFileIdx);
         if (!sel) return;
@@ -2349,7 +3511,19 @@ function mountEzCivitaiControllerWidget(node) {
             }
             return;
         }
-        const dlRes = await downloadOnlyCivitaiItem(item, sel.verIdx, sel.fileIdx, true);
+        const isGgufTarget = /\.gguf$/i.test(rawFname) || Boolean(sel.file && sel.file.requires_explicit_gguf_opt_in);
+        if (isGgufTarget && !allowExplicitGguf) {
+            state.pendingGgufConfirm = {
+                source: "civitai",
+                filename: rawFname,
+                message: ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF. Confirm explicit opt-in to download and equip this GGUF file."),
+                retryFn: () => sendCivitaiItemToSlot(item, targetSlot, sel.verIdx, sel.fileIdx, true)
+            };
+            state.statusMsg = `${ezUi("hub.gguf_req_title", "⚠️ EXPLICIT OPT-IN REQUIRED FOR GGUF:")} ${rawFname}`;
+            syncAllViews();
+            return;
+        }
+        const dlRes = await downloadOnlyCivitaiItem(item, sel.verIdx, sel.fileIdx, true, allowExplicitGguf);
         if (dlRes && dlRes.filename) {
             if (targetSlot) {
                 assignAssetToSlot(targetSlot, dlRes.filename, item.modality, sel.trigger_words || [], cThumb, sel.optimal_settings || null);
@@ -2410,7 +3584,7 @@ function mountEzCivitaiControllerWidget(node) {
             const d = await r.json();
             if (d && Array.isArray(d.recipes)) state.recipes = d.recipes;
             setWidgetVal("active_recipe_name", name);
-            state.statusMsg = `💾 Recipe sparat: ${name}`;
+            state.statusMsg = `💾 ${ezUi("hub.recipe_saved", "Recipe saved")}: ${name}`;
         } catch (e) {}
         syncAllViews();
     };
@@ -2461,7 +3635,7 @@ function mountEzCivitaiControllerWidget(node) {
             setWidgetVal("video_turbo_strength", rec.turbo_strength ?? 1.0);
         }
         if (rec.name) setWidgetVal("active_recipe_name", rec.name);
-        state.statusMsg = `⚡ Laddade Recipe: ${rec.name}`;
+        state.statusMsg = `⚡ ${ezUi("hub.recipe_loaded", "Loaded Recipe")}: ${rec.name}`;
         syncAllViews();
     };
 
@@ -2480,26 +3654,26 @@ function mountEzCivitaiControllerWidget(node) {
         const curArch = String(getWidgetVal(archKey, isVid ? "MiniMax H3" : "KREA2"));
         const archOptions = isVid
             ? ["MiniMax H3", "Wan 2.1", "LTXV", "Hunyuan Video"]
-            : ["KREA2", "Flux.1 D", "Flux.1 S", "SDXL 1.0", "Qwen-Image"];
+            : ["KREA2", "MOSS-Image", "Flux.1 D", "Flux.1 S", "Illustrious", "Pony", "SDXL 1.0", "Qwen-Image"];
         const baseKey = isVid ? "video_unet_fl2va" : "image_unet_name";
         const baseVal = String(getWidgetVal(baseKey, "None"));
         const modelOpts = getAvailableSlotOptions(baseKey, false, isVid);
-        const modelSelectOptionsHtml = `<option value="None" ${baseVal === "None" ? "selected" : ""}>— Ingen modell vald (Välj här eller via 🗂️ Lokal / 🌐 Civitai) —</option>` +
+        const modelSelectOptionsHtml = `<option value="None" ${baseVal === "None" ? "selected" : ""}>${ezTr("hub.none_selected", "— None Selected (Click to choose) —")}</option>` +
             modelOpts.map(m => `<option value="${String(m.name).replace(/"/g, "&quot;")}" ${m.name === baseVal ? "selected" : ""}>${m.badge}${shortLabel(m.name)}${m.size_mb ? ` (${m.size_mb} MB)` : ""}</option>`).join("");
         const rows = isVid
             ? [
-                { label: "🎬 Video LoRA 1", key: "video_lora_1", sKey: "video_lora_1_strength", eKey: "enable_video_lora_1", min: -4, max: 4 },
-                { label: "🎬 Video LoRA 2", key: "video_lora_2", sKey: "video_lora_2_strength", eKey: "enable_video_lora_2", min: -4, max: 4 },
-                { label: "🎬 Video LoRA 3", key: "video_lora_3", sKey: "video_lora_3_strength", eKey: "enable_video_lora_3", min: -4, max: 4 },
-                { label: "🎬 Video LoRA 4", key: "video_lora_4", sKey: "video_lora_4_strength", eKey: "enable_video_lora_4", min: -4, max: 4 },
-                { label: "⚡ Video Turbo", key: "video_turbo_lora", sKey: "video_turbo_strength", eKey: "enable_video_turbo_lora", min: 0, max: 2.5 }
+                { label: "🎬 Video LoRA 1", key: "video_lora_1", sKey: "video_lora_1_strength", eKey: "enable_video_lora_1", min: -100, max: 100 },
+                { label: "🎬 Video LoRA 2", key: "video_lora_2", sKey: "video_lora_2_strength", eKey: "enable_video_lora_2", min: -100, max: 100 },
+                { label: "🎬 Video LoRA 3", key: "video_lora_3", sKey: "video_lora_3_strength", eKey: "enable_video_lora_3", min: -100, max: 100 },
+                { label: "🎬 Video LoRA 4", key: "video_lora_4", sKey: "video_lora_4_strength", eKey: "enable_video_lora_4", min: -100, max: 100 },
+                { label: "⚡ Video Turbo", key: "video_turbo_lora", sKey: "video_turbo_strength", eKey: "enable_video_turbo_lora", min: -100, max: 100 }
             ]
             : [
-                { label: "🖼️ Style LoRA 1", key: "image_style_lora_1", sKey: "image_style_strength_1", eKey: "enable_image_lora_1", min: -4, max: 4 },
-                { label: "🖼️ Style LoRA 2", key: "image_style_lora_2", sKey: "image_style_strength_2", eKey: "enable_image_lora_2", min: -4, max: 4 },
-                { label: "🖼️ Style LoRA 3", key: "image_style_lora_3", sKey: "image_style_strength_3", eKey: "enable_image_lora_3", min: -4, max: 4 },
-                { label: "🖼️ Style LoRA 4", key: "image_style_lora_4", sKey: "image_style_strength_4", eKey: "enable_image_lora_4", min: -4, max: 4 },
-                { label: "⚡ Image Turbo", key: "image_turbo_lora", sKey: "image_turbo_strength", eKey: "enable_image_turbo_lora", min: 0, max: 2.5 }
+                { label: "🖼️ Style LoRA 1", key: "image_style_lora_1", sKey: "image_style_strength_1", eKey: "enable_image_lora_1", min: -100, max: 100 },
+                { label: "🖼️ Style LoRA 2", key: "image_style_lora_2", sKey: "image_style_strength_2", eKey: "enable_image_lora_2", min: -100, max: 100 },
+                { label: "🖼️ Style LoRA 3", key: "image_style_lora_3", sKey: "image_style_strength_3", eKey: "enable_image_lora_3", min: -100, max: 100 },
+                { label: "🖼️ Style LoRA 4", key: "image_style_lora_4", sKey: "image_style_strength_4", eKey: "enable_image_lora_4", min: -100, max: 100 },
+                { label: "⚡ Image Turbo", key: "image_turbo_lora", sKey: "image_turbo_strength", eKey: "enable_image_turbo_lora", min: -100, max: 100 }
             ];
         const archPills = archOptions.map(a =>
             `<button data-arch="${a}" style="background:${curArch === a ? accent : "#151821"};color:${curArch === a ? "#000" : "#94a3b8"};border:1px solid ${curArch === a ? accent : "#262b38"};border-radius:3px;padding:2px 6px;font-size:9px;font-weight:bold;cursor:pointer;">${a}</button>`
@@ -2517,20 +3691,20 @@ function mountEzCivitaiControllerWidget(node) {
                 : (isVid
                     ? (r.key.includes("turbo") ? "⚡ Optimal: 1.00 (VIS 1.0 / Aud 1.0 / CLIP 0.0)" : "⚡ Optimal: 0.16–0.25 (VIS 1.0 / Aud 0.0 / CLIP 0.0)")
                     : (r.key.includes("turbo") ? "⚡ Optimal: 0.90 (Stage 2+3 @ CFG 1.0)" : "⚡ Optimal: 0.65–0.80 (VIS 1.0 / CLIP 1.0)"));
-            const loraSelHtml = `<option value="None" ${!hasSelection ? "selected" : ""}>— Ingen LoRA vald (Klicka för att välja lokal LoRA) —</option>` +
+            const loraSelHtml = `<option value="None" ${!hasSelection ? "selected" : ""}>${ezTr("hub.none_selected", "— None Selected (Click to choose) —")}</option>` +
                 loraOptsAll.map(l => `<option value="${String(l.name).replace(/"/g, "&quot;")}" ${l.name === val ? "selected" : ""}>${l.badge}${shortLabel(l.name)}${l.size_mb ? ` (${l.size_mb} MB)` : ""}</option>`).join("");
             const borderCol = !isEnabled ? "#ef4444" : (active ? accent : "#1e293b");
             return `
               <div style="background:${!isEnabled ? "#140c10" : "#11131a"};border:1px solid ${borderCol};border-radius:5px;padding:5px 7px;display:flex;flex-direction:column;gap:4px;opacity:${!isEnabled ? "0.78" : "1"};">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                   <div style="display:flex;align-items:center;gap:5px;">
-                    <button data-toggle-enable="${r.eKey}" data-toggle-slot="${r.key}" title="Klicka för 1-klicks ON / BYPASS utan att ta bort LoRA från menyn" style="background:${isEnabled ? "#065f46" : "#7f1d1d"};color:${isEnabled ? "#34d399" : "#fca5a5"};border:1px solid ${isEnabled ? "#10b981" : "#ef4444"};border-radius:3px;padding:1px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${isEnabled ? "🟢 ON" : "🔇 BYPASS"}</button>
+                    <button data-toggle-enable="${r.eKey}" data-toggle-slot="${r.key}" title="${ezUi("hub.toggle_bypass_tip", "Click for 1-click ON / BYPASS without clearing slot")}" style="background:${isEnabled ? "#065f46" : "#7f1d1d"};color:${isEnabled ? "#34d399" : "#fca5a5"};border:1px solid ${isEnabled ? "#10b981" : "#ef4444"};border-radius:3px;padding:1px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${isEnabled ? "🟢 ON" : "🔇 BYPASS"}</button>
                     <span style="font-size:9.5px;color:${!isEnabled ? "#f87171" : (active ? accent : "#94a3b8")};font-weight:bold;">${r.label}${!isEnabled && hasSelection ? " (BYPASSED)" : ""}</span>
                   </div>
                   <div style="display:flex;gap:3px;">
-                    <button data-pick-local="${r.key}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">🗂️ Lokal</button>
-                    <button data-pick-civ="${r.key}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">🌐 Civitai</button>
-                    ${hasSelection ? `<button data-clear-slot="${r.key}" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;font-weight:bold;" title="Rensa slot">✕</button>` : ""}
+                    <button data-pick-local="${r.key}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">${ezTr("hub.local_btn", "🗂️ Local")}</button>
+                    <button data-pick-civ="${r.key}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">${ezTr("hub.civitai_btn", "🌐 Civitai")}</button>
+                    ${hasSelection ? `<button data-clear-slot="${r.key}" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;font-weight:bold;" title="${ezUi("hub.clear_slot_tip", "Clear slot")}">✕</button>` : ""}
                   </div>
                 </div>
                 <select data-slot-select="${r.key}" data-slot-mod="${isVid ? "VIDEO" : "IMAGE"}" style="width:100%;background:#090a0f;color:${hasSelection ? (isEnabled ? "#f8fafc" : "#fca5a5") : "#94a3b8"};border:1px solid ${active ? accent : "#334155"};border-radius:3px;padding:2px 4px;font-size:9px;font-weight:bold;cursor:pointer;">
@@ -2538,7 +3712,7 @@ function mountEzCivitaiControllerWidget(node) {
                 </select>
                 <div style="font-size:8px;color:#38bdf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${optHint}">${optHint}</div>
                 <div style="display:flex;align-items:center;gap:6px;">
-                  <span style="font-size:8.5px;color:#94a3b8;min-width:42px;">Styrka:</span>
+                  <span style="font-size:8.5px;color:#94a3b8;min-width:42px;">${ezTr("hub.strength", "Strength:")}</span>
                   <input type="range" data-slider-key="${r.sKey}" min="${r.min}" max="${r.max}" step="0.05" value="${strVal}" style="flex:1;accent-color:${isEnabled ? accent : "#ef4444"};height:4px;cursor:pointer;" />
                   <span class="ez-sl-val" style="font-size:9.5px;color:${isEnabled ? accent : "#f87171"};font-weight:bold;min-width:30px;text-align:right;">${strVal}</span>
                 </div>
@@ -2549,19 +3723,19 @@ function mountEzCivitaiControllerWidget(node) {
         return `
           <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow-y:auto;padding-right:2px;">
             <div style="display:flex;gap:4px;flex-shrink:0;">
-              <button data-stack-mod="IMAGE" style="flex:1;background:${!isVid ? "#fbbf24" : "#13161f"};color:${!isVid ? "#000" : "#94a3b8"};border:1px solid ${!isVid ? "#fbbf24" : "#334155"};border-radius:4px;padding:5px;font-size:10px;font-weight:bold;cursor:pointer;">🖼️ [03] IMAGE RIG (KREA2 / Flux)</button>
+              <button data-stack-mod="IMAGE" style="flex:1;background:${!isVid ? "#fbbf24" : "#13161f"};color:${!isVid ? "#000" : "#94a3b8"};border:1px solid ${!isVid ? "#fbbf24" : "#334155"};border-radius:4px;padding:5px;font-size:10px;font-weight:bold;cursor:pointer;">🖼️ [03] IMAGE RIG (KREA2 / MOSS / Flux)</button>
               <button data-stack-mod="VIDEO" style="flex:1;background:${isVid ? "#34d399" : "#13161f"};color:${isVid ? "#000" : "#94a3b8"};border:1px solid ${isVid ? "#34d399" : "#334155"};border-radius:4px;padding:5px;font-size:10px;font-weight:bold;cursor:pointer;">🎬 [05] VIDEO RIG (MiniMax H3 / Wan)</button>
             </div>
             <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center;flex-shrink:0;">
-              <span style="font-size:8.5px;color:#94a3b8;margin-right:2px;">Arkitektur:</span>
+              <span style="font-size:8.5px;color:#94a3b8;margin-right:2px;">${ezTr("hub.arch", "Architecture:")}</span>
               ${archPills}
             </div>
             <div style="background:#11131a;border:1px solid ${baseVal !== "None" ? accent : "#334155"};border-radius:5px;padding:6px 7px;display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                <span style="font-size:9.5px;color:${accent};font-weight:bold;">🏛️ ${isVid ? "Video UNet / Diffusion (fl2va)" : "Image UNet / Checkpoint"} (${modelOpts.length} på disk)</span>
+                <span style="font-size:9.5px;color:${accent};font-weight:bold;">🏛️ ${isVid ? "Video UNet / Diffusion (fl2va)" : "Image UNet / Checkpoint"} (${modelOpts.length} ${ezUi("hub.on_disk", "on disk")})</span>
                 <div style="display:flex;gap:3px;">
-                  <button data-pick-local-model="${baseKey}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:1px 6px;font-size:8.5px;cursor:pointer;">🗂️ Lokal Bank</button>
-                  <button data-pick-civ-model="${baseKey}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:3px;padding:1px 6px;font-size:8.5px;cursor:pointer;">🌐 Civitai</button>
+                  <button data-pick-local-model="${baseKey}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:1px 6px;font-size:8.5px;cursor:pointer;">${ezTr("hub.tab.local", "🗂️ Local Bank")}</button>
+                  <button data-pick-civ-model="${baseKey}" data-pick-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:3px;padding:1px 6px;font-size:8.5px;cursor:pointer;">${ezTr("hub.civitai_btn", "🌐 Civitai")}</button>
                   ${baseVal !== "None" ? `<button data-clear-slot="${baseKey}" style="background:#7f1d1d;color:#fecaca;border:none;border-radius:3px;padding:1px 5px;font-size:8.5px;cursor:pointer;">✕</button>` : ""}
                 </div>
               </div>
@@ -2574,7 +3748,7 @@ function mountEzCivitaiControllerWidget(node) {
                 const vidComp = state.videoCompanions || {};
                 const comp = isVid ? vidComp : imgComp;
                 const sysTier = (comp && comp.system_tier) || (imgComp && imgComp.system_tier) || (vidComp && vidComp.system_tier) || state.systemTier || {
-                    gpu_name: "Detekterar GPU...",
+                    gpu_name: ezUi("hub.detecting_gpu", "Detecting GPU..."),
                     actual_vram_gb: 16.0,
                     system_ram_gb: 32.0,
                     tier_short: "Tier 1 (Auto)",
@@ -2587,7 +3761,7 @@ function mountEzCivitaiControllerWidget(node) {
                 const activeVlmRaw = vlmComp.active_vlm_name && vlmComp.active_vlm_name !== "None" ? vlmComp.active_vlm_name : "";
                 const vlmOptsHtml = vlmList.length
                     ? vlmList.map(v => `<option value="${String(v.name).replace(/"/g, "&quot;")}" ${v.name === activeVlmRaw ? "selected" : ""}>${v.is_qwen_vl ? "🏆 " : "⚠️ "}${shortLabel(v.name)} (${v.type} · ${v.size_gb} GB)</option>`).join("")
-                    : `<option value="">— Ingen Qwen-VL på disk —</option>`;
+                    : `<option value="">${ezUi("hub.no_qwen_disk", "— No Qwen-VL on disk —")}</option>`;
 
                 const imgClipOk = Boolean(imgComp.has_clip && imgComp.clip_name && imgComp.clip_name !== "None");
                 const imgVaeOk = Boolean(imgComp.has_vae && imgComp.vae_name && imgComp.vae_name !== "None");
@@ -2622,30 +3796,30 @@ function mountEzCivitaiControllerWidget(node) {
                 const healthBorder = healthState === "OPTIMAL" ? "#10b981" : (healthState === "SUBOPTIMAL" ? "#f59e0b" : "#ef4444");
                 const healthBg = healthState === "OPTIMAL" ? "#064e3b" : (healthState === "SUBOPTIMAL" ? "#451a03" : "#450a0a");
                 const healthFg = healthState === "OPTIMAL" ? "#34d399" : (healthState === "SUBOPTIMAL" ? "#fbbf24" : "#fca5a5");
-                const healthText = (comp && comp.health_label) || (healthState === "OPTIMAL"
-                    ? `🟢 Grön (Optimal): Alla obligatoriska resursfiler (VAE, CLIP, Audio VAE, Qwen3-VL + mmproj) finns på disken och matchar ditt faktiska system (${sysTier.gpu_name}, ${sysTier.actual_vram_gb} GB VRAM / ${sysTier.system_ram_gb} GB RAM) och projektets tier (${sysTier.tier_short}).`
+                const healthText = (EZ_ACTIVE_LOCALE === "SV" && comp && comp.health_label) || (healthState === "OPTIMAL"
+                    ? `${ezUi("hub.health_green", "🟢 Optimal: All required resources (VAE, CLIP, Audio VAE, Qwen3-VL) are on disk for")} ${sysTier.gpu_name} (${sysTier.actual_vram_gb} GB VRAM / ${sysTier.tier_short}).`
                     : (healthState === "SUBOPTIMAL"
-                        ? `🟡 Gul (Suboptimal): Resursfiler finns lokalt men kontrollera huvudmodell/precision mot ${sysTier.gpu_name} (${sysTier.actual_vram_gb} GB VRAM) & ${sysTier.tier_short}.`
-                        : `🔴 Röd (Saknas på disk): En eller flera obligatoriska resursfiler saknas lokalt och behöver tas hem för ${sysTier.gpu_name} (${sysTier.actual_vram_gb} GB VRAM / ${sysTier.tier_short}).`));
+                        ? `${ezUi("hub.health_yellow", "🟡 Suboptimal: Resources found on disk, check main model/precision for")} ${sysTier.gpu_name} (${sysTier.actual_vram_gb} GB VRAM / ${sysTier.tier_short}).`
+                        : `${ezUi("hub.health_red", "🔴 Missing on disk: One or more required companion resources are missing for")} ${sysTier.gpu_name} (${sysTier.actual_vram_gb} GB VRAM / ${sysTier.tier_short}).`));
                 const dupSum = state.duplicateSummary || { total_groups: 0, total_duplicate_files: 0, reclaimable_mb: 0 };
                 const opt = (comp && comp.optimal_settings) || (isVid
-                    ? { sampler: "res_multistep", scheduler: "simple", steps: 8, cfg: 1.0, denoise: 1.0, shift_video: 5.0, shift_audio: 3.0, arch_note: "8-Step Turbo: res_multistep + simple, Steps 8, CFG 1.0, Denoise 1.00, Shift V:5.0 / A:3.0. Turbo Audio=1.0, Visuella LoRAs=0.15-0.30 (Audio=0.0, CLIP=0.0)." }
-                    : { sampler: "euler", scheduler: "beta / simple", steps: 52, cfg: 3.0, denoise: 0.75, stage1_steps: 52, stage1_cfg: 3.0, stage1_sampler: "euler", stage1_scheduler: "beta", stage2_steps: 14, stage2_cfg: 1.0, stage2_sampler: "euler", stage2_scheduler: "simple", handoff_percent: 58.0, stage3_handoff_percent: 90.0, skin_blur_radius: 1.5, skin_polish_opacity: 0.25, arch_note: "Krea2 3-Stegs Fotorealism: Steg 1 (Raw 0->58% av 52 stp): euler + beta @ CFG 3.0 | Steg 2 (Turbo 58->90% på 14-grid): euler + simple @ CFG 1.0 | Steg 3 (Polish 90->100%)." });
+                    ? { sampler: "res_multistep", scheduler: "simple", steps: 8, cfg: 1.0, denoise: 1.0, shift_video: 5.0, shift_audio: 3.0, arch_note: "8-Step Turbo: res_multistep + simple, Steps 8, CFG 1.0, Denoise 1.00, Shift V:5.0 / A:3.0." }
+                    : { sampler: "euler", scheduler: "beta / simple", steps: 52, cfg: 3.0, denoise: 0.75, stage1_steps: 52, stage1_cfg: 3.0, stage1_sampler: "euler", stage1_scheduler: "beta", stage2_steps: 14, stage2_cfg: 1.0, stage2_sampler: "euler", stage2_scheduler: "simple", handoff_percent: 58.0, stage3_handoff_percent: 90.0, skin_blur_radius: 1.5, skin_polish_opacity: 0.25, arch_note: "Krea2 3-Stage Photorealism: Stage 1 (0->58% / 52 stp): euler + beta @ CFG 3.0 | Stage 2 (58->90% / 14-grid): euler + simple @ CFG 1.0 | Stage 3 (90->100%)." });
                 const imgArchNow = String(getWidgetVal("image_architecture", "KREA2"));
                 const vidArchNow = String(getWidgetVal("video_architecture", "MiniMax H3"));
                 const totResCount = state.localResources.length || (vlmList.length + imgClipList.length + imgVaeList.length);
                 return `
                   <div style="background:#0c111d;border:1px solid #38bdf8;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:5px;flex-shrink:0;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
-                      <span style="font-size:9px;color:#38bdf8;font-weight:bold;">🧭 OPTIMAL RESURS- & KOMPANJONSKONTROLL (VAD ÄR OPTIMALT vs VAD DU HAR PÅ DISK)</span>
+                      <span style="font-size:9px;color:#38bdf8;font-weight:bold;">${ezUi("hub.comp_check_hdr", "🧭 OPTIMAL RESOURCE & COMPANION CHECK (OPTIMAL vs ON DISK)")}</span>
                       <div style="display:flex;gap:3px;">
-                        <button class="ez-equip-all-optimal" style="background:linear-gradient(90deg,#10b981,#34d399);color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;" title="Sätter bästa lokala Qwen3-VL, UNet, Turbo-LoRA, CLIP, VAE & Audio-VAE direkt i [02], [03], [05] och [10]">⚡ 1-Klick: Utrusta Alla Optimala Filer</button>
-                        <button class="ez-comp-check-all" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">🔄 Skanna System & Disk</button>
+                        <button class="ez-equip-all-optimal" style="background:linear-gradient(90deg,#10b981,#34d399);color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;" title="${ezUi("hub.equip_all_tip", "Equips best local Qwen3-VL, UNet, Turbo-LoRA, CLIP, VAE & Audio-VAE across [02], [03], [05] & [10]")}">${ezUi("hub.equip_all_btn", "⚡ 1-Click: Equip All Optimal")}</button>
+                        <button class="ez-comp-check-all" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.scan_btn", "🔄 Rescan")}</button>
                       </div>
                     </div>
                     <div style="background:#090d16;border:1px solid #1e293b;border-radius:4px;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;font-size:8px;color:#cbd5e1;">
-                      <span>🖥️ <b>Faktiskt System:</b> <span style="color:#f8fafc;">${sysTier.gpu_name}</span> (<b style="color:#38bdf8;">${sysTier.actual_vram_gb} GB VRAM</b> / ${sysTier.system_ram_gb} GB RAM)</span>
-                      <span>🎯 <b>Projekt-Tier:</b> <span style="color:#facc15;font-weight:bold;">${sysTier.tier_short}</span> · <span style="color:#a7f3d0;">Optimal precision: ${sysTier.optimal_precision_label}</span></span>
+                      <span>🖥️ <b>${ezUi("hub.actual_sys", "System:")}</b> <span style="color:#f8fafc;">${sysTier.gpu_name}</span> (<b style="color:#38bdf8;">${sysTier.actual_vram_gb} GB VRAM</b> / ${sysTier.system_ram_gb} GB RAM)</span>
+                      <span>🎯 <b>${ezUi("hub.proj_tier", "Tier:")}</b> <span style="color:#facc15;font-weight:bold;">${sysTier.tier_short}</span> · <span style="color:#a7f3d0;">${sysTier.optimal_precision_label}</span></span>
                     </div>
                     <div style="background:${healthBg};border:1px solid ${healthBorder};border-radius:4px;padding:3px 6px;font-size:8px;color:${healthFg};font-weight:bold;line-height:1.25;">
                       ${healthText}
@@ -2654,76 +3828,76 @@ function mountEzCivitaiControllerWidget(node) {
                     <!-- [02] QWEN-VL -->
                     <div style="background:#111624;border:1px solid ${hasVlm && hasMmproj ? "#10b981" : "#ef4444"};border-radius:4px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                        <span style="font-size:8.5px;font-weight:bold;color:${hasVlm && hasMmproj ? "#34d399" : "#f87171"};">🧠 [02] QWEN-VL COMPILER (${vlmList.length} modeller på disk)</span>
+                        <span style="font-size:8.5px;font-weight:bold;color:${hasVlm && hasMmproj ? "#34d399" : "#f87171"};">🧠 [02] QWEN-VL COMPILER (${vlmList.length} ${ezUi("hub.on_disk", "on disk")})</span>
                         ${(!hasVlm || !hasMmproj)
-                            ? `<button class="ez-vlm-auto-hf" style="background:#eab308;color:#000;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⬇️ Ta hem Qwen3-VL Safetensors (HF)</button>`
-                            : `<button class="ez-vlm-sync-02" data-vlm-name="${activeVlmRaw}" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⚡ Koppla vald till [02]</button>`}
+                            ? `<button class="ez-vlm-auto-hf" style="background:#eab308;color:#000;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezUi("hub.dl_qwen_hf", "⬇️ Fetch Qwen3-VL Safetensors (HF)")}</button>`
+                            : `<button class="ez-vlm-sync-02" data-vlm-name="${activeVlmRaw}" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezUi("hub.link_to_02", "⚡ Link to [02]")}</button>`}
                       </div>
-                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimalt för ${sysTier.actual_vram_gb} GB VRAM:</b> ${vlmComp.optimal_recommended_vlm || "Huihui-Qwen3-VL-4B / 8B-Instruct-abliterated (Native Safetensors + EZ Q8 Cache)"}</div>
+                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimal (${sysTier.actual_vram_gb} GB VRAM):</b> ${vlmComp.optimal_recommended_vlm || "Huihui-Qwen3-VL-4B / 8B-Instruct-abliterated (Native Safetensors + EZ Q8 Cache)"}</div>
                       <div style="display:flex;align-items:center;gap:4px;">
-                        <span style="font-size:7.8px;color:${hasVlm ? "#34d399" : "#f87171"};font-weight:bold;white-space:nowrap;">${hasVlm ? "🟢 PÅ DISK:" : "🔴 BEHÖVER TAS HEM:"}</span>
+                        <span style="font-size:7.8px;color:${hasVlm ? "#34d399" : "#f87171"};font-weight:bold;white-space:nowrap;">${hasVlm ? `🟢 ${ezUi("hub.on_disk", "ON DISK").toUpperCase()}:` : `🔴 ${ezTr("hub.missing", "MISSING")}:`}</span>
                         <select class="ez-vlm-select-02" style="flex:1;background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:3px;padding:1px 4px;font-size:8px;">${vlmOptsHtml}</select>
-                        <span style="font-size:7.8px;color:${hasMmproj ? "#34d399" : "#f87171"};font-weight:bold;white-space:nowrap;">Vision: ${hasMmproj ? `🟢 ${shortLabel(vlmComp.active_mmproj_name)}` : "🔴 mmproj saknas"}</span>
+                        <span style="font-size:7.8px;color:${hasMmproj ? "#34d399" : "#f87171"};font-weight:bold;white-space:nowrap;">Vision: ${hasMmproj ? `🟢 ${shortLabel(vlmComp.active_mmproj_name)}` : `🔴 mmproj ${ezTr("hub.missing", "missing")}`}</span>
                       </div>
                     </div>
 
-                    <!-- [03/04] BILD-RESURSER -->
+                    <!-- [03/04] IMAGE RESOURCES -->
                     <div style="background:#111624;border:1px solid ${imgClipOk && imgVaeOk ? "#10b981" : "#ef4444"};border-radius:4px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                        <span style="font-size:8.5px;font-weight:bold;color:${imgClipOk && imgVaeOk ? "#34d399" : "#fbbf24"};">🖼️ [03/04] BILD-RESURSER (${imgArchNow})</span>
+                        <span style="font-size:8.5px;font-weight:bold;color:${imgClipOk && imgVaeOk ? "#34d399" : "#fbbf24"};">🖼️ [03/04] ${ezUi("hub.img_res_hdr", "IMAGE RESOURCES")} (${imgArchNow})</span>
                         <div style="display:flex;gap:3px;">
-                          ${canDlImg ? `<button class="ez-comp-dl" data-comp-arch="${imgArchNow}" data-comp-mod="IMAGE" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⬇️ Ta hem saknad Bild-VAE/CLIP (HF)</button>` : ""}
-                          <button class="ez-equip-rig-res" data-res-mod="IMAGE" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⚡ Koppla Optimala till [03]</button>
+                          ${canDlImg ? `<button class="ez-comp-dl" data-comp-arch="${imgArchNow}" data-comp-mod="IMAGE" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.dl_companions", "⬇️ Download Missing VAE/CLIP")}</button>` : ""}
+                          <button class="ez-equip-rig-res" data-res-mod="IMAGE" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⚡ -> [03]</button>
                         </div>
                       </div>
-                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimalt (${imgArchNow}):</b> UNet: <b>${imgBp.unet}</b> | CLIP: <b>${imgBp.clip}</b> | VAE: <b>${imgBp.vae}</b></div>
+                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimal (${imgArchNow}):</b> UNet: <b>${imgBp.unet}</b> | CLIP: <b>${imgBp.clip}</b> | VAE: <b>${imgBp.vae}</b></div>
                       <div style="font-size:7.8px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:6px;">
-                        <span>🏛️ UNet: <b style="color:${imgUnetOk ? "#34d399" : "#fbbf24"};">${imgUnetOk ? `🟢 På disk (${shortLabel(imgComp.unet_name)})` : "🟡 Välj i UNet-listan ovan"}</b></span>
-                        <span>🔤 CLIP (${imgClipList.length} på disk): <b style="color:${imgClipOk ? "#34d399" : "#f87171"};">${imgClipOk ? `🟢 ${shortLabel(imgComp.clip_name)}` : "🔴 SAKNAS — Ta hem"}</b></span>
-                        <span>🎨 VAE (${imgVaeList.length} på disk): <b style="color:${imgVaeOk ? "#34d399" : "#f87171"};">${imgVaeOk ? `🟢 ${shortLabel(imgComp.vae_name)}` : "🔴 SAKNAS — Ta hem"}</b></span>
+                        <span>🏛️ UNet: <b style="color:${imgUnetOk ? "#34d399" : "#fbbf24"};">${imgUnetOk ? `🟢 ${shortLabel(imgComp.unet_name)}` : `🟡 ${ezTr("hub.pick_model", "Select UNet")}`}</b></span>
+                        <span>🔤 CLIP (${imgClipList.length}): <b style="color:${imgClipOk ? "#34d399" : "#f87171"};">${imgClipOk ? `🟢 ${shortLabel(imgComp.clip_name)}` : `🔴 ${ezTr("hub.missing", "Missing")}`}</b></span>
+                        <span>🎨 VAE (${imgVaeList.length}): <b style="color:${imgVaeOk ? "#34d399" : "#f87171"};">${imgVaeOk ? `🟢 ${shortLabel(imgComp.vae_name)}` : `🔴 ${ezTr("hub.missing", "Missing")}`}</b></span>
                       </div>
                     </div>
 
-                    <!-- [05/07] VIDEO-RESURSER -->
+                    <!-- [05/07] VIDEO RESOURCES -->
                     <div style="background:#111624;border:1px solid ${vidClipOk && vidVaeOk && vidAudOk ? "#10b981" : "#ef4444"};border-radius:4px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                        <span style="font-size:8.5px;font-weight:bold;color:${vidClipOk && vidVaeOk && vidAudOk ? "#34d399" : "#fbbf24"};">🎬 [05/07] VIDEO-RESURSER (${vidArchNow})</span>
+                        <span style="font-size:8.5px;font-weight:bold;color:${vidClipOk && vidVaeOk && vidAudOk ? "#34d399" : "#fbbf24"};">🎬 [05/07] ${ezUi("hub.vid_res_hdr", "VIDEO RESOURCES")} (${vidArchNow})</span>
                         <div style="display:flex;gap:3px;">
-                          ${canDlVid ? `<button class="ez-comp-dl" data-comp-arch="${vidArchNow}" data-comp-mod="VIDEO" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⬇️ Ta hem saknad Video-VAE/CLIP (HF)</button>` : ""}
-                          <button class="ez-equip-rig-res" data-res-mod="VIDEO" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⚡ Koppla Optimala till [05]</button>
+                          ${canDlVid ? `<button class="ez-comp-dl" data-comp-arch="${vidArchNow}" data-comp-mod="VIDEO" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.dl_companions", "⬇️ Download Missing VAE/CLIP")}</button>` : ""}
+                          <button class="ez-equip-rig-res" data-res-mod="VIDEO" style="background:#065f46;color:#a7f3d0;border:none;border-radius:3px;padding:1px 6px;font-size:8px;font-weight:bold;cursor:pointer;">⚡ -> [05]</button>
                         </div>
                       </div>
-                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimalt (${vidArchNow}):</b> UNet: <b>${vidBp.unet}</b> | CLIP: <b>${vidBp.clip}</b> | V-VAE: <b>${vidBp.vae}</b>${vidBp.audio_vae ? ` | A-VAE: <b>${vidBp.audio_vae}</b>` : ""}</div>
+                      <div style="font-size:7.8px;color:#fde68a;">🎯 <b>Optimal (${vidArchNow}):</b> UNet: <b>${vidBp.unet}</b> | CLIP: <b>${vidBp.clip}</b> | V-VAE: <b>${vidBp.vae}</b>${vidBp.audio_vae ? ` | A-VAE: <b>${vidBp.audio_vae}</b>` : ""}</div>
                       <div style="font-size:7.8px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:6px;">
-                        <span>🏛️ UNet: <b style="color:${vidUnetOk ? "#34d399" : "#fbbf24"};">${vidUnetOk ? `🟢 På disk (${shortLabel(vidComp.unet_name)})` : "🟡 Välj i UNet-listan ovan"}</b></span>
-                        <span>🔤 CLIP (${vidClipList.length}): <b style="color:${vidClipOk ? "#34d399" : "#f87171"};">${vidClipOk ? `🟢 ${shortLabel(vidComp.clip_name)}` : "🔴 SAKNAS"}</b></span>
-                        <span>🎞️ V-VAE (${vidVaeList.length}): <b style="color:${vidVaeOk ? "#34d399" : "#f87171"};">${vidVaeOk ? `🟢 ${shortLabel(vidComp.vae_name)}` : "🔴 SAKNAS"}</b></span>
-                        ${vidComp && vidComp.audio_vae_name ? `<span>🔊 A-VAE (${vidAudList.length || 1}): <b style="color:${vidAudOk ? "#34d399" : "#f87171"};">${vidAudOk ? `🟢 ${shortLabel(vidComp.audio_vae_name)}` : "🔴 SAKNAS"}</b></span>` : ""}
+                        <span>🏛️ UNet: <b style="color:${vidUnetOk ? "#34d399" : "#fbbf24"};">${vidUnetOk ? `🟢 ${shortLabel(vidComp.unet_name)}` : `🟡 ${ezTr("hub.pick_model", "Select UNet")}`}</b></span>
+                        <span>🔤 CLIP (${vidClipList.length}): <b style="color:${vidClipOk ? "#34d399" : "#f87171"};">${vidClipOk ? `🟢 ${shortLabel(vidComp.clip_name)}` : `🔴 ${ezTr("hub.missing", "Missing")}`}</b></span>
+                        <span>🎞️ V-VAE (${vidVaeList.length}): <b style="color:${vidVaeOk ? "#34d399" : "#f87171"};">${vidVaeOk ? `🟢 ${shortLabel(vidComp.vae_name)}` : `🔴 ${ezTr("hub.missing", "Missing")}`}</b></span>
+                        ${vidComp && vidComp.audio_vae_name ? `<span>🔊 A-VAE (${vidAudList.length || 1}): <b style="color:${vidAudOk ? "#34d399" : "#f87171"};">${vidAudOk ? `🟢 ${shortLabel(vidComp.audio_vae_name)}` : `🔴 ${ezTr("hub.missing", "Missing")}`}</b></span>` : ""}
                       </div>
                     </div>
 
                     ${subNotices.length ? `<div style="font-size:7.5px;color:#fbbf24;background:#1c1917;border:1px solid #78350f;border-radius:3px;padding:2px 5px;">⚠️ ${subNotices.join(" | ")}</div>` : ""}
                     <div style="display:flex;justify-content:space-between;align-items:center;background:#13161f;border:1px solid ${dupSum.total_duplicate_files > 0 ? "#f59e0b" : "#1e293b"};border-radius:4px;padding:3px 6px;flex-wrap:wrap;gap:4px;">
                       <span style="font-size:8px;color:${dupSum.total_duplicate_files > 0 ? "#fbbf24" : "#94a3b8"};font-weight:bold;">
-                        💿 Lokalt på disk: <b>${state.localModels.length} Modeller</b> · <b>${state.localLoras.length} LoRAs</b> · <b>${totResCount} Resursfiler</b> | 🧬 Dubbletter: <b>${dupSum.total_duplicate_files > 0 ? `${dupSum.total_duplicate_files} st (${dupSum.reclaimable_mb} MB)` : "0 st"}</b>
+                        💿 ${ezUi("hub.on_disk", "On disk")}: <b>${state.localModels.length} ${ezUi("hub.models_lbl", "Models")}</b> · <b>${state.localLoras.length} LoRAs</b> · <b>${totResCount} ${ezUi("hub.res_lbl", "Resources")}</b> | 🧬 ${ezUi("hub.dups_lbl", "Duplicates")}: <b>${dupSum.total_duplicate_files > 0 ? `${dupSum.total_duplicate_files} (${dupSum.reclaimable_mb} MB)` : "0"}</b>
                       </span>
                       <div style="display:flex;gap:3px;">
-                        <button class="ez-open-res-view" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">🧬 Se Alla Resursfiler (${totResCount})</button>
-                        <button class="ez-open-dup-view" style="background:${dupSum.total_duplicate_files > 0 ? "#eab308" : "#1e293b"};color:${dupSum.total_duplicate_files > 0 ? "#000" : "#cbd5e1"};border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">🗂️ Lokal Filbank & Radera</button>
+                        <button class="ez-open-res-view" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">🧬 ${ezUi("hub.res_lbl", "Resources")} (${totResCount})</button>
+                        <button class="ez-open-dup-view" style="background:${dupSum.total_duplicate_files > 0 ? "#eab308" : "#1e293b"};color:${dupSum.total_duplicate_files > 0 ? "#000" : "#cbd5e1"};border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.tab.local", "🗂️ Local Bank")}</button>
                       </div>
                     </div>
                   </div>
                   <div style="background:#0d1512;border:1px solid #10b981;border-radius:5px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
-                      <span style="font-size:8.5px;color:#34d399;font-weight:bold;">⚡ DYNAMISKA OPTIMALA INSTÄLLNINGAR (${opt.selected_model_name ? shortLabel(opt.selected_model_name) : curArch} · ${sysTier.tier_short}):</span>
-                      <button class="ez-apply-opt-graph" data-opt-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:linear-gradient(90deg,#10b981,#34d399);color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;" title="Sätter Author- & Tier-anpassad Sampler, Scheduler, Steps, CFG, Denoise, Shift & Stack-balanserade LoRA-styrkor direkt på [03]/[04] eller [05]/[07]">⚡ Applicera på ${isVid ? "[05] & [07]" : "[03] & [04]"}</button>
+                      <span style="font-size:8.5px;color:#34d399;font-weight:bold;">${ezUi("hub.dyn_opt_hdr", "⚡ DYNAMIC OPTIMAL SETTINGS")} (${opt.selected_model_name ? shortLabel(opt.selected_model_name) : curArch} · ${sysTier.tier_short}):</span>
+                      <button class="ez-apply-opt-graph" data-opt-mod="${isVid ? "VIDEO" : "IMAGE"}" style="background:linear-gradient(90deg,#10b981,#34d399);color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;" title="${ezUi("hub.apply_opt_tip", "Applies optimal Sampler, Scheduler, Steps, CFG, Denoise, Shift & balanced LoRA weights")}">⚡ -> ${isVid ? "[05] & [07]" : "[03] & [04]"}</button>
                     </div>
                     <div style="font-size:8.5px;color:#e2e8f0;">🎯 Sampler: <b style="color:#facc15;">${opt.sampler}</b> | Scheduler: <b style="color:#facc15;">${opt.scheduler}</b> | Steps: <b>${opt.steps}</b>${opt.author_steps_range && opt.author_steps_range !== String(opt.steps) ? ` <span style="color:#94a3b8;">(Author: ${opt.author_steps_range})</span>` : ""} | CFG: <b>${opt.cfg}</b>${opt.author_cfg_range && opt.author_cfg_range !== String(opt.cfg) ? ` <span style="color:#94a3b8;">(Author: ${opt.author_cfg_range})</span>` : ""}${!isVid && opt.clip_skip ? ` | Clip Skip: <b style="color:#38bdf8;">${opt.clip_skip}</b>` : ""} | Denoise: <b style="color:#34d399;">${Number(opt.denoise ?? 1.0).toFixed(2)}</b>${isVid ? ` | Shift V/A: <b>${opt.shift_video ?? 5.0}/${opt.shift_audio ?? 3.0}</b>` : ""}</div>
                     ${opt.author_summary_line ? `<div style="font-size:8px;color:#fde68a;background:#090d14;border:1px solid #1e293b;border-radius:3px;padding:2px 5px;line-height:1.25;">${opt.author_summary_line}</div>` : `<div style="font-size:8px;color:#94a3b8;line-height:1.25;">💡 ${opt.arch_note || ""}</div>`}
                     ${opt.quant_tech_note ? `<div style="font-size:7.8px;color:#a7f3d0;background:#06281e;border:1px solid #047857;border-radius:3px;padding:2px 5px;line-height:1.25;">${opt.quant_tech_note}</div>` : ""}
                     ${Array.isArray(opt.selected_lora_profiles) && opt.selected_lora_profiles.length > 0 ? `
                       <div style="display:flex;flex-direction:column;gap:2px;background:#090c12;border:1px solid #1e293b;border-radius:3px;padding:3px 5px;">
-                        <div style="font-size:7.8px;color:#38bdf8;font-weight:bold;">${opt.stack_harmony_note || "🧩 Aktiva LoRA-profiler (Relativt till ditt val):"}</div>
+                        <div style="font-size:7.8px;color:#38bdf8;font-weight:bold;">${opt.stack_harmony_note || ezUi("hub.active_lora_prof", "🧩 Active LoRA Profiles:")}</div>
                         ${opt.selected_lora_profiles.map(lp => `<div style="font-size:7.6px;color:#cbd5e1;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;"><span>• <b>Slot ${lp.slot_index} (${shortLabel(lp.lora_name)}):</b> Author <b>${lp.author_weight_range || lp.rec_strength}</b>${lp.network_dim ? ` · Rank ${lp.network_dim}/Alpha ${lp.network_alpha}` : ""}</span><span style="color:#34d399;font-weight:bold;">⚡ Stack-Optimal: ${Number(lp.stack_balanced_strength ?? lp.rec_strength).toFixed(2)} (VIS ${Number(lp.vis_strength ?? 1.0).toFixed(1)}/Aud ${Number(lp.audio_strength ?? 0.0).toFixed(1)}/CLIP ${Number(lp.clip_strength ?? 0.0).toFixed(1)})</span></div>`).join("")}
                       </div>
                     ` : ""}
@@ -2734,8 +3908,8 @@ function mountEzCivitaiControllerWidget(node) {
               ${slotsHtml}
             </div>
             <div style="background:#11131a;border:1px solid #1e293b;border-radius:5px;padding:5px 7px;display:flex;flex-direction:column;gap:3px;flex-shrink:0;">
-              <span style="font-size:8.5px;color:#94a3b8;font-weight:bold;">⚡ Trigger Words (injiceras i [02] / [06]):</span>
-              <input type="text" class="ez-trig-input" value="${String(getWidgetVal("trigger_words", "")).replace(/"/g, "&quot;")}" placeholder="Inga trigger words aktiva..." style="background:#090a0f;color:#facc15;border:1px solid #334155;border-radius:3px;padding:4px 6px;font-size:9.5px;" />
+              <span style="font-size:8.5px;color:#94a3b8;font-weight:bold;">⚡ ${ezTr("hub.TriggerWords", "Trigger Words (Auto-injected into [02] / [06]):")}</span>
+              <input type="text" class="ez-trig-input" value="${String(getWidgetVal("trigger_words", "")).replace(/"/g, "&quot;")}" placeholder="${ezUi("hub.no_triggers", "No active trigger words...")}" style="background:#090a0f;color:#facc15;border:1px solid #334155;border-radius:3px;padding:4px 6px;font-size:9.5px;" />
             </div>
           </div>
         `;
@@ -2768,7 +3942,7 @@ function mountEzCivitaiControllerWidget(node) {
                     syncSlotToDownstreamGraphNodes(slotKey, "None", null);
                     const activeArchNow = getWidgetVal(mod === "VIDEO" ? "video_architecture" : "image_architecture", mod === "VIDEO" ? "MiniMax H3" : "KREA2");
                     fetchArchitectureCompanions(activeArchNow, mod, "resolve");
-                    state.statusMsg = `🧹 Rensade ${slotKey}`;
+                    state.statusMsg = `🧹 ${ezUi("hub.cleared_slot", "Cleared")} ${slotKey}`;
                     syncAllViews();
                 } else {
                     const locItem = state.localLoras.concat(state.localModels).find(x => x.name === val);
@@ -2806,7 +3980,7 @@ function mountEzCivitaiControllerWidget(node) {
                 if (vidComp.clip_name && vidComp.clip_name !== "None") syncResourceToDownstreamGraphNodes("CLIP", vidComp.clip_name, "VIDEO");
                 if (vidComp.vae_name && vidComp.vae_name !== "None") syncResourceToDownstreamGraphNodes("VAE", vidComp.vae_name, "VIDEO");
                 if (vidComp.audio_vae_name && vidComp.audio_vae_name !== "None") syncResourceToDownstreamGraphNodes("AUDIO_VAE", vidComp.audio_vae_name, "VIDEO");
-                state.statusMsg = `⚡ Utrustade optimala filer i riggen: ${equipped.join(" · ") || "CLIP/VAE synkade"}!`;
+                state.statusMsg = `⚡ ${ezUi("hub.equipped_opt", "Equipped optimal rig files")}: ${equipped.join(" · ") || "CLIP/VAE"}!`;
                 syncAllViews();
             };
         }
@@ -2820,7 +3994,7 @@ function mountEzCivitaiControllerWidget(node) {
                 if (c.clip_name && c.clip_name !== "None") syncResourceToDownstreamGraphNodes("CLIP", c.clip_name, mod);
                 if (c.vae_name && c.vae_name !== "None") syncResourceToDownstreamGraphNodes("VAE", c.vae_name, mod);
                 if (isV && c.audio_vae_name && c.audio_vae_name !== "None") syncResourceToDownstreamGraphNodes("AUDIO_VAE", c.audio_vae_name, "VIDEO");
-                state.statusMsg = `✅ Kopplade optimala ${isV ? "Video ([05])" : "Bild ([03])"}-resurser (UNet, CLIP, VAE)!`;
+                state.statusMsg = `✅ ${ezUi("hub.linked_to", "Linked")} ${isV ? "Video ([05])" : "Image ([03])"} (UNet, CLIP, VAE)!`;
                 syncAllViews();
             };
         });
@@ -2832,7 +4006,7 @@ function mountEzCivitaiControllerWidget(node) {
                     const ok = assignVlmToTimelineCompiler(vn);
                     if (state.imageCompanions && state.imageCompanions.vlm_companions) state.imageCompanions.vlm_companions.active_vlm_name = vn;
                     if (state.videoCompanions && state.videoCompanions.vlm_companions) state.videoCompanions.vlm_companions.active_vlm_name = vn;
-                    state.statusMsg = ok ? `✅ Satte [02] vlm_model_name = ${vn}!` : `ℹ️ Valde VLM: ${vn}`;
+                    state.statusMsg = ok ? `✅ [02] vlm_model_name = ${vn}!` : `ℹ️ VLM: ${vn}`;
                     syncAllViews();
                 }
             };
@@ -2845,7 +4019,7 @@ function mountEzCivitaiControllerWidget(node) {
                 await fetchLocalCatalog();
                 await fetchArchitectureCompanions(iArch, "IMAGE", "resolve");
                 await fetchArchitectureCompanions(vArch, "VIDEO", "resolve");
-                state.statusMsg = `✓ Skannade disk: ${state.localModels.length} modeller, ${state.localLoras.length} LoRAs, ${state.localResources.length} resursfiler!`;
+                state.statusMsg = `✓ ${ezTr("hub.scan_btn", "Rescan")}: ${state.localModels.length} ${ezUi("hub.models_lbl", "Models")}, ${state.localLoras.length} LoRAs, ${state.localResources.length} ${ezUi("hub.res_lbl", "Resources")}!`;
                 syncAllViews();
             };
         }
@@ -2871,7 +4045,7 @@ function mountEzCivitaiControllerWidget(node) {
                 const vn = (vlmSel02 && vlmSel02.value) || vlmSyncBtn.getAttribute("data-vlm-name") || "";
                 if (vn) {
                     const ok = assignVlmToTimelineCompiler(vn);
-                    state.statusMsg = ok ? `✅ Satte [02] vlm_model_name = ${vn}!` : `ℹ️ ${vn} är redo (öppna [02] Timeline för att välja).`;
+                    state.statusMsg = ok ? `✅ [02] vlm_model_name = ${vn}!` : `ℹ️ ${vn}`;
                     syncAllViews();
                 }
             };
@@ -2913,8 +4087,8 @@ function mountEzCivitaiControllerWidget(node) {
                 }
                 const lName = sKey ? shortLabel(getWidgetVal(sKey, "None")) : eKey;
                 state.statusMsg = nextState
-                    ? `🟢 Aktiverade ${sKey} (${lName})`
-                    : `🔇 Bypass aktiv på ${sKey} (${lName} ligger kvar i menyn men hoppas över vid körning)`;
+                    ? `🟢 ON: ${sKey} (${lName})`
+                    : `🔇 BYPASS: ${sKey} (${lName})`;
                 syncAllViews();
             };
         });
@@ -3025,18 +4199,24 @@ function mountEzCivitaiControllerWidget(node) {
 
                 let slotBtns = "";
                 if (isResourceItem) {
-                    if (item.resource_role === "VLM") {
-                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="VLM" data-res-mod="VLM" style="flex:1;background:#a855f7;color:#fff;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🧠 KOPPLA TILL [02] QWEN-VL</button>`;
+                    if (item.resource_role === "SEEDVR2") {
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="SEEDVR2" data-res-mod="VIDEO" style="flex:1;background:#10b981;color:#000;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🎬 -> [08] SEEDVR2 UPSCALER</button>`;
+                    } else if (item.resource_role === "SEEDVR2_VAE") {
+                        slotBtns = `<span style="font-size:8px;color:#34d399;font-weight:bold;">🎞️ Auto -> SeedVR2 [08]</span>`;
+                    } else if (item.resource_role === "RIFE") {
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="RIFE" data-res-mod="VIDEO" style="flex:1;background:#38bdf8;color:#000;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">⚡ -> [08] RIFE 2x INTERP</button>`;
+                    } else if (item.resource_role === "VLM") {
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="VLM" data-res-mod="VLM" style="flex:1;background:#a855f7;color:#fff;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🧠 -> [02] QWEN-VL</button>`;
                     } else if (item.resource_role === "MMPROJ") {
-                        slotBtns = `<span style="font-size:8px;color:#34d399;font-weight:bold;">👁️ Auto-laddas med Qwen-VL GGUF i [02]</span>`;
+                        slotBtns = `<span style="font-size:8px;color:#34d399;font-weight:bold;">👁️ Auto -> Qwen-VL [02]</span>`;
                     } else if (item.resource_role === "AUDIO_VAE") {
-                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="AUDIO_VAE" data-res-mod="VIDEO" style="flex:1;background:#10b981;color:#000;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🔊 SÄTT SOM [05] AUDIO-VAE</button>`;
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="AUDIO_VAE" data-res-mod="VIDEO" style="flex:1;background:#10b981;color:#000;border:none;border-radius:2px;padding:3px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🔊 -> [05] AUDIO-VAE</button>`;
                     } else if (item.resource_role === "VAE") {
-                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="VAE" data-res-mod="IMAGE" style="flex:1;background:#fbbf24;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🎨 [03] Bild-VAE</button>
-                                    <button data-loc-res-idx="${idx}" data-res-role="VAE" data-res-mod="VIDEO" style="flex:1;background:#34d399;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🎞️ [05] Video-VAE</button>`;
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="VAE" data-res-mod="IMAGE" style="flex:1;background:#fbbf24;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🎨 [03] Image VAE</button>
+                                    <button data-loc-res-idx="${idx}" data-res-role="VAE" data-res-mod="VIDEO" style="flex:1;background:#34d399;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🎞️ [05] Video VAE</button>`;
                     } else if (item.resource_role === "CLIP") {
-                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="CLIP" data-res-mod="IMAGE" style="flex:1;background:#fbbf24;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🔤 [03] Bild-CLIP</button>
-                                    <button data-loc-res-idx="${idx}" data-res-role="CLIP" data-res-mod="VIDEO" style="flex:1;background:#34d399;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🔤 [05] Video-CLIP</button>`;
+                        slotBtns = `<button data-loc-res-idx="${idx}" data-res-role="CLIP" data-res-mod="IMAGE" style="flex:1;background:#fbbf24;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🔤 [03] Image CLIP</button>
+                                    <button data-loc-res-idx="${idx}" data-res-role="CLIP" data-res-mod="VIDEO" style="flex:1;background:#34d399;color:#000;border:none;border-radius:2px;padding:3px 5px;font-size:8px;cursor:pointer;font-weight:bold;">🔤 [05] Video CLIP</button>`;
                     }
                 } else if (isLoraItem) {
                     slotBtns = isVid
@@ -3051,23 +4231,23 @@ function mountEzCivitaiControllerWidget(node) {
                            <button data-loc-idx="${idx}" data-slot="image_style_lora_4" style="background:#92400e;color:#fff;border:none;border-radius:2px;padding:2px 4px;font-size:8.5px;cursor:pointer;font-weight:bold;">+B4</button>
                            <button data-loc-idx="${idx}" data-slot="image_turbo_lora" style="background:#b45309;color:#fde68a;border:none;border-radius:2px;padding:2px 4px;font-size:8.5px;cursor:pointer;font-weight:bold;">⚡Turbo</button>`;
                 } else {
-                    slotBtns = `<button data-loc-idx="${idx}" data-slot="image_unet_name" data-force-mod="IMAGE" style="flex:1;background:${!isVid ? "#fbbf24" : "#1e293b"};color:${!isVid ? "#000" : "#e2e8f0"};border:none;border-radius:2px;padding:3px 5px;font-size:8.5px;cursor:pointer;font-weight:bold;">🖼️ [03] Bild UNet</button>
+                    slotBtns = `<button data-loc-idx="${idx}" data-slot="image_unet_name" data-force-mod="IMAGE" style="flex:1;background:${!isVid ? "#fbbf24" : "#1e293b"};color:${!isVid ? "#000" : "#e2e8f0"};border:none;border-radius:2px;padding:3px 5px;font-size:8.5px;cursor:pointer;font-weight:bold;">🖼️ [03] Image UNet</button>
                                 <button data-loc-idx="${idx}" data-slot="video_unet_fl2va" data-force-mod="VIDEO" style="flex:1;background:${isVid ? "#34d399" : "#1e293b"};color:${isVid ? "#000" : "#e2e8f0"};border:none;border-radius:2px;padding:3px 5px;font-size:8.5px;cursor:pointer;font-weight:bold;">🎬 [05] Video UNet</button>`;
                 }
 
                 const delBtnHtml = isConfirmingDel
-                    ? `<button data-loc-del-confirm="${idx}" style="background:#dc2626;color:#fff;border:1px solid #fca5a5;border-radius:2px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">⚠️ Radera nu?</button>
+                    ? `<button data-loc-del-confirm="${idx}" style="background:#dc2626;color:#fff;border:1px solid #fca5a5;border-radius:2px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">${ezUi("hub.confirm_del_btn", "⚠️ Delete?")}</button>
                        <button data-loc-del-cancel="${idx}" style="background:#334155;color:#e2e8f0;border:none;border-radius:2px;padding:2px 5px;font-size:8px;cursor:pointer;">✕</button>`
-                    : `<button data-loc-del-ask="${idx}" style="background:#450a0a;color:#fca5a5;border:1px solid #7f1d1d;border-radius:2px;padding:2px 5px;font-size:8.5px;cursor:pointer;margin-left:auto;" title="Radera ${item.name} från disken">🗑️</button>`;
+                    : `<button data-loc-del-ask="${idx}" style="background:#450a0a;color:#fca5a5;border:1px solid #7f1d1d;border-radius:2px;padding:2px 5px;font-size:8.5px;cursor:pointer;margin-left:auto;" title="${ezUi("hub.del_from_disk_tip", "Delete file from disk")}: ${item.name}">🗑️</button>`;
 
                 const tierBadge = item.optimal_tier_badge
                     ? `<div style="font-size:7.8px;font-weight:bold;padding:2px 5px;border-radius:3px;background:${item.optimal_tier_level === "OPTIMAL" ? "#064e3b" : (item.optimal_tier_level === "SUBOPTIMAL" ? "#451a03" : "#0f172a")};color:${item.optimal_tier_level === "OPTIMAL" ? "#34d399" : (item.optimal_tier_level === "SUBOPTIMAL" ? "#fbbf24" : "#38bdf8")};border:1px solid ${item.optimal_tier_level === "OPTIMAL" ? "#10b981" : (item.optimal_tier_level === "SUBOPTIMAL" ? "#f59e0b" : "#1e293b")};" title="${item.optimal_tier_reason || ""}">${item.optimal_tier_badge}</div>`
                     : "";
 
                 const dupBanner = item.is_duplicate
-                    ? `<div style="font-size:8px;font-weight:bold;padding:2px 5px;border-radius:3px;background:${item.keep_recommended ? "#064e3b" : "#450a0a"};color:${item.keep_recommended ? "#34d399" : "#fca5a5"};border:1px solid ${item.keep_recommended ? "#10b981" : "#ef4444"};display:flex;justify-content:space-between;align-items:center;" title="${item.keep_reason || ""} — Dubblett till: ${(item.dup_peers || []).join(", ")}">
-                         <span>${item.keep_recommended ? `⭐ BEHÅLL (${item.keep_reason || "Optimal"})` : "🗑️ DUBBLETT (Kan raderas)"}</span>
-                         <span>${item.dup_type === "EXACT_BINARY" ? "100% Binär" : "Variant"}</span>
+                    ? `<div style="font-size:8px;font-weight:bold;padding:2px 5px;border-radius:3px;background:${item.keep_recommended ? "#064e3b" : "#450a0a"};color:${item.keep_recommended ? "#34d399" : "#fca5a5"};border:1px solid ${item.keep_recommended ? "#10b981" : "#ef4444"};display:flex;justify-content:space-between;align-items:center;" title="${item.keep_reason || ""} — ${(item.dup_peers || []).join(", ")}">
+                         <span>${item.keep_recommended ? `⭐ ${ezUi("hub.dup_keep", "KEEP")} (${item.keep_reason || "Optimal"})` : `🗑️ ${ezUi("hub.dup_remove", "DUPLICATE")}`}</span>
+                         <span>${item.dup_type === "EXACT_BINARY" ? "100% Binary" : "Variant"}</span>
                        </div>`
                     : "";
 
@@ -3088,13 +4268,13 @@ function mountEzCivitaiControllerWidget(node) {
                     ${tierBadge}
                     ${dupBanner}
                     <div style="font-size:9.5px;font-weight:bold;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${item.name} (${item.subfolder || item.category})">${item.short_name}</div>
-                    ${item.is_duplicate && item.dup_peers && item.dup_peers.length ? `<div style="font-size:7.5px;color:#fbbf24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Dubblett med: ${item.dup_peers.join(", ")}">🔗 Dubblett med: ${shortLabel(item.dup_peers[0])}</div>` : ""}
+                    ${item.is_duplicate && item.dup_peers && item.dup_peers.length ? `<div style="font-size:7.5px;color:#fbbf24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${item.dup_peers.join(", ")}">🔗 ${ezUi("hub.dup_of", "Duplicate of:")} ${shortLabel(item.dup_peers[0])}</div>` : ""}
                     ${optBadge ? `<div style="font-size:7.8px;color:#94a3b8;background:#0b111e;border:1px solid #1e293b;border-radius:3px;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${optBadge}">${optBadge}</div>` : ""}
                     <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center;margin-top:auto;">${slotBtns}${delBtnHtml}</div>
                   </div>
                 `;
             }).join("")
-            : `<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94a3b8;font-size:10px;">${state.localFilterType === "DUPLICATES" ? "✅ Inga dubbletter hittades bland dina lokalt nedladdade modeller, LoRAs och resursfiler!" : `Inga lokala filer matchade filtret (${state.localFilterType}). Klicka på 🔄 Skanna för att uppdatera.`}</div>`;
+            : `<div style="grid-column:1/-1;padding:18px;text-align:center;color:#94a3b8;font-size:10px;">${state.localFilterType === "DUPLICATES" ? ezUi("hub.no_dups_found", "✅ No duplicate files found on disk!") : `${ezUi("hub.no_local_match", "No local files matched filter")} (${state.localFilterType}).`}</div>`;
 
         const dupSum = state.duplicateSummary || { total_groups: 0, total_duplicate_files: 0, reclaimable_mb: 0 };
         return {
@@ -3105,24 +4285,24 @@ function mountEzCivitaiControllerWidget(node) {
                 <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;flex-shrink:0;">
                   <div style="display:flex;gap:3px;flex-wrap:wrap;">
                     <button data-loc-type="LORA" style="background:${state.localFilterType === "LORA" ? "#eab308" : "#13161f"};color:${state.localFilterType === "LORA" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🧩 LoRAs (${state.localLoras.length})</button>
-                    <button data-loc-type="Checkpoint" style="background:${state.localFilterType === "Checkpoint" ? "#eab308" : "#13161f"};color:${state.localFilterType === "Checkpoint" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🏛️ Modeller (${state.localModels.length})</button>
-                    <button data-loc-type="RESOURCES" style="background:${state.localFilterType === "RESOURCES" ? "#38bdf8" : "#13161f"};color:${state.localFilterType === "RESOURCES" ? "#000" : "#cbd5e1"};border:1px solid #38bdf8;border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🧬 Resursfiler: VAE/CLIP/VLM (${state.localResources.length})</button>
-                    <button data-loc-type="DUPLICATES" style="background:${state.localFilterType === "DUPLICATES" ? "#ef4444" : "#13161f"};color:${state.localFilterType === "DUPLICATES" ? "#fff" : (dupItems.length ? "#fca5a5" : "#cbd5e1")};border:1px solid ${dupItems.length ? "#ef4444" : "#334155"};border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">⚖️ Dubbletter (${dupItems.length})</button>
+                    <button data-loc-type="Checkpoint" style="background:${state.localFilterType === "Checkpoint" ? "#eab308" : "#13161f"};color:${state.localFilterType === "Checkpoint" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🏛️ ${ezUi("hub.models_lbl", "Models")} (${state.localModels.length})</button>
+                    <button data-loc-type="RESOURCES" style="background:${state.localFilterType === "RESOURCES" ? "#38bdf8" : "#13161f"};color:${state.localFilterType === "RESOURCES" ? "#000" : "#cbd5e1"};border:1px solid #38bdf8;border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🧬 ${ezUi("hub.res_lbl", "Resources")}: VAE/CLIP/VLM (${state.localResources.length})</button>
+                    <button data-loc-type="DUPLICATES" style="background:${state.localFilterType === "DUPLICATES" ? "#ef4444" : "#13161f"};color:${state.localFilterType === "DUPLICATES" ? "#fff" : (dupItems.length ? "#fca5a5" : "#cbd5e1")};border:1px solid ${dupItems.length ? "#ef4444" : "#334155"};border-radius:3px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">⚖️ ${ezUi("hub.dups_lbl", "Duplicates")} (${dupItems.length})</button>
                   </div>
                   <div style="display:flex;gap:3px;">
-                    <button data-loc-mod="ALL" style="background:${state.localFilterMod === "ALL" ? "#38bdf8" : "#13161f"};color:${state.localFilterMod === "ALL" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;">ALLA</button>
+                    <button data-loc-mod="ALL" style="background:${state.localFilterMod === "ALL" ? "#38bdf8" : "#13161f"};color:${state.localFilterMod === "ALL" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;">${ezUi("hub.all_pill", "ALL")}</button>
                     <button data-loc-mod="IMAGE" style="background:${state.localFilterMod === "IMAGE" ? "#fbbf24" : "#13161f"};color:${state.localFilterMod === "IMAGE" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;">🖼️ IMAGE</button>
                     <button data-loc-mod="VIDEO" style="background:${state.localFilterMod === "VIDEO" ? "#34d399" : "#13161f"};color:${state.localFilterMod === "VIDEO" ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;">🎬 VIDEO</button>
                   </div>
                 </div>
                 ${state.localFilterType === "DUPLICATES" && dupSum.total_duplicate_files > 0 ? `
                   <div style="background:#1c1917;border:1px solid #f59e0b;border-radius:4px;padding:4px 7px;font-size:8.5px;color:#fde68a;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
-                    <span>🧬 <b>${dupSum.total_groups} dubblettgrupper</b> hittade (${dupSum.total_duplicate_files} överflödiga filer = <b>${dupSum.reclaimable_mb} MB</b>). Grön = Rekommenderad att behålla, Röd = Dubblett.</span>
+                    <span>🧬 <b>${dupSum.total_groups} ${ezUi("hub.dups_lbl", "Duplicates")}</b> (${dupSum.total_duplicate_files} = <b>${dupSum.reclaimable_mb} MB</b>).</span>
                   </div>
                 ` : ""}
                 <div style="display:flex;gap:4px;flex-shrink:0;">
-                  <input type="text" class="ez-loc-search" value="${state.localQuery.replace(/"/g, "&quot;")}" placeholder="Filtrera installerade modeller, LoRAs, VAE, CLIP, Qwen-VL eller dubbletter..." style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:10px;" />
-                  <button class="ez-loc-rescan" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;padding:4px 8px;font-size:9.5px;font-weight:bold;cursor:pointer;">🔄 Skanna Disk</button>
+                  <input type="text" class="ez-loc-search" value="${state.localQuery.replace(/"/g, "&quot;")}" placeholder="${ezTr("hub.local_search_placeholder", "Filter installed files in ComfyUI...")}" style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:10px;" />
+                  <button class="ez-loc-rescan" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:4px;padding:4px 8px;font-size:9.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.scan_btn", "🔄 Rescan")}</button>
                 </div>
                 <div class="ez-civ-scroll-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${cols > 2 ? "220px" : "200px"},1fr));align-content:start;gap:6px;flex:1;min-height:180px;overflow-y:auto;padding:3px;">
                   ${cardsHtml}
@@ -3157,9 +4337,10 @@ function mountEzCivitaiControllerWidget(node) {
                 const item = filtered[idx];
                 if (item && role) {
                     const ok = syncResourceToDownstreamGraphNodes(role, item.name, mod);
+                    const destLbl = (role === "SEEDVR2" || role === "RIFE") ? "[08]" : (mod === "VLM" ? "[02]" : (mod === "VIDEO" ? "[05]" : "[03]"));
                     state.statusMsg = ok
-                        ? `✅ Kopplade ${shortLabel(item.name)} -> ${role} i ${mod === "VLM" ? "[02]" : (mod === "VIDEO" ? "[05]" : "[03]")}!`
-                        : `ℹ️ Valde ${shortLabel(item.name)} (${role}).`;
+                        ? `✅ ${ezUi("hub.linked_to", "Linked")} ${shortLabel(item.name)} -> ${role} (${destLbl})!`
+                        : `ℹ️ ${shortLabel(item.name)} (${role}).`;
                     syncAllViews();
                 }
             };
@@ -3240,14 +4421,14 @@ function mountEzCivitaiControllerWidget(node) {
         const isVid = state.civModality === "VIDEO";
         const archList = isVid
             ? ["All", "MiniMax H3", "Wan Video", "LTXV", "Hunyuan Video"]
-            : ["All", "KREA2", "Flux.1 D", "SDXL 1.0", "Qwen-Image", "Pony"];
+            : ["All", "KREA2", "Flux.1 D", "Illustrious", "Pony", "SDXL 1.0", "Qwen-Image"];
         const archBtns = archList.map(a =>
             `<button data-civ-arch="${a}" style="background:${state.civArch === a ? "#eab308" : "#13161f"};color:${state.civArch === a ? "#000" : "#94a3b8"};border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${a}</button>`
         ).join("");
         const sortList = [
-            { id: "Most Downloaded", lbl: "🔥 Most Downloaded" },
-            { id: "Highest Rated", lbl: "⭐ Highest Rated" },
-            { id: "Newest", lbl: "🆕 Newest" }
+            { id: "Most Downloaded", lbl: ezTr("hub.sort.downloads", "🔥 Most Downloaded") },
+            { id: "Highest Rated", lbl: ezTr("hub.sort.rated", "⭐ Highest Rated") },
+            { id: "Newest", lbl: ezTr("hub.sort.newest", "🆕 Newest") }
         ];
         const sortBtns = sortList.map(s =>
             `<button data-civ-sort="${s.id}" style="background:${state.civSort === s.id ? "#38bdf8" : "#13161f"};color:${state.civSort === s.id ? "#000" : "#94a3b8"};border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${s.lbl}</button>`
@@ -3272,7 +4453,7 @@ function mountEzCivitaiControllerWidget(node) {
             const verBtns = sel.versions.map((v, vIdx) => {
                 const act = vIdx === sel.verIdx;
                 const fCnt = Array.isArray(v.files) ? v.files.length : 1;
-                return `<button data-civ-insp-ver="${vIdx}" style="background:${act ? modColor : "#13161f"};color:${act ? "#000" : "#e2e8f0"};border:1px solid ${act ? modColor : "#334155"};border-radius:4px;padding:3px 8px;font-size:8.5px;font-weight:bold;cursor:pointer;">📦 ${v.version_name} (${v.base_model || insp.base_model} · ${fCnt} fil${fCnt > 1 ? "er" : ""})</button>`;
+                return `<button data-civ-insp-ver="${vIdx}" style="background:${act ? modColor : "#13161f"};color:${act ? "#000" : "#e2e8f0"};border:1px solid ${act ? modColor : "#334155"};border-radius:4px;padding:3px 8px;font-size:8.5px;font-weight:bold;cursor:pointer;">📦 ${v.version_name} (${v.base_model || insp.base_model} · ${fCnt})</button>`;
             }).join("");
             const filesRows = sel.files.map((f, fIdx) => {
                 const isSel = fIdx === sel.fileIdx;
@@ -3287,14 +4468,14 @@ function mountEzCivitaiControllerWidget(node) {
                       <span style="font-size:8.5px;color:#facc15;font-weight:bold;">${f.size_label || `${f.size_mb} MB`}</span>
                     </div>
                     <div style="display:flex;gap:4px;flex-shrink:0;">
-                      <button data-civ-insp-dl-file="${fIdx}" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;">⬇️ Ladda ner (${f.size_label || "Fil"})</button>
-                      <button data-civ-insp-eq-file="${fIdx}" style="background:${modColor};color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;">📤 Ladda ner & Utrusta</button>
+                      <button data-civ-insp-dl-file="${fIdx}" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.dl_only", "⬇️ Download")} (${f.size_label || "File"})</button>
+                      <button data-civ-insp-eq-file="${fIdx}" style="background:${modColor};color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;">${ezTr("hub.send_to_slot", "📤 Send")}</button>
                     </div>
                   </div>
                 `;
             }).join("");
             const trigStr = (sel.trigger_words || []).join(", ");
-            const descStr = String(sel.ver.description_text || insp.description_text || "Ingen beskrivning angiven av skaparen.").slice(0, 700);
+            const descStr = String(sel.ver.description_text || insp.description_text || "—").slice(0, 700);
             const tagsStr = Array.isArray(insp.tags) && insp.tags.length ? insp.tags.slice(0, 10).map(t => `<span style="background:#1e293b;color:#94a3b8;padding:1px 5px;border-radius:3px;font-size:7.5px;">#${t}</span>`).join(" ") : "";
             return `
               <div style="background:#0d1322;border:1.5px solid ${modColor};border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;flex-shrink:0;box-shadow:0 6px 20px rgba(0,0,0,0.6);">
@@ -3302,26 +4483,26 @@ function mountEzCivitaiControllerWidget(node) {
                   <div style="display:flex;flex-direction:column;gap:2px;">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                       <span style="font-size:10.5px;font-weight:bold;color:#f8fafc;">🔍 ${insp.name}</span>
-                      <span style="font-size:8.5px;background:#1e293b;color:#38bdf8;padding:1px 6px;border-radius:3px;font-weight:bold;">👤 Skapare / Author: ${authorName}</span>
+                      <span style="font-size:8.5px;background:#1e293b;color:#38bdf8;padding:1px 6px;border-radius:3px;font-weight:bold;">👤 Author: ${authorName}</span>
                       <span style="font-size:8px;background:#1e293b;color:${modColor};padding:1px 6px;border-radius:3px;font-weight:bold;">${insp.type} · ${sel.base_model}</span>
                       <span style="font-size:8px;color:#94a3b8;">ID #${insp.id} · 📅 ${sel.ver.created_at || insp.updated_at || ""} · ⬇ ${insp.downloads || 0} · ★ ${Number(insp.rating || 0).toFixed(1)} · ❤️ ${insp.thumbs_up || insp.favorites || 0}</span>
                     </div>
                     ${tagsStr ? `<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:2px;">${tagsStr}</div>` : ""}
                   </div>
-                  <button class="ez-civ-close-inspect" style="background:#dc2626;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:8.5px;font-weight:bold;cursor:pointer;">✕ Stäng Detaljvy</button>
+                  <button class="ez-civ-close-inspect" style="background:#dc2626;color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:8.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.close", "✕ CLOSE")}</button>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:3px;">
-                  <span style="font-size:8.5px;color:#cbd5e1;font-weight:bold;">📚 Välj Modellversion (${sel.versions.length} tillgängliga):</span>
+                  <span style="font-size:8.5px;color:#cbd5e1;font-weight:bold;">📚 Versions (${sel.versions.length}):</span>
                   <div style="display:flex;gap:4px;flex-wrap:wrap;">${verBtns}</div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:3px;">
-                  <span style="font-size:8.5px;color:#facc15;font-weight:bold;">💾 Filer, Kvantisering (FP8/FP16/BF16/GGUF) & Storlekar i version "${sel.version_name}":</span>
+                  <span style="font-size:8.5px;color:#facc15;font-weight:bold;">💾 Files & Quantization ("${sel.version_name}"):</span>
                   <div style="display:flex;flex-direction:column;gap:3px;max-height:130px;overflow-y:auto;">${filesRows}</div>
                 </div>
-                ${trigStr ? `<div style="font-size:8.5px;color:#a7f3d0;background:#064e3b;border:1px solid #059669;border-radius:4px;padding:3px 6px;">🔑 <b>Trigger-ord:</b> ${trigStr}</div>` : ""}
+                ${trigStr ? `<div style="font-size:8.5px;color:#a7f3d0;background:#064e3b;border:1px solid #059669;border-radius:4px;padding:3px 6px;">🔑 <b>Trigger Words:</b> ${trigStr}</div>` : ""}
                 ${sel.optimal_settings ? `
                   <div style="font-size:8px;color:#fde68a;background:#09111e;border:1px solid #0284c7;border-radius:4px;padding:4px 6px;display:flex;flex-direction:column;gap:2px;">
-                    <div><b>⚡ Optimala Inställningar (Author & System-Tier):</b> ${sel.optimal_settings.summary_badge || ""}</div>
+                    <div><b>${ezUi("hub.dyn_opt_hdr", "⚡ OPTIMAL SETTINGS")}:</b> ${sel.optimal_settings.summary_badge || ""}</div>
                     ${sel.optimal_settings.author_summary_line ? `<div style="color:#e2e8f0;">${sel.optimal_settings.author_summary_line}</div>` : ""}
                     ${sel.optimal_settings.quant_tech_note ? `<div style="color:#34d399;">${sel.optimal_settings.quant_tech_note}</div>` : ""}
                   </div>
@@ -3391,24 +4572,24 @@ function mountEzCivitaiControllerWidget(node) {
                       <span>⬇ ${item.downloads || 0} · ★ ${Number(item.rating || 0).toFixed(1)}</span>
                     </div>
                     <div style="display:flex;flex-direction:column;gap:2px;background:#0b0d14;border:1px solid #1e293b;border-radius:4px;padding:3px;">
-                      <select data-civ-ver-sel="${idx}" title="Välj Modellversion" style="width:100%;background:#11131a;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:2px 4px;font-size:8px;font-family:monospace;">
+                      <select data-civ-ver-sel="${idx}" title="Version" style="width:100%;background:#11131a;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:2px 4px;font-size:8px;font-family:monospace;">
                         ${verOptionsHtml}
                       </select>
-                      <select data-civ-file-sel="${idx}" title="Välj Fil / Kvantisering (FP8/FP16/GGUF) / Storlek" style="width:100%;background:#11131a;color:#facc15;border:1px solid #334155;border-radius:3px;padding:2px 4px;font-size:8px;font-family:monospace;">
+                      <select data-civ-file-sel="${idx}" title="File / Quantization (FP8/FP16/GGUF)" style="width:100%;background:#11131a;color:#facc15;border:1px solid #334155;border-radius:3px;padding:2px 4px;font-size:8px;font-family:monospace;">
                         ${fileOptionsHtml}
                       </select>
                     </div>
                     ${optBadge ? `<div style="font-size:7.5px;color:#38bdf8;background:#0b111e;border:1px solid #1e293b;border-radius:3px;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${optBadge}">${optBadge}</div>` : ""}
                     <div style="display:flex;gap:3px;">
-                      <button data-civ-dl="${idx}" style="flex:1;background:#0284c7;color:#fff;border:none;border-radius:3px;padding:3px 4px;font-size:8px;font-weight:bold;cursor:pointer;" title="Ladda ner vald version & fil (${sel.filename})">⬇️ DL (${sel.size_label})</button>
-                      <button data-civ-inspect="${idx}" style="background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:3px;padding:3px 5px;font-size:8px;font-weight:bold;cursor:pointer;" title="Visa fullständig modellinfo, author, alla versioner och alla filer/kvantiseringar">🔍 Info</button>
-                      <button data-civ-equip="${idx}" style="background:#334155;color:#f8fafc;border:1px solid ${modColor};border-radius:3px;padding:3px 5px;font-size:8px;font-weight:bold;cursor:pointer;" title="Ladda ner & skicka till nästa lediga slot på [10] & [03]/[05]">📤 Slot</button>
+                      <button data-civ-dl="${idx}" style="flex:1;background:#0284c7;color:#fff;border:none;border-radius:3px;padding:3px 4px;font-size:8px;font-weight:bold;cursor:pointer;" title="Download (${sel.filename})">⬇️ DL (${sel.size_label})</button>
+                      <button data-civ-inspect="${idx}" style="background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:3px;padding:3px 5px;font-size:8px;font-weight:bold;cursor:pointer;" title="Model info, versions & files">🔍 Info</button>
+                      <button data-civ-equip="${idx}" style="background:#334155;color:#f8fafc;border:1px solid ${modColor};border-radius:3px;padding:3px 5px;font-size:8px;font-weight:bold;cursor:pointer;" title="Download & send to next slot">📤 Slot</button>
                     </div>
                     <div style="display:flex;gap:2px;flex-wrap:wrap;">${sendSlotsHtml}</div>
                   </div>
                 `;
             }).join("")
-            : `<div style="grid-column:1/-1;padding:20px;text-align:center;color:#94a3b8;font-size:10px;">Click <b>🔍 SEARCH</b> to browse Civitai models and LoRAs with version/quantization selector & author metadata.</div>`;
+            : `<div style="grid-column:1/-1;padding:20px;text-align:center;color:#94a3b8;font-size:10px;">Click <b>${ezTr("hub.search_btn", "🔍 SEARCH")}</b> — Civitai Models & LoRAs.</div>`;
 
         return `
           <div style="display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;height:100%;">
@@ -3429,10 +4610,11 @@ function mountEzCivitaiControllerWidget(node) {
               </div>
             </div>
             <div style="display:flex;gap:4px;flex-shrink:0;">
-              <input type="text" class="ez-civ-q-in" value="${state.civQuery.replace(/"/g, "&quot;")}" placeholder="Search Civitai models & LoRAs..." style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:10px;" />
-              <button class="ez-civ-go" style="background:#eab308;color:#000;border:none;border-radius:4px;padding:4px 9px;font-size:9.5px;font-weight:bold;cursor:pointer;">🔍 SEARCH</button>
+              <input type="text" class="ez-civ-q-in" value="${state.civQuery.replace(/"/g, "&quot;")}" placeholder="${ezTr("hub.search_placeholder", "Search Civitai models & LoRAs...")}" style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:10px;" />
+              <button class="ez-civ-go" style="background:#eab308;color:#000;border:none;border-radius:4px;padding:4px 9px;font-size:9.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.search_btn", "🔍 SEARCH")}</button>
               <button class="ez-civ-force" title="Clear 30d cache & refresh" style="background:#10b981;color:#000;border:none;border-radius:4px;padding:4px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">🔄</button>
             </div>
+            ${buildGgufOptInBannerHtml()}
             ${buildInspectedCivitaiModalHtml()}
             <div class="ez-civ-scroll-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${cols > 2 ? "235px" : "210px"},1fr));align-content:start;gap:6px;flex:1;min-height:180px;overflow-y:auto;padding:3px;">
               ${cardsHtml}
@@ -3442,6 +4624,7 @@ function mountEzCivitaiControllerWidget(node) {
     };
 
     const bindCivitaiWebEvents = (container) => {
+        bindGgufOptInBannerEvents(container);
         container.querySelectorAll("[data-civ-mod]").forEach(b => {
             b.onclick = () => {
                 state.civModality = b.getAttribute("data-civ-mod");
@@ -3592,14 +4775,14 @@ function mountEzCivitaiControllerWidget(node) {
                 const barColor = isCancelled ? "#f59e0b" : (isErr ? "#ef4444" : (isDone ? "#10b981" : "#38bdf8"));
                 const dlKey = String(d.dl_id || d.id || `dl_${d.filename || idx}`);
                 const statusBadge = isCancelled
-                    ? `<span style="color:#fbbf24;font-weight:bold;">🛑 AVBRUTEN (.part raderad)</span>`
+                    ? `<span style="color:#fbbf24;font-weight:bold;">🛑 ${ezUi("hub.dl_cancelled", "CANCELLED (.part deleted)")}</span>`
                     : (isErr
                         ? `<span style="color:#f87171;font-weight:bold;">❌ FAILED</span>`
                         : (isDone
                             ? `<span style="color:#34d399;font-weight:bold;">✅ COMPLETED (100%)</span>`
                             : `<span style="color:#38bdf8;font-weight:bold;">⬇️ DOWNLOADING (${pct.toFixed(1)}%)</span>`));
                 const cancelBtn = isDownloading
-                    ? `<button data-dl-cancel="${dlKey.replace(/"/g, "&quot;")}" data-dl-fname="${String(d.filename || "").replace(/"/g, "&quot;")}" style="background:#dc2626;color:#fff;border:1px solid #f87171;border-radius:3px;padding:2px 7px;font-size:8px;cursor:pointer;font-weight:bold;" title="Avbryt pågående nedladdning och radera halvfärdig .part-fil från disk">🛑 Avbryt & Radera .part</button>`
+                    ? `<button data-dl-cancel="${dlKey.replace(/"/g, "&quot;")}" data-dl-fname="${String(d.filename || "").replace(/"/g, "&quot;")}" style="background:#dc2626;color:#fff;border:1px solid #f87171;border-radius:3px;padding:2px 7px;font-size:8px;cursor:pointer;font-weight:bold;" title="${ezUi("hub.cancel_dl_btn", "Cancel & Delete .part")}">🛑 ${ezUi("hub.cancel_dl_btn", "Cancel & Delete .part")}</button>`
                     : "";
                 const sendBtns = isDone
                     ? (isLora
@@ -3645,7 +4828,7 @@ function mountEzCivitaiControllerWidget(node) {
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
                 <span style="font-size:10px;font-weight:bold;color:#38bdf8;">⬇️ DOWNLOAD MANAGER // QUEUE TELEMETRY</span>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                  ${(sum.active_count || 0) > 0 ? `<button class="ez-dl-cancel-all" style="background:#dc2626;color:#fff;border:1px solid #f87171;border-radius:3px;padding:2px 7px;font-size:8.5px;font-weight:bold;cursor:pointer;" title="Avbryt alla pågående nedladdningar och radera alla halvfärdiga .part-filer">🛑 Stop All (${sum.active_count}) & Delete .part</button>` : ""}
+                  ${(sum.active_count || 0) > 0 ? `<button class="ez-dl-cancel-all" style="background:#dc2626;color:#fff;border:1px solid #f87171;border-radius:3px;padding:2px 7px;font-size:8.5px;font-weight:bold;cursor:pointer;" title="Stop All">🛑 Stop All (${sum.active_count}) & Delete .part</button>` : ""}
                   <button class="ez-dl-refresh" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 7px;font-size:8.5px;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
                   <button class="ez-dl-clear" style="background:#334155;color:#e2e8f0;border:none;border-radius:3px;padding:2px 7px;font-size:8.5px;font-weight:bold;cursor:pointer;">🧹 Clear Finished</button>
                 </div>
@@ -3684,7 +4867,7 @@ function mountEzCivitaiControllerWidget(node) {
         const cancelAllBtn = container.querySelector(".ez-dl-cancel-all");
         if (cancelAllBtn) {
             cancelAllBtn.onclick = async () => {
-                state.statusMsg = "🛑 Avbryter alla aktiva nedladdningar och raderar .part-filer...";
+                state.statusMsg = `🛑 ${ezUi("hub.dl_cancelled", "Cancelling downloads & deleting .part files...")}`;
                 syncAllViews();
                 await api.fetchApi("/ez_cinematrix/civitai/downloads_status", {
                     method: "POST",
@@ -3693,7 +4876,7 @@ function mountEzCivitaiControllerWidget(node) {
                 });
                 await pollDownloadsStatus();
                 await fetchLocalCatalog();
-                state.statusMsg = "🛑 Alla pågående nedladdningar avbröts och halvfärdiga .part-filer raderades.";
+                state.statusMsg = `🛑 ${ezUi("hub.dl_cancelled", "CANCELLED (.part deleted)")}`;
                 syncAllViews();
             };
         }
@@ -3701,7 +4884,7 @@ function mountEzCivitaiControllerWidget(node) {
             btn.onclick = async () => {
                 const dlId = btn.getAttribute("data-dl-cancel") || "";
                 const fn = btn.getAttribute("data-dl-fname") || "";
-                state.statusMsg = `🛑 Avbryter nedladdning av ${fn || dlId} och raderar .part-fil...`;
+                state.statusMsg = `🛑 ${ezUi("hub.dl_cancelled", "Cancelling")}: ${fn || dlId}...`;
                 syncAllViews();
                 await api.fetchApi("/ez_cinematrix/civitai/downloads_status", {
                     method: "POST",
@@ -3710,7 +4893,7 @@ function mountEzCivitaiControllerWidget(node) {
                 });
                 await pollDownloadsStatus();
                 await fetchLocalCatalog();
-                state.statusMsg = `🛑 Avbröt ${fn || dlId} och raderade halvfärdig .part-fil från disk.`;
+                state.statusMsg = `🛑 ${ezUi("hub.dl_cancelled", "CANCELLED (.part deleted)")}: ${fn || dlId}`;
                 syncAllViews();
             };
         });
@@ -3860,9 +5043,102 @@ function mountEzCivitaiControllerWidget(node) {
         syncAllViews();
     };
 
-    const triggerHuggingFaceDownload = async (repoId, filename, targetFolder, autoAssignVlm = true) => {
+    const DEFAULT_CURATED_HF_PRESETS = [
+        {
+            repo_id: "numz/SeedVR2_comfyUI",
+            title: "SeedVR2 3B Diffusion Video Upscaler (FP8 Safetensors — Optimal 16 GB VRAM)",
+            category: "SEEDVR2",
+            target_folder: "SEEDVR2",
+            recommended_file: "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+            size_gb: 3.4,
+            is_gguf: false,
+            note: "True SeedVR2 temporal video upscaler (Safetensors FP8 + auto-fetches ema_vae_fp16.safetensors) for EZ [08] Cinema Vault."
+        },
+        {
+            repo_id: "numz/SeedVR2_comfyUI",
+            title: "SeedVR2 7B Sharp Video Upscaler (FP8 Safetensors — Optimal >=24 GB VRAM)",
+            category: "SEEDVR2",
+            target_folder: "SEEDVR2",
+            recommended_file: "seedvr2_ema_7b_fp8_e4m3fn.safetensors",
+            size_gb: 7.5,
+            is_gguf: false,
+            note: "SeedVR2 7B DiT (Safetensors FP8 + auto-fetches ema_vae_fp16.safetensors) for 24–80 GB VRAM or block-swap in EZ [08]."
+        },
+        {
+            repo_id: "numz/SeedVR2_comfyUI",
+            title: "SeedVR2 3D Causal Video VAE (FP16 Safetensors — Companion)",
+            category: "SEEDVR2",
+            target_folder: "SEEDVR2",
+            recommended_file: "ema_vae_fp16.safetensors",
+            size_gb: 0.5,
+            is_gguf: false,
+            note: "3D Causal Video VAE for SeedVR2 in models/SEEDVR2 (also fetched automatically when downloading a SeedVR2 DiT)."
+        },
+        {
+            repo_id: "AlexWortega/RIFE",
+            title: "RIFE v4.9 Optical Flow Frame Interpolation (rife49.pth -> models/rife)",
+            category: "RIFE",
+            target_folder: "rife",
+            recommended_file: "rife49.pth",
+            size_gb: 0.09,
+            is_gguf: false,
+            note: "True IFNet HDv3 RIFE v4.9 optical flow for [SCENE CUT]-safe 24 -> 48 fps interpolation in EZ [08] Cinema Vault."
+        },
+        {
+            repo_id: "huihui-ai/Huihui-Qwen3-VL-4B-Instruct-abliterated",
+            title: "Huihui Qwen3-VL 4B Instruct Abliterated (Native Safetensors Repo)",
+            category: "VLM_REPO",
+            target_folder: "LLM/Qwen-VL",
+            recommended_file: "__FULL_HF_REPO__",
+            size_gb: 8.4,
+            is_gguf: false,
+            note: "Fastest native BF16/SDPA Safetensors Vision-Language Compiler for 16 GB VRAM in EZ [02]."
+        },
+        {
+            repo_id: "huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated",
+            title: "Huihui Qwen3-VL 8B Instruct Abliterated (Native Safetensors + EZ Q8 Cache)",
+            category: "VLM_REPO",
+            target_folder: "LLM/Qwen-VL",
+            recommended_file: "__FULL_HF_REPO__",
+            size_gb: 16.5,
+            is_gguf: false,
+            note: "Full 8B Safetensors Vision-Language Repo (auto-caches Q8 Safetensors + SDPA on 16 GB VRAM)."
+        },
+        {
+            repo_id: "mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF",
+            title: "Huihui Qwen3-VL 8B Instruct Abliterated (Q8_0 GGUF — Opt-In)",
+            category: "VLM_GGUF",
+            target_folder: "LLM/Qwen-VL",
+            recommended_file: "Huihui-Qwen3-VL-8B-Instruct-abliterated.Q8_0.gguf",
+            size_gb: 8.7,
+            is_gguf: true,
+            note: "Legacy GGUF Q8_0 fallback with mmproj (Safetensors always prioritized; GGUF requires explicit opt-in)."
+        }
+    ];
+
+    const getFilteredCuratedHfList = () => {
+        const rawList = (Array.isArray(state.hfCurated) && state.hfCurated.length) ? state.hfCurated : DEFAULT_CURATED_HF_PRESETS;
+        const cat = String(state.hfCategory || "ALL").toUpperCase();
+        if (!cat || cat === "ALL") return rawList;
+        return rawList.filter(c => String(c.category || "").toUpperCase() === cat);
+    };
+
+    const triggerHuggingFaceDownload = async (repoId, filename, targetFolder, autoAssignVlm = true, allowExplicitGguf = false) => {
         const tf = targetFolder || state.hfTargetFolder || "LLM/Qwen-VL";
-        state.statusMsg = `⬇️ Downloading from HuggingFace (${repoId}) -> models/${tf}...`;
+        const fnStr = String(filename || "__FULL_HF_REPO__");
+        if (/\.gguf$/i.test(fnStr) && !allowExplicitGguf) {
+            state.pendingGgufConfirm = {
+                source: "hf",
+                filename: fnStr,
+                message: ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF. Confirm explicit opt-in to download this GGUF file from HuggingFace."),
+                retryFn: () => triggerHuggingFaceDownload(repoId, fnStr, tf, autoAssignVlm, true)
+            };
+            state.statusMsg = `${ezUi("hub.gguf_req_title", "⚠️ EXPLICIT OPT-IN REQUIRED FOR GGUF:")} ${fnStr}`;
+            syncAllViews();
+            return;
+        }
+        state.pendingGgufConfirm = null;
+        state.statusMsg = `⬇️ ${ezUi("hub.downloading", "Downloading")} (${repoId}) -> models/${tf}...`;
         ensureDownloadPolling(true);
         syncAllViews();
         try {
@@ -3871,16 +5147,35 @@ function mountEzCivitaiControllerWidget(node) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     repo_id: repoId,
-                    filename: filename || "__FULL_HF_REPO__",
+                    filename: fnStr,
                     target_folder: tf,
-                    include_mmproj: true
+                    include_mmproj: true,
+                    allow_explicit_gguf: Boolean(allowExplicitGguf)
                 })
             });
             const d = await r.json();
             await pollDownloadsStatus();
+            if (d && d.status === "gguf_confirmation_required") {
+                state.pendingGgufConfirm = {
+                    source: "hf",
+                    filename: d.filename || fnStr,
+                    message: d.message || ezUi("hub.gguf_req_msg", "Safetensors is always prioritized over GGUF. Confirm explicit opt-in to download GGUF."),
+                    retryFn: () => triggerHuggingFaceDownload(repoId, fnStr, tf, autoAssignVlm, true)
+                };
+                state.statusMsg = `⚠️ ${d.message || ezUi("hub.gguf_req_title", "Explicit opt-in required for GGUF.")}`;
+                syncAllViews();
+                return;
+            }
             if (d && d.status === "ok") {
                 await fetchLocalCatalog();
-                if (autoAssignVlm && d.vlm_dropdown_value && tf.startsWith("LLM")) {
+                if (tf === "SEEDVR2") {
+                    const set08 = !/ema_vae/i.test(String(d.filename || "")) && assignVaultUpscalerOrRife("SEEDVR2", d.filename);
+                    const vaeMsg = d.companion_vae ? ` + ${d.companion_vae}` : "";
+                    state.statusMsg = `✅ Downloaded ${d.filename}${vaeMsg} (${d.size_mb} MB)${set08 ? ` & set [08] upscale_model_name = SEEDVR2/${d.filename}` : ""}!`;
+                } else if (tf === "rife") {
+                    const set08 = assignVaultUpscalerOrRife("RIFE", d.filename);
+                    state.statusMsg = `✅ Downloaded ${d.filename} (${d.size_mb} MB)${set08 ? ` & set [08] rife_model = ${d.filename}` : ""}!`;
+                } else if (autoAssignVlm && d.vlm_dropdown_value && tf.startsWith("LLM")) {
                     const sent = assignVlmToTimelineCompiler(d.vlm_dropdown_value);
                     state.statusMsg = `✅ Downloaded ${d.filename} (${d.size_mb} MB)${sent ? ` & set [02] vlm_model_name = ${d.vlm_dropdown_value}` : ""}!`;
                 } else {
@@ -3896,47 +5191,12 @@ function mountEzCivitaiControllerWidget(node) {
     };
 
     const buildHuggingFaceHtml = (cols = 2) => {
-        const curList = (Array.isArray(state.hfCurated) && state.hfCurated.length) ? state.hfCurated : [
-            {
-                repo_id: "huihui-ai/Huihui-Qwen3-VL-4B-Instruct-abliterated",
-                title: "Huihui Qwen3-VL 4B Instruct Abliterated (Native Safetensors Repo)",
-                category: "VLM_REPO",
-                target_folder: "LLM/Qwen-VL",
-                recommended_file: "__FULL_HF_REPO__",
-                size_gb: 8.4,
-                note: "Fastest native BF16/SDPA Safetensors Vision-Language Compiler for 16 GB GPUs (zero GGUF dequantization overhead)."
-            },
-            {
-                repo_id: "huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated",
-                title: "Huihui Qwen3-VL 8B Instruct Abliterated (Native Safetensors + EZ Q8 Cache)",
-                category: "VLM_REPO",
-                target_folder: "LLM/Qwen-VL",
-                recommended_file: "__FULL_HF_REPO__",
-                size_gb: 16.5,
-                note: "Full 8B Safetensors Vision-Language Repo (auto-caches persistent Q8 Safetensors + SDPA on 16 GB VRAM)."
-            },
-            {
-                repo_id: "mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF",
-                title: "Huihui Qwen3-VL 8B Instruct Abliterated (Q8_0 GGUF Legacy Fallback)",
-                category: "VLM_GGUF",
-                target_folder: "LLM/Qwen-VL",
-                recommended_file: "Huihui-Qwen3-VL-8B-Instruct-abliterated.Q8_0.gguf",
-                size_gb: 8.7,
-                note: "Legacy GGUF Q8_0 fallback with mmproj vision projector."
-            },
-            {
-                repo_id: "Mungert/Qwen3-VL-8B-Instruct-Unredacted-MAX-GGUF",
-                title: "Qwen3-VL 8B Instruct Unredacted MAX (Q8_0 GGUF Legacy Fallback)",
-                category: "VLM_GGUF",
-                target_folder: "LLM/GGUF",
-                recommended_file: "Qwen3-VL-8B-Instruct-Unredacted-MAX-q8_0.gguf",
-                size_gb: 8.7,
-                note: "Uncensored Q8_0 GGUF fallback for [02] Timeline Compiler."
-            }
-        ];
+        const curList = getFilteredCuratedHfList();
         const targetFolders = [
-            { id: "LLM/Qwen-VL", lbl: "🧠 models/LLM/Qwen-VL ([02] VLM)" },
-            { id: "LLM/GGUF", lbl: "📦 models/LLM/GGUF ([02] Q8 GGUF)" },
+            { id: "SEEDVR2", lbl: "🎬 models/SEEDVR2 ([08] SeedVR2 Upscaler)" },
+            { id: "rife", lbl: "⚡ models/rife ([08] RIFE Optical Flow)" },
+            { id: "LLM/Qwen-VL", lbl: "🧠 models/LLM/Qwen-VL ([02] Safetensors VLM)" },
+            { id: "LLM/GGUF", lbl: "📦 models/LLM/GGUF ([02] GGUF Opt-In)" },
             { id: "text_encoders", lbl: "🔤 models/text_encoders (CLIP/T5)" },
             { id: "diffusion_models", lbl: "🏛️ models/diffusion_models (UNet)" },
             { id: "loras", lbl: "🧩 models/loras (LoRA)" },
@@ -3946,43 +5206,65 @@ function mountEzCivitaiControllerWidget(node) {
             `<option value="${f.id}" ${state.hfTargetFolder === f.id ? "selected" : ""}>${f.lbl}</option>`
         ).join("");
         const catBtns = [
-            { id: "ALL", lbl: "🌟 Alla" },
-            { id: "VLM_GGUF", lbl: "⚡ Q8 / GGUF ([02])" },
-            { id: "VLM_REPO", lbl: "📁 Full VLM Repo ([02])" }
+            { id: "ALL", lbl: `🌟 ${ezUi("hub.all_pill", "All")}` },
+            { id: "SEEDVR2", lbl: "🎬 SeedVR2 ([08])" },
+            { id: "RIFE", lbl: "⚡ RIFE ([08])" },
+            { id: "VLM_REPO", lbl: "📁 Safetensors VLM ([02])" },
+            { id: "VLM_GGUF", lbl: "📦 GGUF ([02] Opt-In)" }
         ].map(c =>
             `<button data-hf-cat="${c.id}" style="background:${state.hfCategory === c.id ? "#eab308" : "#13161f"};color:${state.hfCategory === c.id ? "#000" : "#cbd5e1"};border:1px solid #334155;border-radius:3px;padding:3px 7px;font-size:8.5px;font-weight:bold;cursor:pointer;">${c.lbl}</button>`
         ).join("");
 
-        const curatedHtml = curList.map((c, idx) => `
-          <div style="background:#111522;border:1px solid #38bdf8;border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:4px;">
+        const curatedHtml = curList.map((c, idx) => {
+            const isSeedVr = c.target_folder === "SEEDVR2" || c.category === "SEEDVR2";
+            const isRife = c.target_folder === "rife" || c.category === "RIFE";
+            const isGgufCard = Boolean(c.is_gguf || /\.gguf$/i.test(String(c.recommended_file || "")));
+            const borderCol = isSeedVr ? "#10b981" : (isRife ? "#38bdf8" : (isGgufCard ? "#f59e0b" : "#38bdf8"));
+            const headLbl = isSeedVr
+                ? `🎬 SEEDVR2 UPSCALER -> [08] (${c.size_gb} GB · Safetensors)`
+                : (isRife
+                    ? `⚡ RIFE OPTICAL FLOW -> [08] (${c.size_gb} GB)`
+                    : (isGgufCard ? `⚠️ LEGACY GGUF -> [02] (${c.size_gb} GB · Opt-In)` : `⭐ SAFETENSORS -> [02] (${c.size_gb} GB)`));
+            const btnLbl = (isSeedVr || isRife)
+                ? "⬇️ 1-Click Download & Set in [08]"
+                : (isGgufCard ? `⚠️ ${ezUi("hub.select_gguf_btn", "Select GGUF (Opt-In)")}` : "⬇️ 1-Click Download & Set in [02]");
+            return `
+          <div style="background:#111522;border:1px solid ${borderCol};border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:4px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <span style="font-size:9px;font-weight:bold;color:#38bdf8;">⭐ RECOMMENDED FOR [02] (${c.size_gb} GB)</span>
+              <span style="font-size:9px;font-weight:bold;color:${borderCol};">${headLbl}</span>
               <span style="font-size:8px;background:#090a0f;color:#facc15;padding:1px 5px;border-radius:3px;">${c.target_folder}</span>
             </div>
             <div style="font-size:9.5px;font-weight:bold;color:#f8fafc;" title="${c.repo_id}">${c.title}</div>
             <div style="font-size:8px;color:#94a3b8;line-height:1.25;">${c.note}</div>
             <div style="display:flex;gap:4px;margin-top:2px;">
-              <button data-hf-cur-dl="${idx}" style="flex:1;background:linear-gradient(90deg,#0284c7,#38bdf8);color:#000;border:none;border-radius:3px;padding:4px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">⬇️ 1-Click Download & Set in [02]</button>
+              <button data-hf-cur-dl="${idx}" style="flex:1;background:${isGgufCard ? "#f59e0b" : "linear-gradient(90deg,#0284c7,#38bdf8)"};color:#000;border:none;border-radius:3px;padding:4px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${btnLbl}</button>
               <button data-hf-inspect="${c.repo_id}" data-hf-rec-folder="${c.target_folder}" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:3px;padding:4px 6px;font-size:8.5px;cursor:pointer;">📂 Files</button>
             </div>
           </div>
-        `).join("");
+        `;
+        }).join("");
 
         const inspectedHtml = state.hfInspectedRepo ? `
           <div style="background:#0f172a;border:1px solid #eab308;border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:9.5px;font-weight:bold;color:#facc15;">📂 Files in ${state.hfInspectedRepo} (Target: models/${state.hfTargetFolder})</span>
+              <span style="font-size:9.5px;font-weight:bold;color:#facc15;">📂 Files in ${state.hfInspectedRepo} (Target: models/${state.hfTargetFolder} · Safetensors First)</span>
               <button class="ez-hf-close-inspect" style="background:#334155;color:#fff;border:none;border-radius:3px;padding:1px 6px;font-size:8px;cursor:pointer;">✕</button>
             </div>
-            <div style="max-height:135px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;">
-              ${state.hfInspectedFiles.length ? state.hfInspectedFiles.map((f, fIdx) => `
-                <div style="display:flex;justify-content:space-between;align-items:center;background:#13161f;border:1px solid ${f.is_q8 ? "#34d399" : "#262b38"};border-radius:3px;padding:3px 6px;gap:6px;">
-                  <span style="font-size:8.5px;color:${f.is_q8 ? "#34d399" : "#f8fafc"};font-weight:${f.is_q8 ? "bold" : "normal"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${f.path}">
-                    ${f.is_q8 ? "🔥 [Q8] " : ""}${f.label || f.path} (${f.size_gb >= 1 ? `${f.size_gb} GB` : `${f.size_mb} MB`})
+            <div style="max-height:145px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;">
+              ${state.hfInspectedFiles.length ? state.hfInspectedFiles.map((f, fIdx) => {
+                  const isSft = Boolean(f.is_safetensors || /\.safetensors|\.sft$/i.test(String(f.path || "")));
+                  const isGgufF = Boolean(f.is_gguf || /\.gguf$/i.test(String(f.path || "")));
+                  const rowCol = isSft ? "#34d399" : (isGgufF ? "#fbbf24" : "#f8fafc");
+                  const btnBg = isSft ? "#10b981" : (isGgufF ? "#f59e0b" : "#eab308");
+                  return `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:#13161f;border:1px solid ${isSft ? "#10b981" : (isGgufF ? "#78350f" : "#262b38")};border-radius:3px;padding:3px 6px;gap:6px;">
+                  <span style="font-size:8.5px;color:${rowCol};font-weight:${isSft ? "bold" : "normal"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${f.path}">
+                    ${isSft ? "🏆 " : (isGgufF ? "⚠️ " : "")}${f.label || f.path} (${f.size_gb >= 1 ? `${f.size_gb} GB` : `${f.size_mb} MB`})
                   </span>
-                  <button data-hf-file-dl="${fIdx}" style="background:${f.is_q8 ? "#10b981" : "#eab308"};color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;flex-shrink:0;">⬇️ Download</button>
+                  <button data-hf-file-dl="${fIdx}" style="background:${btnBg};color:#000;border:none;border-radius:3px;padding:2px 7px;font-size:8px;font-weight:bold;cursor:pointer;flex-shrink:0;">${isGgufF ? `⚠️ ${ezUi("hub.select_gguf_btn", "Select GGUF")}` : ezTr("hub.dl_only", "⬇️ Download")}</button>
                 </div>
-              `).join("") : `<div style="font-size:8.5px;color:#94a3b8;padding:4px;">Loading file list...</div>`}
+              `;
+              }).join("") : `<div style="font-size:8.5px;color:#94a3b8;padding:4px;">Loading file list...</div>`}
             </div>
           </div>
         ` : "";
@@ -3990,12 +5272,12 @@ function mountEzCivitaiControllerWidget(node) {
         const searchCardsHtml = state.hfItems.map(item => `
           <div style="background:#13161f;border:1px solid #262b38;border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:4px;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:8px;background:#1e293b;color:${item.is_gguf ? "#34d399" : "#facc15"};padding:1px 5px;border-radius:3px;font-weight:bold;">${item.pipeline_tag}</span>
+              <span style="font-size:8px;background:#1e293b;color:${item.is_safetensors ? "#34d399" : (item.is_gguf ? "#fbbf24" : "#facc15")};padding:1px 5px;border-radius:3px;font-weight:bold;">${item.pipeline_tag}</span>
               <span style="font-size:8px;color:#94a3b8;">⬇ ${item.downloads} | ❤️ ${item.likes}</span>
             </div>
             <div style="font-size:9.5px;font-weight:bold;color:#f8fafc;word-break:break-all;" title="${item.repo_id}">${item.repo_id}</div>
             <div style="display:flex;gap:3px;margin-top:auto;">
-              <button data-hf-inspect="${item.repo_id}" data-hf-rec-folder="${item.recommended_target}" style="flex:1;background:#eab308;color:#000;border:none;border-radius:3px;padding:3px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">📂 Choose File / Q8 GGUF</button>
+              <button data-hf-inspect="${item.repo_id}" data-hf-rec-folder="${item.recommended_target}" style="flex:1;background:#eab308;color:#000;border:none;border-radius:3px;padding:3px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">📂 Choose Safetensors / File</button>
               <button data-hf-full-dl="${item.repo_id}" data-hf-rec-folder="${item.recommended_target}" style="background:#0284c7;color:#fff;border:none;border-radius:3px;padding:3px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;" title="Download entire HuggingFace repository folder">📦 Full Repo</button>
             </div>
           </div>
@@ -4004,17 +5286,18 @@ function mountEzCivitaiControllerWidget(node) {
         return `
           <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;height:100%;">
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;align-items:center;flex-shrink:0;">
-              <div style="display:flex;gap:3px;">${catBtns}</div>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;">${catBtns}</div>
               <div style="display:flex;align-items:center;gap:4px;">
                 <span style="font-size:8.5px;color:#94a3b8;">Target:</span>
                 <select class="ez-hf-target-sel" style="background:#11131a;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 5px;font-size:8.5px;font-weight:bold;">${folderOpts}</select>
               </div>
             </div>
             <div style="display:flex;gap:4px;flex-shrink:0;">
-              <input type="text" class="ez-hf-q-in" value="${state.hfQuery.replace(/"/g, "&quot;")}" placeholder="Search HuggingFace or paste repo/URL (e.g. mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF)..." style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:9.5px;" />
+              <input type="text" class="ez-hf-q-in" value="${state.hfQuery.replace(/"/g, "&quot;")}" placeholder="Search HuggingFace (SeedVR2, RIFE, Qwen3-VL Safetensors) or paste repo/URL..." style="flex:1;background:#11131a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:9.5px;" />
               <button class="ez-hf-go" style="background:#eab308;color:#000;border:none;border-radius:4px;padding:4px 9px;font-size:9.5px;font-weight:bold;cursor:pointer;">🔍 SEARCH HF</button>
               <button class="ez-hf-inspect-input" style="background:#38bdf8;color:#000;border:none;border-radius:4px;padding:4px 8px;font-size:9px;font-weight:bold;cursor:pointer;" title="Inspect files inside the pasted repo/URL">📂 Inspect Repo</button>
             </div>
+            ${buildGgufOptInBannerHtml()}
             ${inspectedHtml}
             <div class="ez-civ-scroll-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${cols > 2 ? "250px" : "215px"},1fr));align-content:start;gap:6px;flex:1;min-height:170px;overflow-y:auto;padding:2px;">
               ${curatedHtml}
@@ -4025,15 +5308,16 @@ function mountEzCivitaiControllerWidget(node) {
     };
 
     const bindHuggingFaceEvents = (container) => {
-        const curList = (Array.isArray(state.hfCurated) && state.hfCurated.length) ? state.hfCurated : [
-            { repo_id: "huihui-ai/Huihui-Qwen3-VL-4B-Instruct-abliterated", target_folder: "LLM/Qwen-VL", recommended_file: "__FULL_HF_REPO__" },
-            { repo_id: "huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated", target_folder: "LLM/Qwen-VL", recommended_file: "__FULL_HF_REPO__" },
-            { repo_id: "mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF", target_folder: "LLM/Qwen-VL", recommended_file: "Huihui-Qwen3-VL-8B-Instruct-abliterated.Q8_0.gguf" },
-            { repo_id: "Mungert/Qwen3-VL-8B-Instruct-Unredacted-MAX-GGUF", target_folder: "LLM/GGUF", recommended_file: "Qwen3-VL-8B-Instruct-Unredacted-MAX-q8_0.gguf" }
-        ];
+        bindGgufOptInBannerEvents(container);
+        const curList = getFilteredCuratedHfList();
         container.querySelectorAll("[data-hf-cat]").forEach(b => {
             b.onclick = () => {
-                state.hfCategory = b.getAttribute("data-hf-cat");
+                const nextCat = b.getAttribute("data-hf-cat");
+                state.hfCategory = nextCat;
+                if (nextCat === "SEEDVR2") state.hfTargetFolder = "SEEDVR2";
+                else if (nextCat === "RIFE") state.hfTargetFolder = "rife";
+                else if (nextCat === "VLM_REPO") state.hfTargetFolder = "LLM/Qwen-VL";
+                else if (nextCat === "VLM_GGUF") state.hfTargetFolder = "LLM/GGUF";
                 runHuggingFaceSearch();
             };
         });
@@ -4079,7 +5363,7 @@ function mountEzCivitaiControllerWidget(node) {
         container.querySelectorAll("[data-hf-cur-dl]").forEach(btn => {
             btn.onclick = () => {
                 const c = curList[parseInt(btn.getAttribute("data-hf-cur-dl"), 10)];
-                if (c) triggerHuggingFaceDownload(c.repo_id, c.recommended_file, c.target_folder, true);
+                if (c) triggerHuggingFaceDownload(c.repo_id, c.recommended_file, c.target_folder, true, false);
             };
         });
         container.querySelectorAll("[data-hf-inspect]").forEach(btn => {
@@ -4093,21 +5377,37 @@ function mountEzCivitaiControllerWidget(node) {
             btn.onclick = () => {
                 const rid = btn.getAttribute("data-hf-full-dl");
                 const rf = btn.getAttribute("data-hf-rec-folder") || state.hfTargetFolder;
-                triggerHuggingFaceDownload(rid, "__FULL_HF_REPO__", rf, true);
+                triggerHuggingFaceDownload(rid, "__FULL_HF_REPO__", rf, true, false);
             };
         });
         container.querySelectorAll("[data-hf-file-dl]").forEach(btn => {
             btn.onclick = () => {
                 const f = state.hfInspectedFiles[parseInt(btn.getAttribute("data-hf-file-dl"), 10)];
                 if (f && state.hfInspectedRepo) {
-                    triggerHuggingFaceDownload(state.hfInspectedRepo, f.path, state.hfTargetFolder, true);
+                    triggerHuggingFaceDownload(state.hfInspectedRepo, f.path, state.hfTargetFolder, true, false);
                 }
             };
         });
     };
 
-    const buildSettingsHtml = () => `
+    const buildSettingsHtml = () => {
+      const locOpts = EZ_SUPPORTED_LOCALES.map(code => {
+        const lbl = EZ_LOCALE_LABELS[code] || `🌐 ${code}`;
+        return `<option value="${code}" ${code === EZ_ACTIVE_LOCALE ? "selected" : ""}>${lbl}</option>`;
+      }).join("");
+      return `
       <div style="display:flex;flex-direction:column;gap:8px;padding:4px;flex:1;min-height:0;overflow-y:auto;">
+        <div style="background:#11131a;border:1px solid #22d3ee;border-radius:5px;padding:8px;display:flex;flex-direction:column;gap:5px;">
+          <div style="font-size:10px;font-weight:bold;color:#22d3ee;">🌐 UI & Suite Locale (7+ Languages — Synced with LOCALES/locales.json)</div>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+            <select class="ez-hub-locale-select" style="flex:1;min-width:170px;background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-size:10px;font-family:monospace;">
+              ${locOpts}
+            </select>
+            <input type="text" class="ez-custom-loc-code" placeholder="Code (e.g. PT)" maxlength="5" style="width:86px;background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 6px;font-size:9.5px;font-family:monospace;" />
+            <input type="text" class="ez-custom-loc-lbl" placeholder="Label (e.g. 🇵🇹 Português)" style="flex:1;min-width:120px;background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:4px 6px;font-size:9.5px;font-family:monospace;" />
+            <button class="ez-custom-loc-add" style="background:#0891b2;color:#fff;border:none;border-radius:4px;padding:4px 9px;font-size:9.5px;font-weight:bold;cursor:pointer;">➕ Add</button>
+          </div>
+        </div>
         <div style="background:#11131a;border:1px solid #334155;border-radius:5px;padding:8px;display:flex;flex-direction:column;gap:5px;">
           <div style="font-size:10px;font-weight:bold;color:#facc15;">🔑 Civitai API Key (Saved locally in CONFIG/civitai_credentials.json)</div>
           <div style="font-size:9px;color:#94a3b8;">Status: ${state.hasKey ? `<span style="color:#34d399;font-weight:bold;">Active (${state.maskedKey})</span>` : `<span style="color:#f87171;">No key saved</span>`}</div>
@@ -4137,8 +5437,48 @@ function mountEzCivitaiControllerWidget(node) {
         </div>
       </div>
     `;
+    };
 
     const bindSettingsEvents = (container) => {
+        const locSel = container.querySelector(".ez-hub-locale-select");
+        if (locSel) {
+            locSel.onchange = () => {
+                setEzActiveLocale(locSel.value);
+                state.statusMsg = `🌐 Locale switched to ${EZ_ACTIVE_LOCALE}`;
+                syncAllViews();
+            };
+        }
+        const addLocBtn = container.querySelector(".ez-custom-loc-add");
+        if (addLocBtn) {
+            addLocBtn.onclick = async () => {
+                const cIn = container.querySelector(".ez-custom-loc-code");
+                const lIn = container.querySelector(".ez-custom-loc-lbl");
+                const newCode = String((cIn && cIn.value) || "").trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
+                const newLbl = String((lIn && lIn.value) || "").trim();
+                if (newCode.length < 2) {
+                    state.statusMsg = "⚠️ Language code must be 2–5 letters (e.g. PT, KO).";
+                    syncAllViews();
+                    return;
+                }
+                try {
+                    const r = await api.fetchApi("/ez_cinematrix/civitai/locales", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ register_language: newCode, language_label: newLbl || `🌐 ${newCode}` })
+                    });
+                    const d = await r.json();
+                    if (d && d.payload) {
+                        ingestEzLocalesPayload(d.payload);
+                        setEzActiveLocale(newCode);
+                        state.statusMsg = `🌐 Registered & activated locale: ${newCode}`;
+                    }
+                } catch (e) {
+                    EZ_LOCALE_LABELS[newCode] = newLbl || `🌐 ${newCode}`;
+                    setEzActiveLocale(newCode);
+                }
+                syncAllViews();
+            };
+        }
         const apiIn = container.querySelector(".ez-api-in");
         const apiBtn = container.querySelector(".ez-api-save");
         if (apiBtn) {
@@ -4238,15 +5578,16 @@ function mountEzCivitaiControllerWidget(node) {
 
     const renderInlineNode = () => {
         const actDl = (state.downloadsSummary && state.downloadsSummary.active_count) || 0;
-        const dlBadge = actDl > 0 ? `⬇️ DL (${actDl})` : `⬇️ DL`;
+        const dlBase = ezTr("hub.tab.downloads", "⬇️ DL");
+        const dlBadge = actDl > 0 ? `${dlBase} (${actDl})` : dlBase;
         const tabs = [
-            { id: "stack", lbl: "🎛️ Active Rig" },
-            { id: "local", lbl: "🗂️ Local" },
-            { id: "civitai", lbl: "🌐 Civitai" },
+            { id: "stack", lbl: ezTr("hub.tab.stack", "🎛️ Active Rig") },
+            { id: "local", lbl: ezTr("hub.tab.local", "🗂️ Local") },
+            { id: "civitai", lbl: ezTr("hub.tab.civitai", "🌐 Civitai") },
             { id: "hf", lbl: "🤗 HF Hub" },
             { id: "downloads", lbl: dlBadge },
-            { id: "recipes", lbl: "💾 Recipes" },
-            { id: "settings", lbl: "🔑 API" }
+            { id: "recipes", lbl: ezTr("hub.tab.recipes", "💾 Recipes") },
+            { id: "settings", lbl: ezTr("hub.tab.settings", "🔑 API & Locale") }
         ];
         const tabBar = tabs.map(t =>
             renderPillBtn(t.lbl, state.activeTab === t.id, "#eab308", `flex:1;text-align:center;`)
@@ -4267,7 +5608,7 @@ function mountEzCivitaiControllerWidget(node) {
             <span style="font-size:9.5px;color:${state.licensed ? "#34d399" : "#38bdf8"};font-weight:bold;">
               ${state.licensed ? "🟢 PRO STUDIO (.com + .red + HF)" : "🛡️ FREEMIUM (.com + HF)"}
             </span>
-            <button class="ez-open-webwin" style="background:linear-gradient(90deg,#eab308,#f59e0b);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:9.5px;font-weight:bold;cursor:pointer;">🗖 OPEN WEB WINDOW</button>
+            <button class="ez-open-webwin" style="background:linear-gradient(90deg,#eab308,#f59e0b);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:9.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.open_webwin", "🗖 OPEN WEB WINDOW")}</button>
           </div>
           <div style="display:flex;gap:3px;flex-wrap:wrap;flex-shrink:0;">${tabBar}</div>
           <div class="ez-inline-body" style="background:#0c0e14;border:1px solid #1e293b;border-radius:5px;padding:6px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
@@ -4321,20 +5662,20 @@ function mountEzCivitaiControllerWidget(node) {
           <div style="${boxSizeStyle}background:#090a0f;border:2px solid #eab308;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.9);">
             <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#11131a;border-bottom:1px solid #1e293b;flex-shrink:0;">
               <div style="display:flex;align-items:center;gap:12px;">
-                <span style="font-size:13px;font-weight:bold;color:#facc15;">🌐 EZ [10] CIVITAI & HUGGINGFACE MODEL HUB WEB-STUDIO</span>
+                <span style="font-size:13px;font-weight:bold;color:#facc15;">${ezTr("hub.title", "🌐 EZ [10] CIVITAI & HUGGINGFACE MODEL HUB WEB-STUDIO")}</span>
                 <span style="font-size:10px;background:#1e293b;color:${state.licensed ? "#34d399" : "#38bdf8"};padding:2px 8px;border-radius:4px;font-weight:bold;">
                   ${state.licensed ? "🔓 LICENSED PRO (.com + .red + HuggingFace)" : "🛡️ FREEMIUM (.com + HuggingFace)"}
                 </span>
               </div>
               <div style="display:flex;gap:6px;align-items:center;">
-                <button data-mtab="local" style="background:${mTab === "local" ? "#eab308" : "#1e293b"};color:${mTab === "local" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">🗂️ Local Bank</button>
-                <button data-mtab="civitai" style="background:${mTab === "civitai" ? "#eab308" : "#1e293b"};color:${mTab === "civitai" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">🌐 Civitai Catalog</button>
+                <button data-mtab="local" style="background:${mTab === "local" ? "#eab308" : "#1e293b"};color:${mTab === "local" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.local", "🗂️ Local Bank")}</button>
+                <button data-mtab="civitai" style="background:${mTab === "civitai" ? "#eab308" : "#1e293b"};color:${mTab === "civitai" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.civitai", "🌐 Civitai Catalog")}</button>
                 <button data-mtab="hf" style="background:${mTab === "hf" ? "#eab308" : "#1e293b"};color:${mTab === "hf" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">🤗 HuggingFace Hub (Qwen3-VL / GGUF)</button>
-                <button data-mtab="downloads" style="background:${mTab === "downloads" ? "#eab308" : "#1e293b"};color:${mTab === "downloads" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">⬇️ Downloads (${actDl > 0 ? `${actDl} active` : state.downloadsQueue.length})</button>
-                <button data-mtab="recipes" style="background:${mTab === "recipes" ? "#eab308" : "#1e293b"};color:${mTab === "recipes" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">💾 Recipes (${state.recipes.length})</button>
-                <button data-mtab="settings" style="background:${mTab === "settings" ? "#eab308" : "#1e293b"};color:${mTab === "settings" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">🔑 API & Cache</button>
-                <button class="ez-max-modal" style="background:#334155;color:#f8fafc;border:none;border-radius:4px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;margin-left:4px;">${modalFullscreen ? "🗗 RESTORE" : "⛶ FULLSCREEN"}</button>
-                <button class="ez-close-modal" style="background:#dc2626;color:#fff;border:none;border-radius:4px;padding:5px 12px;font-size:10.5px;font-weight:bold;cursor:pointer;">✕ CLOSE</button>
+                <button data-mtab="downloads" style="background:${mTab === "downloads" ? "#eab308" : "#1e293b"};color:${mTab === "downloads" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.downloads", "⬇️ Downloads")} (${actDl > 0 ? `${actDl} active` : state.downloadsQueue.length})</button>
+                <button data-mtab="recipes" style="background:${mTab === "recipes" ? "#eab308" : "#1e293b"};color:${mTab === "recipes" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.recipes", "💾 Recipes")} (${state.recipes.length})</button>
+                <button data-mtab="settings" style="background:${mTab === "settings" ? "#eab308" : "#1e293b"};color:${mTab === "settings" ? "#000" : "#e2e8f0"};border:none;border-radius:4px;padding:5px 11px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.settings", "🔑 API, Cache & Locale")}</button>
+                <button class="ez-max-modal" style="background:#334155;color:#f8fafc;border:none;border-radius:4px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;margin-left:4px;">${modalFullscreen ? ezTr("hub.modal.restore", "🗗 RESTORE") : ezTr("hub.modal.fullscreen", "⛶ FULLSCREEN")}</button>
+                <button class="ez-close-modal" style="background:#dc2626;color:#fff;border:none;border-radius:4px;padding:5px 12px;font-size:10.5px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.close", "✕ CLOSE")}</button>
               </div>
             </div>
             <div style="flex:1;min-height:0;display:grid;grid-template-columns:1fr 370px;overflow:hidden;">
@@ -4342,13 +5683,13 @@ function mountEzCivitaiControllerWidget(node) {
                 ${leftObj.html}
               </div>
               <div class="ez-modal-right" style="padding:12px;display:flex;flex-direction:column;min-height:0;overflow-y:auto;background:#0c0e14;">
-                <div style="font-size:11px;font-weight:bold;color:#facc15;margin-bottom:8px;border-bottom:1px solid #1e293b;padding-bottom:4px;flex-shrink:0;">🎛️ ACTIVE RIG & LORA STACK (LIVE)</div>
+                <div style="font-size:11px;font-weight:bold;color:#facc15;margin-bottom:8px;border-bottom:1px solid #1e293b;padding-bottom:4px;flex-shrink:0;">${ezTr("hub.active_rig", "🎛️ ACTIVE RIG & LORA STACK (LIVE)")}</div>
                 ${buildStackPanelHtml(false)}
               </div>
             </div>
             <div style="padding:7px 16px;background:#11131a;border-top:1px solid #1e293b;display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;flex-shrink:0;">
               <span style="color:#facc15;font-weight:bold;">${state.statusMsg}</span>
-              <span>🔒 Modality-Lock Active: IMAGE (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) ⇄ VLM (Qwen3-VL Q8/GGUF)</span>
+              <span>${ezTr("hub.modality_lock_footer", "🔒 Modality-Lock Active: IMAGE (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) ⇄ VLM (Qwen3-VL Q8/GGUF)")}</span>
             </div>
           </div>
         `;
@@ -4423,15 +5764,393 @@ function mountEzCivitaiControllerWidget(node) {
         }
     }
 
+    node._ezSyncCivitaiHubViews = syncAllViews;
     syncAllViews();
+    hydrateEzProjectLocalesFromBackend().then(() => syncAllViews());
     fetchStatusAndRecipes();
     fetchLocalCatalog();
     node.setSize([Math.max(node.size[0], 460), Math.max(node.size[1], 560)]);
 }
 
 const EZ_SUPPORTED_LOCALES = ["EN", "SV", "ZH", "JA", "ES", "DE", "FR"];
+const EZ_LOCALE_LABELS = {
+    EN: "🇬🇧 EN — English",
+    SV: "🇸🇪 SV — Svenska",
+    ZH: "🇨🇳 ZH — 中文 (简体)",
+    JA: "🇯🇵 JA — 日本語",
+    ES: "🇪🇸 ES — Español",
+    DE: "🇩🇪 DE — Deutsch",
+    FR: "🇫🇷 FR — Français"
+};
+const EZ_PROJECT_TRANSLATIONS = {"EN":{"suite.name":"EZ Cinematrix Core v2.6 — Virtual Production & Generative VFX Suite","suite.edition.freemium":"Community Edition (Freemium — Unlimited Multi-Window Duration)","suite.edition.pro":"Pro Studio Edition (allan_ballan_core.enc Active — Sovereign Director & Pro Focus Seam)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix Community Edition] Unlimited video duration active (system_prompt_light.txt). Upgrade to Pro Studio License (allan_ballan_core.enc) to unlock Sovereign Director Matrices, Pro Adaptive Focus Seam & Multi-Speaker Scene Routing.","node.01.title":"🖼️ EZ [01] Cinematrix Canvas & Aspect Ingest","node.02.title":"🧠 EZ [02] Cinematrix Qwen3-VL Master Timeline Compiler","node.03.title":"🧬 EZ [03] Cinematrix Image Model & Dual-Stage LoRA Stacker","node.04.title":"🎨 EZ [04] Cinematrix Krea 2 Three-Stage Keyframe Sampler","node.05.title":"🎞️ EZ [05] Cinematrix Video Model & Dual-Slot LoRA Stacker","node.06.title":"🎬 EZ [06] Cinematrix Video Director & Multi-Window Timeline","node.07.title":"⚡ EZ [07] Cinematrix Joint Audio-Video Sampler & PRISM Lock","node.08.title":"🏛️ EZ [08] Cinematrix Cinema Vault, 4x➔2x Upscaler & RIFE Master","node.09.title":"🩺 EZ [09] Cinematrix Neural Anatomy & Pose Dock","node.10.title":"🌐 EZ [10] Cinematrix Civitai & Model Hub Controller","node.11.title":"📝 EZ [11] Cinematrix Studio Note, How-To & Model Guide","node.12.title":"🎵 EZ [12] Cinematrix Suno Music Video & Whisper ASR Studio","node.13.title":"🖼️ EZ [13] Cinematrix Omni-Reference 5-Slot Load Image & Control Studio","node.14.title":"🎛️ EZ [14] Cinematrix Pipeline Switchboard & Fast Bypass","switchboard.title":"🎛️ EZ [14] PIPELINE SWITCHBOARD // FAST BYPASS REMOTE","widget.content_rating_mode":"content_rating_mode (SFW / Uncensored / NSFW)","widget.production_mode":"production_mode (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (Image Fidelity — 0.01 Step)","widget.handoff_percent":"handoff_percent (Stage 1➔2 Handoff % — 0.01 Step)","widget.stage3_handoff_percent":"stage3_handoff_percent (Stage 2➔3 Handoff % — 0.01 Step)","widget.subject_stance_posture":"subject_stance_posture (Posture & Staging)","widget.body_choreography_preset":"body_choreography_preset (Choreography & Motion)","widget.camera_trajectory_arc":"camera_trajectory_arc (Camera Elevation & Arc)","widget.enable_style_lora_1":"enable_style_lora_1","widget.enable_style_lora_2":"enable_style_lora_2","widget.enable_style_lora_3":"enable_style_lora_3","widget.enable_style_lora_4":"enable_style_lora_4","widget.style_clip_strength_1":"style_clip_strength_1 (CLIP)","widget.style_clip_strength_2":"style_clip_strength_2 (CLIP)","widget.style_clip_strength_3":"style_clip_strength_3 (CLIP)","widget.style_clip_strength_4":"style_clip_strength_4 (CLIP)","widget.enable_turbo_lora":"enable_turbo_lora","widget.turbo_acceleration_lora":"turbo_acceleration_lora (Stage 2)","widget.turbo_strength":"turbo_strength","widget.enable_video_lora_1":"enable_video_lora_1","widget.enable_video_lora_2":"enable_video_lora_2","widget.enable_video_lora_3":"enable_video_lora_3","widget.enable_video_lora_4":"enable_video_lora_4","widget.enable_video_turbo_lora":"enable_video_turbo_lora","widget.video_turbo_lora":"video_turbo_lora (4-8 Step)","widget.video_turbo_strength":"video_turbo_strength","hub.title":"🌐 EZ [10] CIVITAI & MODEL HUB WEB-STUDIO","hub.open_webwin":"🗖 OPEN WEB STUDIO","hub.tab.stack":"🎛️ Active Stack","hub.tab.local":"🗂️ Local Bank","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ Downloads","hub.tab.recipes":"💾 Recipes","hub.tab.settings":"🔑 API & Locale","hub.modal.local":"🗂️ Local Model Bank","hub.modal.civitai":"🌐 Civitai Live Catalog","hub.modal.downloads":"⬇️ Downloads & Queue","hub.modal.recipes":"💾 Recipes","hub.modal.settings":"🔑 API, Cache & Locale","hub.modal.fullscreen":"⛶ FULLSCREEN","hub.modal.restore":"🗗 RESTORE","hub.modal.close":"✕ CLOSE","hub.active_rig":"🎛️ ACTIVE RIG & LORA STACK (LIVE)","hub.arch":"Architecture:","hub.strength":"Strength:","hub.local_btn":"🗂️ Local","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ Select Model","hub.companions":"🧩 Auto-Matched VAE & CLIP","hub.match_btn":"🔄 Resolve","hub.dl_companions":"⬇️ Download Missing VAE/CLIP","hub.missing":"⚠️ Missing","hub.none_selected":"— None Selected (Click to choose) —","hub.search_placeholder":"Search models & LoRAs on Civitai...","hub.local_search_placeholder":"Filter installed files in ComfyUI...","hub.search_btn":"🔍 SEARCH","hub.scan_btn":"🔄 Rescan","hub.dl_only":"⬇️ Download","hub.send_to_slot":"📤 Send","hub.dl_activate":"⬇️ Download","hub.equip_slot":"📤 Send","hub.sort.downloads":"🔥 Most Downloaded","hub.sort.rated":"⭐ Highest Rated","hub.sort.newest":"🆕 Newest","hub.save_recipe":"💾 Save Active Rig","hub.TriggerWords":"Trigger Words (Auto-injected into [03] & [05]):","hub.ready":"Ready in Civitai Controller Web-Studio","hub.modality_lock_footer":"🔒 Modality-Lock Active: IMAGE (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) strictly isolated","vault.archived":"Archived","vault.plays_in_07":"➔ Playing in [07] Sampler","vault.open_master":"⬇ OPEN MASTER","suno.title":"🎵 EZ [12] SUNO MUSIC VIDEO & WHISPER ASR STUDIO","omni.title":"🖼️ EZ [13] OMNI-REFERENCE 5-SLOT CONTROL STUDIO","flowchart.title":"🗺️ EZ CINEMATRIX CORE — WIRING GUIDE & FLOWCHART","menu.flowchart":"🗺️ Show EZ Cinematrix Flowchart & Wiring Guide","menu.autowire":"⚡ Auto-Build & Wire Full EZ Cinematrix Pipeline (1-Click)","note.title":"📝 EZ [11] STUDIO NOTES, HOW-TO & MODEL HANDBOOK","note.open_webwin":"🗖 OPEN HANDBOOK WINDOW","note.tab.howto":"🗺️ How-To Flow","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 Models & LoRA","note.tab.prism_recipes":"⚗️ PRISM Recipes","note.tab.upscale":"🚀 4x/1x Upscale","note.tab.tips":"💡 Tips & Audio","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 Basics & Foundry","note.tab.changelog":"📜 Changelog","note.tab.compiled":"📄 Text Output","note.tab.custom":"📝 Scratchpad","note.placeholder":"Write custom project notes, seeds, or prompt ideas here...","pill.hub_sending":"⚡ HUB SENDING","pill.hub_idle":"💤 HUB IDLE","pill.hub_override":"⚠️ [10] OVERRIDE ACTIVE","pill.local_wins":"🛡️ LOCAL CHOICES WIN","omni.slot1_header":"[1] MAIN IMAGE // INPAINT / KEYPOINT-173 / CANNY / MATTE","omni.slot2_header":"[2] PERSON // REACTOR ONNX / KREA2 ADETAILER FACE-PASS","omni.slot3_header":"[3] CLOTHING // QWEN3-VL OUTFIT & MATERIAL GUIDE (ZERO COLLAGE)","omni.slot4_header":"[4] BACKGROUND // DEPTH-ANYTHING / MIDAS / VLM ENVIRONMENT GUIDE","omni.slot5_header":"[5] REFERENCE VIDEO // MOTION CAPTURE & KINETIC GUIDE","omni.slot1_badge":"[1] MAIN IMAGE // MASTER COMPOSITE","omni.slot2_badge":"[2] PERSON","omni.slot3_badge":"[3] CLOTHING","omni.slot4_badge":"[4] BACKGROUND","omni.slot5_badge":"[5] VIDEO","omni.upload_btn":"📂 Upload","omni.empty_slot1":"+ Click here or select an image above — drag-select a box for Inpaint mask","omni.empty_person":"+ Select / Load\nPerson","omni.empty_clothing":"+ Select / Load\nClothing","omni.empty_background":"+ Select / Load\nBackground","omni.empty_video":"+ Select / Load\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ SOURCE IMAGE PREVIEW ([01] I2I / I2V)","canvas01.empty_hint":"+ Select in source_image or click here (choose file to upload)","viewer.keyframe":"🖼️ KEYFRAME","viewer.anatomy_mask":"🧬 ANATOMY MASK","viewer.show_anatomy_mask":"🧬 SHOW ANATOMY MASK","viewer.master_player":"🎬 FINAL OUTPUT // MASTER VIDEO PLAYER","viewer.save_open_master":"⬇ SAVE / OPEN MASTER","viewer.window":"WINDOW","viewer.step":"STEP","qwen.neg_drawer_title":"🛡️ NEGATIVE PROMPT","qwen.neg_hidden":"HIDDEN — CLICK TO VIEW / EDIT","qwen.neg_open":"OPEN","qwen.neg_auto":"⚡ AUTO","qwen.neg_manual":"🔒 MANUAL OVERRIDE","qwen.neg_lock_edit":"🔒 Lock for Editing","qwen.neg_reset_auto":"↺ Reset to Auto","suno.build_mv_btn":"🎬 Build MV Prompt ➔ [02]","suno.story_mv":"🎬 Story-MV (Scene Cuts)","suno.scene_mv":"🎤 Scene-MV (Locked Camera)","suno.ready":"READY","suno.bypass_badge":"🔇 BYPASS ACTIVE (0% AUDIO)","switchboard.remote_header":"🎛️ PIPELINE REMOTE SWITCHBOARD","switchboard.mode_img":"🖼️ IMAGE ONLY","switchboard.mode_full":"🎬 FULL STUDIO","switchboard.mode_vid":"🎞️ VIDEO ONLY","switchboard.active_count":"ACTIVE","switchboard.bypass_count":"BYPASS","picker.filter_placeholder":"Filter list...","picker.none_selected":"None (No reference)","picker.empty_list":"No matching files in ComfyUI/input"},"SV":{"suite.name":"EZ Cinematrix Core v2.6 — Virtuell Produktion & Generativ VFX-Svit","suite.edition.freemium":"Community Edition (Freemium — Obegränsad Videolängd & Multi-Fönster)","suite.edition.pro":"Pro Studio Edition (allan_ballan_core.enc Aktiv — Sovereign Regissörsmatris & Pro Fokus-Skarv)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix Community Edition] Obegränsad videolängd aktiv (system_prompt_light.txt). Uppgradera till Pro Studio-licens (allan_ballan_core.enc) för Sovereign Regissörsmatris, Pro Adaptive Focus Seam & 2-Personers Dialog-Routing.","node.01.title":"🖼️ EZ [01] Cinematrix Canvas & Aspekt-Ingest","node.02.title":"🧠 EZ [02] Cinematrix Qwen3-VL Master Tidslinje-Kompilator","node.03.title":"🧬 EZ [03] Cinematrix Bildmodell & Dual-Stage LoRA-Stacker","node.04.title":"🎨 EZ [04] Cinematrix Krea 2 Tre-Stegs Keyframe-Sampler","node.05.title":"🎞️ EZ [05] Cinematrix Videomodell & Dual-Slot LoRA-Stacker","node.06.title":"🎬 EZ [06] Cinematrix Video Director & Multi-Fönster Tidslinje","node.07.title":"⚡ EZ [07] Cinematrix Joint Audio-Video Sampler & PRISM-Lås","node.08.title":"🏛️ EZ [08] Cinematrix Cinema Vault, 4x➔2x Upscaler & RIFE Master","node.09.title":"🩺 EZ [09] Cinematrix Neural Anatomi- & Pose-Docka","node.10.title":"🌐 EZ [10] Cinematrix Civitai & Modell-Hub Controller","node.11.title":"📝 EZ [11] Cinematrix Studio-Anteckningar, How-To & Handbok","node.12.title":"🎵 EZ [12] Cinematrix Suno Musikvideo & Whisper ASR-Studio","node.13.title":"🖼️ EZ [13] Cinematrix Omni-Reference 5-Slots Bildladdare & Kontrollstudio","node.14.title":"🎛️ EZ [14] Cinematrix Pipeline Switchboard & Snabb-Bypass","switchboard.title":"🎛️ EZ [14] PIPELINE FJÄRRKONTROLL // SNABB-BYPASS","widget.content_rating_mode":"innehållsläge (SFW / Uncensored / NSFW)","widget.production_mode":"produktionsläge (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (Bildtrohet — 0.01-steg)","widget.handoff_percent":"handoff_percent (Steg 1➔2 Handoff % — 0.01-steg)","widget.stage3_handoff_percent":"stage3_handoff_percent (Steg 2➔3 Handoff % — 0.01-steg)","widget.subject_stance_posture":"subject_stance_posture (Kroppshållning & Scen)","widget.body_choreography_preset":"body_choreography_preset (Rörelseschema & Dans)","widget.camera_trajectory_arc":"camera_trajectory_arc (Kamerabana & Höjdåkning)","widget.enable_style_lora_1":"aktivera_style_lora_1","widget.enable_style_lora_2":"aktivera_style_lora_2","widget.enable_style_lora_3":"aktivera_style_lora_3","widget.enable_style_lora_4":"aktivera_style_lora_4","widget.style_clip_strength_1":"style_clip_styrka_1 (CLIP)","widget.style_clip_strength_2":"style_clip_styrka_2 (CLIP)","widget.style_clip_strength_3":"style_clip_styrka_3 (CLIP)","widget.style_clip_strength_4":"style_clip_styrka_4 (CLIP)","widget.enable_turbo_lora":"aktivera_turbo_lora","widget.turbo_acceleration_lora":"turbo_acceleration_lora_LoRA (Steg 2)","widget.turbo_strength":"turbo_styrka","widget.enable_video_lora_1":"aktivera_video_lora_1","widget.enable_video_lora_2":"aktivera_video_lora_2","widget.enable_video_lora_3":"aktivera_video_lora_3","widget.enable_video_lora_4":"aktivera_video_lora_4","widget.enable_video_turbo_lora":"aktivera_video_turbo_lora","widget.video_turbo_lora":"video_turbo_lora_LoRA (4-8 Steg)","widget.video_turbo_strength":"video_turbo_styrka","hub.title":"🌐 EZ [10] CIVITAI & MODELL-HUB WEB-STUDIO","hub.open_webwin":"🗖 ÖPPNA WEBBFÖNSTER","hub.tab.stack":"🎛️ Aktiv Stack","hub.tab.local":"🗂️ Lokal Bank","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ Nerladdningar","hub.tab.recipes":"💾 Recept","hub.tab.settings":"🔑 API & Språk","hub.modal.local":"🗂️ Lokal Modellbank","hub.modal.civitai":"🌐 Civitai Live-Katalog","hub.modal.downloads":"⬇️ Nerladdningar & Kö","hub.modal.recipes":"💾 Recept","hub.modal.settings":"🔑 API, Cache & Språk","hub.modal.fullscreen":"⛶ FULLSKÄRM","hub.modal.restore":"🗗 ÅTERSTÄLL","hub.modal.close":"✕ STÄNG","hub.active_rig":"🎛️ AKTIV RIG & LORA-STACK (LIVE)","hub.arch":"Arkitektur:","hub.strength":"Styrka:","hub.local_btn":"🗂️ Lokal","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ Välj Modell","hub.companions":"🧩 Auto-Matchad VAE & CLIP","hub.match_btn":"🔄 Matcha","hub.dl_companions":"⬇️ Ladda ner saknad VAE/CLIP","hub.missing":"⚠️ Saknas","hub.none_selected":"— Ingen vald (Klicka för att välja) —","hub.search_placeholder":"Fritextsök på Civitai...","hub.local_search_placeholder":"Filtrera installerade filer i ComfyUI...","hub.search_btn":"🔍 SÖK","hub.scan_btn":"🔄 Skanna","hub.dl_only":"⬇️ Ladda ner","hub.send_to_slot":"📤 Skicka","hub.dl_activate":"⬇️ Ladda ner","hub.equip_slot":"📤 Skicka","hub.sort.downloads":"🔥 Mest Nedladdade","hub.sort.rated":"⭐ Högst Betyg","hub.sort.newest":"🆕 Senaste","hub.save_recipe":"💾 Spara Aktiv Rig","hub.TriggerWords":"Trigger Words (Auto-injiceras i [03] & [05]):","hub.ready":"Redo i Civitai Controller Web-Studio","hub.modality_lock_footer":"🔒 Modality-Lock Aktiv: IMAGE (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) strikt separerade","vault.archived":"Arkiverad","vault.plays_in_07":"➔ Spelas i [07] Sampler","vault.open_master":"⬇ ÖPPNA MASTER","suno.title":"🎵 EZ [12] SUNO MUSIKVIDEO & WHISPER ASR-STUDIO","omni.title":"🖼️ EZ [13] OMNI-REFERENCE 5-SLOTS KONTROLLSTUDIO","flowchart.title":"🗺️ EZ CINEMATRIX CORE — KOPPLINGSGUIDE & FLÖDESSCHEMA","menu.flowchart":"🗺️ Visa EZ Cinematrix Flödesschema & Kopplingsguide","menu.autowire":"⚡ Auto-Skapa & Koppla hela EZ Cinematrix-flödet (1-Klick)","note.title":"📝 EZ [11] STUDIO ANTECKNINGAR, HOW-TO & MODELL-HANDBOK","note.open_webwin":"🗖 ÖPPNA HANDBOKSFÖNSTER","note.tab.howto":"🗺️ How-To Flöde","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 Modeller & LoRA","note.tab.prism_recipes":"⚗️ PRISM Recept","note.tab.upscale":"🚀 4x/1x Upscale","note.tab.tips":"💡 Tips & Ljud","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 Basics & Foundry","note.tab.changelog":"📜 Changelog","note.tab.compiled":"📄 Text-Utgång","note.tab.custom":"📝 Anteckningar","note.placeholder":"Skriv egna projekt-anteckningar, seeds eller prompt-idéer här...","pill.hub_sending":"⚡ HUB SÄNDER","pill.hub_idle":"💤 HUB PASSIV","pill.hub_override":"⚠️ [10] OVERRIDE AKTIV","pill.local_wins":"🛡️ LOKALA VAL VINNER","omni.slot1_header":"[1] HUVUDBILD // INPAINT / KEYPOINT-173 / CANNY / MATTE","omni.slot2_header":"[2] PERSON // REACTOR ONNX / KREA2 ADETAILER FACE-PASS","omni.slot3_header":"[3] KLÄDER // QWEN3-VL OUTFIT & MATERIAL GUIDE (ZERO COLLAGE)","omni.slot4_header":"[4] BAKGRUND // DEPTH-ANYTHING / MIDAS / VLM MILJÖGUIDE","omni.slot5_header":"[5] REFERENSVIDEO // MOTION CAPTURE & KINETIC GUIDE","omni.slot1_badge":"[1] HUVUDBILD // MASTER COMPOSITE","omni.slot2_badge":"[2] PERSON","omni.slot3_badge":"[3] KLÄDER","omni.slot4_badge":"[4] BAKGRUND","omni.slot5_badge":"[5] VIDEO","omni.upload_btn":"📂 Ladda upp","omni.empty_slot1":"+ Klicka här eller välj bild ovan — dra ruta för Inpaint-mask","omni.empty_person":"+ Välj / Ladda\nPerson","omni.empty_clothing":"+ Välj / Ladda\nKläder","omni.empty_background":"+ Välj / Ladda\nBakgrund","omni.empty_video":"+ Välj / Ladda\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ KÄLLBILD FÖRHANDSVISNING ([01] I2I / I2V)","canvas01.empty_hint":"+ Välj i source_image eller klicka här (choose file to upload)","viewer.keyframe":"🖼️ KEYFRAME","viewer.anatomy_mask":"🧬 ANATOMI-MASK","viewer.show_anatomy_mask":"🧬 VISA ANATOMI-MASK","viewer.master_player":"🎬 SLUTPRODUKT // MASTER VIDEO PLAYER","viewer.save_open_master":"⬇ SPARA / ÖPPNA MASTER","viewer.window":"FÖNSTER","viewer.step":"STEG","qwen.neg_drawer_title":"🛡️ NEGATIVE PROMPT","qwen.neg_hidden":"DOLD — KLICKA FÖR ATT VISA / REDIGERA","qwen.neg_open":"ÖPPEN","qwen.neg_auto":"⚡ AUTO","qwen.neg_manual":"🔒 MANUELL OVERRIDE","qwen.neg_lock_edit":"🔒 Lås för redigering","qwen.neg_reset_auto":"↺ Återställ till Auto","suno.build_mv_btn":"🎬 Skapa MV-Prompt ➔ [02]","suno.story_mv":"🎬 Story-MV (Scenväxlingar)","suno.scene_mv":"🎤 Scen-MV (Låst Kamera)","suno.ready":"REDO","suno.bypass_badge":"🔇 BYPASS AKTIV (0% LJUD)","switchboard.remote_header":"🎛️ PIPELINE FJÄRRKONTROLL","switchboard.mode_img":"🖼️ ENDAST BILD","switchboard.mode_full":"🎬 FULL STUDIO","switchboard.mode_vid":"🎞️ ENDAST VIDEO","switchboard.active_count":"AKTIVA","switchboard.bypass_count":"BYPASS","picker.filter_placeholder":"Filtrera lista...","picker.none_selected":"Ingen referens (None)","picker.empty_list":"Inga matchande filer i ComfyUI/input"},"ZH":{"suite.name":"EZ Cinematrix Core v2.6 — 虚拟制片与生成式视觉特效套件","suite.edition.freemium":"社区免费版 (Freemium — 无限时长与多窗口生成)","suite.edition.pro":"专业工作室版 (allan_ballan_core.enc 已激活 — 主权导演矩阵与 Pro 焦点接缝)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix 社区版] 无限视频时长已激活 (system_prompt_light.txt)。升级至 Pro 专业版授权 (allan_ballan_core.enc) 即可解锁加密主权导演矩阵、Pro 自适应焦点接缝与双人对话智能切镜。","node.01.title":"🖼️ EZ [01] 画布与画幅输入中心","node.02.title":"🧠 EZ [02] Qwen3-VL 主时间轴与分镜编译器","node.03.title":"🧬 EZ [03] 图像主模型与双阶段 LoRA 堆栈器","node.04.title":"🎨 EZ [04] Krea 2 三阶段关键帧采样器","node.05.title":"🎞️ EZ [05] 视频主模型与双槽位 LoRA 堆栈器","node.06.title":"🎬 EZ [06] 视频导演与多窗口时间轴调度器","node.07.title":"⚡ EZ [07] 音视频联合采样器与 PRISM 频谱锁","node.08.title":"🏛️ EZ [08] 主母带影院库、4x➔2x 超分与 RIFE 插帧","node.09.title":"🩺 EZ [09] 神经解剖与骨骼姿态扩展坞","node.10.title":"🌐 EZ [10] Civitai 与本地模型中心控制器","node.11.title":"📝 EZ [11] 工作室笔记、操作指南与模型手册","node.12.title":"🎵 EZ [12] Suno 音乐视频与 Whisper 语音识别工作室","node.13.title":"🖼️ EZ [13] 全能五槽位参考图加载与控制中心","node.14.title":"🎛️ EZ [14] 流程总控台与快速旁路控制器 (Switchboard)","switchboard.title":"🎛️ EZ [14] 流程总控遥控器 // 快速旁路 (BYPASS)","widget.content_rating_mode":"内容分级模式 (SFW / 无审查艺术 / NSFW)","widget.production_mode":"视频生成模式 (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (图生图重绘幅度 — 0.01步进)","widget.handoff_percent":"handoff_percent (阶段1➔2交接% — 0.01步进)","widget.stage3_handoff_percent":"stage3_handoff_percent (阶段2➔3交接% — 0.01步进)","widget.subject_stance_posture":"subject_stance_posture (角色姿态与场景调度)","widget.body_choreography_preset":"body_choreography_preset (动作编排与舞蹈)","widget.camera_trajectory_arc":"camera_trajectory_arc (镜头轨迹与升降弧线)","widget.enable_style_lora_1":"启用风格_LoRA_1","widget.enable_style_lora_2":"启用风格_LoRA_2","widget.enable_style_lora_3":"启用风格_LoRA_3","widget.enable_style_lora_4":"启用风格_LoRA_4","widget.style_clip_strength_1":"风格_CLIP_强度_1","widget.style_clip_strength_2":"风格_CLIP_强度_2","widget.style_clip_strength_3":"风格_CLIP_强度_3","widget.style_clip_strength_4":"风格_CLIP_强度_4","widget.enable_turbo_lora":"启用加速_Turbo_LoRA","widget.turbo_acceleration_lora":"二阶段加速_Turbo_LoRA","widget.turbo_strength":"Turbo_加速强度","widget.enable_video_lora_1":"启用视频_LoRA_1","widget.enable_video_lora_2":"启用视频_LoRA_2","widget.enable_video_lora_3":"启用视频_LoRA_3","widget.enable_video_lora_4":"启用视频_LoRA_4","widget.enable_video_turbo_lora":"启用视频_Turbo_LoRA","widget.video_turbo_lora":"视频_Turbo_LoRA (4-8步)","widget.video_turbo_strength":"视频_Turbo_强度","hub.title":"🌐 EZ [10] CIVITAI 与模型中心 WEB 工作室","hub.open_webwin":"🗖 打开 WEB 窗口","hub.tab.stack":"🎛️ 当前堆栈","hub.tab.local":"🗂️ 本地模型库","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ 下载队列","hub.tab.recipes":"💾 预设配方","hub.tab.settings":"🔑 API 与语言","hub.modal.local":"🗂️ 本地模型与 LoRA 库","hub.modal.civitai":"🌐 Civitai 在线目录","hub.modal.downloads":"⬇️ 下载管理器与队列","hub.modal.recipes":"💾 预设配方","hub.modal.settings":"🔑 API、缓存与语言","hub.modal.fullscreen":"⛶ 全屏显示","hub.modal.restore":"🗗 还原窗口","hub.modal.close":"✕ 关闭","hub.active_rig":"🎛️ 当前模型与 LORA 堆栈 (实时)","hub.arch":"基础架构:","hub.strength":"权重强度:","hub.local_btn":"🗂️ 本地","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ 选择模型","hub.companions":"🧩 自动匹配 VAE 与 CLIP","hub.match_btn":"🔄 匹配检测","hub.dl_companions":"⬇️ 下载缺失 VAE/CLIP","hub.missing":"⚠️ 缺失","hub.none_selected":"— 未选择 (点击选择) —","hub.search_placeholder":"在 Civitai 上搜索模型或 LoRA...","hub.local_search_placeholder":"筛选 ComfyUI 已安装模型...","hub.search_btn":"🔍 搜索","hub.scan_btn":"🔄 重新扫描","hub.dl_only":"⬇️ 下载","hub.send_to_slot":"📤 发送至槽位","hub.dl_activate":"⬇️ 下载并启用","hub.equip_slot":"💉 槽位","hub.sort.downloads":"🔥 最多下载","hub.sort.rated":"⭐ 最高评分","hub.sort.newest":"🆕 最新发布","hub.save_recipe":"💾 保存当前配方","hub.TriggerWords":"触发词 Trigger Words (自动注入 [03] 与 [05]):","hub.ready":"Civitai 控制器 Web 工作室已就绪","hub.modality_lock_footer":"🔒 模态锁已激活: 图像 (KREA2/Flux) ⇄ 视频 (MiniMax H3/Wan) 严格隔离","vault.archived":"已归档","vault.plays_in_07":"➔ 在 [07] 采样器中播放","vault.open_master":"⬇ 打开母版视频","suno.title":"🎵 EZ [12] SUNO 音乐视频与 WHISPER 语音识别工作室","omni.title":"🖼️ EZ [13] 全能五槽位多参考图控制中心","flowchart.title":"🗺️ EZ CINEMATRIX CORE — 节点连线指南与流程图","menu.flowchart":"🗺️ 显示 EZ Cinematrix 流程图与连线指南","menu.autowire":"⚡ 一键自动创建并连接完整 EZ Cinematrix 工作流","note.title":"📝 EZ [11] 工作室笔记、操作指南与模型手册","note.open_webwin":"🗖 打开手册窗口","note.tab.howto":"🗺️ 连线与操作指南","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 模型与 LoRA 技巧","note.tab.prism_recipes":"⚗️ PRISM 融合配方","note.tab.upscale":"🚀 4x/1x 超分与皮肤细节","note.tab.tips":"💡 实用技巧与音频","note.tab.omniref":"🖼️ 五槽参考 [13/14]","note.tab.basics":"🎓 基础与 Foundry","note.tab.changelog":"📜 更新日志","note.tab.compiled":"📄 文本输出","note.tab.custom":"📝 自定义笔记","note.placeholder":"在此输入项目笔记、随机种子 (Seed) 或提示词灵感...","pill.hub_sending":"⚡ 模型中心发送中","pill.hub_idle":"💤 模型中心待机","pill.hub_override":"⚠️ [10] 远程覆盖已激活","pill.local_wins":"🛡️ 本地选择优先","omni.slot1_header":"[1] 主参考图 // 局部重绘 / 173骨骼关键点 / 边缘线稿 / 抠图","omni.slot2_header":"[2] 角色人脸 // REACTOR ONNX / KREA2 面部精修通道","omni.slot3_header":"[3] 服装穿搭 // QWEN3-VL 服饰与材质引导 (零拼贴伪影)","omni.slot4_header":"[4] 环境背景 // DEPTH-ANYTHING / MIDAS / VLM 场景引导","omni.slot5_header":"[5] 参考视频 // 3D 动作捕捉与运动轨迹引导","omni.slot1_badge":"[1] 主参考图 // 主合成画布","omni.slot2_badge":"[2] 角色人脸","omni.slot3_badge":"[3] 服装穿搭","omni.slot4_badge":"[4] 环境背景","omni.slot5_badge":"[5] 参考视频","omni.upload_btn":"📂 上传文件","omni.empty_slot1":"+ 点击此处或在上方选择图像 — 拖拽框选可绘制重绘遮罩","omni.empty_person":"+ 选择 / 上传\n角色人脸","omni.empty_clothing":"+ 选择 / 上传\n服装参考","omni.empty_background":"+ 选择 / 上传\n背景环境","omni.empty_video":"+ 选择 / 上传\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ 源图像预览 ([01] 图生图 / 图生视频)","canvas01.empty_hint":"+ 在 source_image 中选择或点击此处上传文件","viewer.keyframe":"🖼️ 关键帧预览","viewer.anatomy_mask":"🧬 解剖遮罩","viewer.show_anatomy_mask":"🧬 显示解剖遮罩","viewer.master_player":"🎬 最终成片 // 母版视频播放器","viewer.save_open_master":"⬇ 保存 / 打开母版","viewer.window":"窗口","viewer.step":"步数","qwen.neg_drawer_title":"🛡️ 负面提示词","qwen.neg_hidden":"已折叠 — 点击查看 / 编辑","qwen.neg_open":"已展开","qwen.neg_auto":"⚡ 自动编译","qwen.neg_manual":"🔒 手动锁定覆盖","qwen.neg_lock_edit":"🔒 锁定并手动编辑","qwen.neg_reset_auto":"↺ 恢复自动生成","suno.build_mv_btn":"🎬 生成 MV 提示词 ➔ [02]","suno.story_mv":"🎬 叙事 MV (多场景切换)","suno.scene_mv":"🎤 舞台 MV (固定机位)","suno.ready":"就绪","suno.bypass_badge":"🔇 旁路已激活 (0% 音频)","switchboard.remote_header":"🎛️ 流程远程总控台","switchboard.mode_img":"🖼️ 仅生成图像","switchboard.mode_full":"🎬 完整制片流程","switchboard.mode_vid":"🎞️ 仅生成视频","switchboard.active_count":"已启用","switchboard.bypass_count":"已旁路","picker.filter_placeholder":"筛选文件列表...","picker.none_selected":"无参考文件 (None)","picker.empty_list":"ComfyUI/input 中没有匹配的文件"},"JA":{"suite.name":"EZ Cinematrix Core v2.6 — バーチャルプロダクション & 生成VFXスイート","suite.edition.freemium":"コミュニティ版 (Freemium — 時間無制限・マルチウィンドウ対応)","suite.edition.pro":"Proスタジオ版 (allan_ballan_core.enc 有効 — Sovereign監督マトリクス & Proフォーカス継目)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix コミュニティ版] 動画の長さ無制限モードが有効です (system_prompt_light.txt)。Pro Studioライセンス (allan_ballan_core.enc) にアップグレードすると、暗号化Sovereignディレクターマトリクス、Pro適応フォーカス継目、2人対話ルーティングが解放されます。","node.01.title":"🖼️ EZ [01] キャンバス & アスペクト比インジェスト","node.02.title":"🧠 EZ [02] Qwen3-VL マスタータイムラインコンパイラ","node.03.title":"🧬 EZ [03] 画像モデル & 2段階LoRAスタッカー","node.04.title":"🎨 EZ [04] Krea 2 3段階キーフレームサンプラー","node.05.title":"🎞️ EZ [05] 動画モデル & デュアルスロットLoRAスタッカー","node.06.title":"🎬 EZ [06] ビデオディレクター & マルチウィンドウタイムライン","node.07.title":"⚡ EZ [07] 音声・動画統合サンプラー & PRISMロック","node.08.title":"🏛️ EZ [08] シネマボールト・4x➔2x超解像 & RIFEマスター","node.09.title":"🩺 EZ [09] ニューラル解剖学 & ポーズドック","node.10.title":"🌐 EZ [10] Civitai & モデルハブコントローラー","node.11.title":"📝 EZ [11] スタジオノート・操作ガイド & モデルハンドブック","node.12.title":"🎵 EZ [12] Sunoミュージックビデオ & Whisper音声認識スタジオ","node.13.title":"🖼️ EZ [13] Omni-Reference 5スロット画像ロード & 制御スタジオ","node.14.title":"🎛️ EZ [14] パイプライン・スイッチボード & 高速バイパスリモコン","switchboard.title":"🎛️ EZ [14] パイプラインリモコン // 高速バイパス","widget.content_rating_mode":"コンテンツモード (SFW / 無検閲アート / NSFW)","widget.production_mode":"生成モード (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (元画像維持度 — 0.01刻み)","widget.handoff_percent":"handoff_percent (Stage 1➔2 移行% — 0.01刻み)","widget.stage3_handoff_percent":"stage3_handoff_percent (Stage 2➔3 移行% — 0.01刻み)","widget.subject_stance_posture":"subject_stance_posture (姿勢 & シーン構成)","widget.body_choreography_preset":"body_choreography_preset (モーション & ダンス振付)","widget.camera_trajectory_arc":"camera_trajectory_arc (カメラ軌道 & 高低アーク)","widget.enable_style_lora_1":"スタイルLoRA_1を有効化","widget.enable_style_lora_2":"スタイルLoRA_2を有効化","widget.enable_style_lora_3":"スタイルLoRA_3を有効化","widget.enable_style_lora_4":"スタイルLoRA_4を有効化","widget.style_clip_strength_1":"スタイルCLIP強度_1","widget.style_clip_strength_2":"スタイルCLIP強度_2","widget.style_clip_strength_3":"スタイルCLIP強度_3","widget.style_clip_strength_4":"スタイルCLIP強度_4","widget.enable_turbo_lora":"Turbo_LoRAを有効化","widget.turbo_acceleration_lora":"Stage 2 Turbo加速LoRA","widget.turbo_strength":"Turbo強度","widget.enable_video_lora_1":"動画LoRA_1を有効化","widget.enable_video_lora_2":"動画LoRA_2を有効化","widget.enable_video_lora_3":"動画LoRA_3を有効化","widget.enable_video_lora_4":"動画LoRA_4を有効化","widget.enable_video_turbo_lora":"動画Turbo_LoRAを有効化","widget.video_turbo_lora":"動画Turbo_LoRA (4-8ステップ)","widget.video_turbo_strength":"動画Turbo強度","hub.title":"🌐 EZ [10] CIVITAI & モデルハブ WEBスタジオ","hub.open_webwin":"🗖 WEBスタジオを開く","hub.tab.stack":"🎛️ アクティブ構成","hub.tab.local":"🗂️ ローカルモデル庫","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ ダウンロード","hub.tab.recipes":"💾 レシピ","hub.tab.settings":"🔑 API & 言語設定","hub.modal.local":"🗂️ ローカルモデルバンク","hub.modal.civitai":"🌐 Civitai ライブカタログ","hub.modal.downloads":"⬇️ ダウンロード & キュー","hub.modal.recipes":"💾 レシピ","hub.modal.settings":"🔑 API・キャッシュ & 言語","hub.modal.fullscreen":"⛶ 全画面表示","hub.modal.restore":"🗗 元に戻す","hub.modal.close":"✕ 閉じる","hub.active_rig":"🎛️ アクティブリグ & LORAスタック (LIVE)","hub.arch":"アーキテクチャ:","hub.strength":"強度:","hub.local_btn":"🗂️ ローカル","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ モデルを選択","hub.companions":"🧩 自動一致 VAE & CLIP","hub.match_btn":"🔄 自動照合","hub.dl_companions":"⬇️ 不足しているVAE/CLIPを取得","hub.missing":"⚠️ 未検出","hub.none_selected":"— 未選択 (クリックして選択) —","hub.search_placeholder":"CivitaiでモデルやLoRAを検索...","hub.local_search_placeholder":"ComfyUI内の導入済みファイルを検索...","hub.search_btn":"🔍 検索","hub.scan_btn":"🔄 再スキャン","hub.dl_only":"⬇️ ダウンロード","hub.send_to_slot":"📤 スロットへ送信","hub.dl_activate":"⬇️ DLして有効化","hub.equip_slot":"📤 スロットへ送信","hub.sort.downloads":"🔥 ダウンロード順","hub.sort.rated":"⭐ 高評価順","hub.sort.newest":"🆕 新着順","hub.save_recipe":"💾 現在の構成を保存","hub.TriggerWords":"トリガーワード ([03] & [05] へ自動注入):","hub.ready":"Civitai Controller Webスタジオ準備完了","hub.modality_lock_footer":"🔒 モダリティロック有効: 画像 (KREA2/Flux) ⇄ 動画 (MiniMax H3/Wan) 完全分離","vault.archived":"アーカイブ済","vault.plays_in_07":"➔ [07] サンプラーで再生中","vault.open_master":"⬇ マスター動画を開く","suno.title":"🎵 EZ [12] SUNO ミュージックビデオ & WHISPER 音声認識スタジオ","omni.title":"🖼️ EZ [13] OMNI-REFERENCE 5スロット画像制御スタジオ","flowchart.title":"🗺️ EZ CINEMATRIX CORE — 配線ガイド & フローチャート","menu.flowchart":"🗺️ EZ Cinematrix 配線ガイド & フローチャートを表示","menu.autowire":"⚡ EZ Cinematrix 全14ノードをワンクリック自動構築・配線","note.title":"📝 EZ [11] スタジオノート・操作ガイド & モデルハンドブック","note.open_webwin":"🗖 ハンドブックウィンドウを開く","note.tab.howto":"🗺️ 配線 & 使い方","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 モデル & LoRA","note.tab.prism_recipes":"⚗️ PRISM レシピ","note.tab.upscale":"🚀 4x/1x 超解像","note.tab.tips":"💡 調整のコツ & 音声","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 基礎 & Foundry","note.tab.changelog":"📜 更新履歴","note.tab.compiled":"📄 テキスト出力","note.tab.custom":"📝 カスタムメモ","note.placeholder":"プロジェクトのメモ、シード値、プロンプトのアイデアをここに記入...","pill.hub_sending":"⚡ ハブ送信中","pill.hub_idle":"💤 ハブ待機中","pill.hub_override":"⚠️ [10] 上書き有効","pill.local_wins":"🛡️ ローカル設定優先","omni.slot1_header":"[1] メイン画像 // インペイント / 173骨格 / CANNY / マット","omni.slot2_header":"[2] 人物・顔 // REACTOR ONNX / KREA2 顔ディテーラー","omni.slot3_header":"[3] 衣装 // QWEN3-VL 衣装 & 素材ガイド (コラージュ防止)","omni.slot4_header":"[4] 背景 // DEPTH-ANYTHING / MIDAS / VLM 環境ガイド","omni.slot5_header":"[5] 参照動画 // モーションキャプチャ & 動作ガイド","omni.slot1_badge":"[1] メイン画像 // マスター合成","omni.slot2_badge":"[2] 人物・顔","omni.slot3_badge":"[3] 衣装","omni.slot4_badge":"[4] 背景","omni.slot5_badge":"[5] 参照動画","omni.upload_btn":"📂 アップロード","omni.empty_slot1":"+ ここをクリックまたは上で画像を選択 — ドラッグでマスク描画","omni.empty_person":"+ 選択 / 読込\n人物・顔","omni.empty_clothing":"+ 選択 / 読込\n衣装画像","omni.empty_background":"+ 選択 / 読込\n背景画像","omni.empty_video":"+ 選択 / 読込\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ 元画像プレビュー ([01] I2I / I2V)","canvas01.empty_hint":"+ source_imageで選択、またはここをクリックしてアップロード","viewer.keyframe":"🖼️ キーフレーム","viewer.anatomy_mask":"🧬 解剖学マスク","viewer.show_anatomy_mask":"🧬 解剖学マスクを表示","viewer.master_player":"🎬 完成マスター // マスター動画プレイヤー","viewer.save_open_master":"⬇ マスターを保存 / 開く","viewer.window":"ウィンドウ","viewer.step":"ステップ","qwen.neg_drawer_title":"🛡️ ネガティブプロンプト","qwen.neg_hidden":"非表示 — クリックして表示 / 編集","qwen.neg_open":"展開中","qwen.neg_auto":"⚡ 自動","qwen.neg_manual":"🔒 手動オーバーライド","qwen.neg_lock_edit":"🔒 手動編集にロック","qwen.neg_reset_auto":"↺ 自動生成に戻す","suno.build_mv_btn":"🎬 MVプロンプト作成 ➔ [02]","suno.story_mv":"🎬 ストーリーMV (カット切替)","suno.scene_mv":"🎤 シーンMV (カメラ固定)","suno.ready":"準備完了","suno.bypass_badge":"🔇 バイパス有効 (音声 0%)","switchboard.remote_header":"🎛️ パイプライン遠隔スイッチボード","switchboard.mode_img":"🖼️ 画像のみ","switchboard.mode_full":"🎬 フルスタジオ","switchboard.mode_vid":"🎞️ 動画のみ","switchboard.active_count":"有効","switchboard.bypass_count":"バイパス","picker.filter_placeholder":"リストを絞り込み...","picker.none_selected":"参照なし (None)","picker.empty_list":"ComfyUI/input に一致するファイルがありません"},"ES":{"suite.name":"EZ Cinematrix Core v2.6 — Suite de Producción Virtual y VFX Generativo","suite.edition.freemium":"Edición Comunitaria (Freemium — Duración Ilimitada Multi-Ventana)","suite.edition.pro":"Edición Pro Studio (allan_ballan_core.enc Activo — Matriz Director Sovereign y Pro Focus Seam)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix Edición Comunitaria] Duración de video ilimitada activa (system_prompt_light.txt). Actualiza a la Licencia Pro Studio (allan_ballan_core.enc) para desbloquear la Matriz de Director Sovereign, Pro Adaptive Focus Seam y Enrutamiento de Diálogo de 2 Personas.","node.01.title":"🖼️ EZ [01] Ingesta de Lienzo y Relación de Aspecto","node.02.title":"🧠 EZ [02] Compilador Maestro de Línea de Tiempo Qwen3-VL","node.03.title":"🧬 EZ [03] Modelo de Imagen y Apilador LoRA de Doble Etapa","node.04.title":"🎨 EZ [04] Muestreador Keyframe Krea 2 de Tres Etapas","node.05.title":"🎞️ EZ [05] Modelo de Video y Apilador LoRA de Doble Ranura","node.06.title":"🎬 EZ [06] Director de Video y Línea de Tiempo Multi-Ventana","node.07.title":"⚡ EZ [07] Muestreador Conjunto Audio-Video y Bloqueo PRISM","node.08.title":"🏛️ EZ [08] Bóveda de Cine, Escalador 4x➔2x y Master RIFE","node.09.title":"🩺 EZ [09] Puerto de Anatomía Neuronal y Pose","node.10.title":"🌐 EZ [10] Controlador Civitai y Hub de Modelos","node.11.title":"📝 EZ [11] Notas de Estudio, Guía How-To y Manual de Modelos","node.12.title":"🎵 EZ [12] Estudio de Video Musical Suno y Whisper ASR","node.13.title":"🖼️ EZ [13] Estudio de Control y Carga Omni-Reference (5 Ranuras)","node.14.title":"🎛️ EZ [14] Conmutador de Pipeline y Bypass Rápido","switchboard.title":"🎛️ EZ [14] CONTROL REMOTO DE PIPELINE // BYPASS RÁPIDO","widget.content_rating_mode":"modo_clasificacion (SFW / Sin Censura / NSFW)","widget.production_mode":"modo_produccion (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (Fidelidad de Imagen — Paso 0.01)","widget.handoff_percent":"handoff_percent (Transición Etapa 1➔2 % — Paso 0.01)","widget.stage3_handoff_percent":"stage3_handoff_percent (Transición Etapa 2➔3 % — Paso 0.01)","widget.subject_stance_posture":"subject_stance_posture (Postura y Escena)","widget.body_choreography_preset":"body_choreography_preset (Coreografía y Movimiento)","widget.camera_trajectory_arc":"camera_trajectory_arc (Trayectoria y Arco de Cámara)","widget.enable_style_lora_1":"activar_style_lora_1","widget.enable_style_lora_2":"activar_style_lora_2","widget.enable_style_lora_3":"activar_style_lora_3","widget.enable_style_lora_4":"activar_style_lora_4","widget.style_clip_strength_1":"fuerza_style_clip_1 (CLIP)","widget.style_clip_strength_2":"fuerza_style_clip_2 (CLIP)","widget.style_clip_strength_3":"fuerza_style_clip_3 (CLIP)","widget.style_clip_strength_4":"fuerza_style_clip_4 (CLIP)","widget.enable_turbo_lora":"activar_turbo_lora","widget.turbo_acceleration_lora":"turbo_acceleration_lora (Etapa 2)","widget.turbo_strength":"fuerza_turbo","widget.enable_video_lora_1":"activar_video_lora_1","widget.enable_video_lora_2":"activar_video_lora_2","widget.enable_video_lora_3":"activar_video_lora_3","widget.enable_video_lora_4":"activar_video_lora_4","widget.enable_video_turbo_lora":"activar_video_turbo_lora","widget.video_turbo_lora":"video_turbo_lora (4-8 Pasos)","widget.video_turbo_strength":"fuerza_video_turbo","hub.title":"🌐 EZ [10] ESTUDIO WEB CIVITAI Y HUB DE MODELOS","hub.open_webwin":"🗖 ABRIR VENTANA WEB","hub.tab.stack":"🎛️ Pila Activa","hub.tab.local":"🗂️ Banco Local","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ Descargas","hub.tab.recipes":"💾 Recetas","hub.tab.settings":"🔑 API e Idioma","hub.modal.local":"🗂️ Banco Local de Modelos","hub.modal.civitai":"🌐 Catálogo Civitai en Vivo","hub.modal.downloads":"⬇️ Descargas y Cola","hub.modal.recipes":"💾 Recetas","hub.modal.settings":"🔑 API, Caché e Idioma","hub.modal.fullscreen":"⛶ PANTALLA COMPLETA","hub.modal.restore":"🗗 RESTAURAR","hub.modal.close":"✕ CERRAR","hub.active_rig":"🎛️ RIG ACTIVO Y PILA LORA (EN VIVO)","hub.arch":"Arquitectura:","hub.strength":"Fuerza:","hub.local_btn":"🗂️ Local","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ Elegir Modelo","hub.companions":"🧩 VAE y CLIP Emparejados","hub.match_btn":"🔄 Emparejar","hub.dl_companions":"⬇️ Descargar VAE/CLIP faltante","hub.missing":"⚠️ Falta","hub.none_selected":"— Ninguno seleccionado (Clic para elegir) —","hub.search_placeholder":"Buscar en Civitai...","hub.local_search_placeholder":"Filtrar archivos instalados en ComfyUI...","hub.search_btn":"🔍 BUSCAR","hub.scan_btn":"🔄 Escanear","hub.dl_only":"⬇️ Descargar","hub.send_to_slot":"📤 Enviar","hub.dl_activate":"⬇️ Descargar y Activar","hub.equip_slot":"💉 Ranura","hub.sort.downloads":"🔥 Más Descargados","hub.sort.rated":"⭐ Mejor Valorados","hub.sort.newest":"🆕 Más Nuevos","hub.save_recipe":"💾 Guardar Rig Activo","hub.TriggerWords":"Palabras Clave (Inyectadas en [03] y [05]):","hub.ready":"Listo en Civitai Controller Web-Studio","hub.modality_lock_footer":"🔒 Bloqueo de Modalidad Activo: IMAGEN (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) aislados","vault.archived":"Archivado","vault.plays_in_07":"➔ Reproduciendo en [07] Sampler","vault.open_master":"⬇ ABRIR MASTER","suno.title":"🎵 EZ [12] ESTUDIO MUSICAL SUNO Y WHISPER ASR","omni.title":"🖼️ EZ [13] ESTUDIO DE CONTROL OMNI-REFERENCE (5 RANURAS)","flowchart.title":"🗺️ EZ CINEMATRIX CORE — GUÍA DE CONEXIÓN Y DIAGRAMA","menu.flowchart":"🗺️ Mostrar Guía de Conexión EZ Cinematrix","menu.autowire":"⚡ Auto-Crear y Conectar Flujo EZ Cinematrix (1-Clic)","note.title":"📝 EZ [11] NOTAS DE ESTUDIO, GUÍA HOW-TO Y MODELOS","note.open_webwin":"🗖 ABRIR MANUAL","note.tab.howto":"🗺️ Guía How-To","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 Modelos y LoRA","note.tab.prism_recipes":"⚗️ Recetas PRISM","note.tab.upscale":"🚀 Escalado 4x/1x","note.tab.tips":"💡 Consejos y Audio","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 Bases y Foundry","note.tab.changelog":"📜 Historial","note.tab.compiled":"📄 Salida de Texto","note.tab.custom":"📝 Notas Propias","note.placeholder":"Escribe tus notas de proyecto, semillas o ideas de prompts aquí...","pill.hub_sending":"⚡ HUB ENVIANDO","pill.hub_idle":"💤 HUB INACTIVO","pill.hub_override":"⚠️ [10] ANULACIÓN ACTIVA","pill.local_wins":"🛡️ SELECCIÓN LOCAL GANA","omni.slot1_header":"[1] IMAGEN PRINCIPAL // INPAINT / KEYPOINT-173 / CANNY / MATTE","omni.slot2_header":"[2] PERSONA // REACTOR ONNX / KREA2 ROSTRO ADETAILER","omni.slot3_header":"[3] ROPA // GUÍA DE VESTUARIO Y MATERIAL QWEN3-VL (SIN COLLAGE)","omni.slot4_header":"[4] FONDO // DEPTH-ANYTHING / MIDAS / GUÍA DE ENTORNO VLM","omni.slot5_header":"[5] VIDEO DE REFERENCIA // CAPTURA DE MOVIMIENTO Y GUÍA CINÉTICA","omni.slot1_badge":"[1] IMAGEN PRINCIPAL // COMPOSICIÓN","omni.slot2_badge":"[2] PERSONA","omni.slot3_badge":"[3] ROPA","omni.slot4_badge":"[4] FONDO","omni.slot5_badge":"[5] VIDEO","omni.upload_btn":"📂 Subir","omni.empty_slot1":"+ Haz clic aquí o elige imagen arriba — arrastra un recuadro para máscara Inpaint","omni.empty_person":"+ Elegir / Subir\nPersona","omni.empty_clothing":"+ Elegir / Subir\nRopa","omni.empty_background":"+ Elegir / Subir\nFondo","omni.empty_video":"+ Elegir / Subir\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ VISTA PREVIA DE IMAGEN BASE ([01] I2I / I2V)","canvas01.empty_hint":"+ Selecciona en source_image o haz clic aquí para subir archivo","viewer.keyframe":"🖼️ FOTOGRAMA CLAVE","viewer.anatomy_mask":"🧬 MÁSCARA ANATÓMICA","viewer.show_anatomy_mask":"🧬 VER MÁSCARA ANATÓMICA","viewer.master_player":"🎬 PRODUCTO FINAL // REPRODUCTOR MASTER","viewer.save_open_master":"⬇ GUARDAR / ABRIR MASTER","viewer.window":"VENTANA","viewer.step":"PASO","qwen.neg_drawer_title":"🛡️ PROMPT NEGATIVO","qwen.neg_hidden":"OCULTO — CLIC PARA VER / EDITAR","qwen.neg_open":"ABIERTO","qwen.neg_auto":"⚡ AUTO","qwen.neg_manual":"🔒 MANUAL ACTIVO","qwen.neg_lock_edit":"🔒 Bloquear para editar","qwen.neg_reset_auto":"↺ Volver a Auto","suno.build_mv_btn":"🎬 Crear Prompt MV ➔ [02]","suno.story_mv":"🎬 Story-MV (Cambios de Escena)","suno.scene_mv":"🎤 Escena-MV (Cámara Fija)","suno.ready":"LISTO","suno.bypass_badge":"🔇 BYPASS ACTIVO (0% AUDIO)","switchboard.remote_header":"🎛️ CONMUTADOR REMOTO DE PIPELINE","switchboard.mode_img":"🖼️ SOLO IMAGEN","switchboard.mode_full":"🎬 ESTUDIO COMPLETO","switchboard.mode_vid":"🎞️ SOLO VIDEO","switchboard.active_count":"ACTIVOS","switchboard.bypass_count":"BYPASS","picker.filter_placeholder":"Filtrar lista...","picker.none_selected":"Sin referencia (None)","picker.empty_list":"No hay archivos coincidentes en ComfyUI/input"},"DE":{"suite.name":"EZ Cinematrix Core v2.6 — Virtuelle Produktion & Generative VFX-Suite","suite.edition.freemium":"Community Edition (Freemium — Unbegrenzte Videolänge & Multi-Fenster)","suite.edition.pro":"Pro Studio Edition (allan_ballan_core.enc Aktiv — Sovereign Regie-Matrix & Pro Fokus-Naht)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix Community Edition] Unbegrenzte Videolänge aktiv (system_prompt_light.txt). Upgrade auf die Pro Studio-Lizenz (allan_ballan_core.enc) für die Sovereign Regie-Matrix, Pro Adaptive Focus Seam & 2-Personen-Dialog-Routing.","node.01.title":"🖼️ EZ [01] Canvas- & Seitenverhältnis-Ingest","node.02.title":"🧠 EZ [02] Qwen3-VL Master-Timeline-Compiler","node.03.title":"🧬 EZ [03] Bildmodell & Dual-Stage LoRA-Stacker","node.04.title":"🎨 EZ [04] Krea 2 Drei-Stufen Keyframe-Sampler","node.05.title":"🎞️ EZ [05] Videomodell & Dual-Slot LoRA-Stacker","node.06.title":"🎬 EZ [06] Video Director & Multi-Fenster-Timeline","node.07.title":"⚡ EZ [07] Joint Audio-Video Sampler & PRISM-Sperre","node.08.title":"🏛️ EZ [08] Cinema Vault, 4x➔2x Upscaler & RIFE Master","node.09.title":"🩺 EZ [09] Neuronales Anatomie- & Pose-Dock","node.10.title":"🌐 EZ [10] Civitai & Modell-Hub Controller","node.11.title":"📝 EZ [11] Studio-Notizen, How-To & Modell-Handbuch","node.12.title":"🎵 EZ [12] Suno Musikvideo & Whisper ASR-Studio","node.13.title":"🖼️ EZ [13] Omni-Reference 5-Slot Bildlade- & Kontrollstudio","node.14.title":"🎛️ EZ [14] Pipeline-Switchboard & Schnell-Bypass-Fernbedienung","switchboard.title":"🎛️ EZ [14] PIPELINE-FERNBEDIENUNG // SCHNELL-BYPASS","widget.content_rating_mode":"inhaltsmodus (SFW / Unzensiert / NSFW)","widget.production_mode":"produktionsmodus (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (Bildtreue — 0.01-Schritte)","widget.handoff_percent":"handoff_percent (Stufe 1➔2 Übergabe % — 0.01-Schritte)","widget.stage3_handoff_percent":"stage3_handoff_percent (Stufe 2➔3 Übergabe % — 0.01-Schritte)","widget.subject_stance_posture":"subject_stance_posture (Körperhaltung & Szene)","widget.body_choreography_preset":"body_choreography_preset (Choreografie & Bewegung)","widget.camera_trajectory_arc":"camera_trajectory_arc (Kamerabahn & Höhenbogen)","widget.enable_style_lora_1":"aktiviere_style_lora_1","widget.enable_style_lora_2":"aktiviere_style_lora_2","widget.enable_style_lora_3":"aktiviere_style_lora_3","widget.enable_style_lora_4":"aktiviere_style_lora_4","widget.style_clip_strength_1":"style_clip_staerke_1 (CLIP)","widget.style_clip_strength_2":"style_clip_staerke_2 (CLIP)","widget.style_clip_strength_3":"style_clip_staerke_3 (CLIP)","widget.style_clip_strength_4":"style_clip_staerke_4 (CLIP)","widget.enable_turbo_lora":"aktiviere_turbo_lora","widget.turbo_acceleration_lora":"turbo_acceleration_lora (Stufe 2)","widget.turbo_strength":"turbo_staerke","widget.enable_video_lora_1":"aktiviere_video_lora_1","widget.enable_video_lora_2":"aktiviere_video_lora_2","widget.enable_video_lora_3":"aktiviere_video_lora_3","widget.enable_video_lora_4":"aktiviere_video_lora_4","widget.enable_video_turbo_lora":"aktiviere_video_turbo_lora","widget.video_turbo_lora":"video_turbo_lora (4-8 Schritte)","widget.video_turbo_strength":"video_turbo_staerke","hub.title":"🌐 EZ [10] CIVITAI & MODELL-HUB WEB-STUDIO","hub.open_webwin":"🗖 WEB-FENSTER ÖFFNEN","hub.tab.stack":"🎛️ Aktiver Stack","hub.tab.local":"🗂️ Lokale Bank","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ Downloads","hub.tab.recipes":"💾 Rezepte","hub.tab.settings":"🔑 API & Sprache","hub.modal.local":"🗂️ Lokale Modellbank","hub.modal.civitai":"🌐 Civitai Live-Katalog","hub.modal.downloads":"⬇️ Downloads & Warteschlange","hub.modal.recipes":"💾 Rezepte","hub.modal.settings":"🔑 API, Cache & Sprache","hub.modal.fullscreen":"⛶ VOLLBILD","hub.modal.restore":"🗗 WIEDERHERSTELLEN","hub.modal.close":"✕ SCHLIESSEN","hub.active_rig":"🎛️ AKTIVES RIG & LORA-STACK (LIVE)","hub.arch":"Architektur:","hub.strength":"Stärke:","hub.local_btn":"🗂️ Lokal","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ Modell wählen","hub.companions":"🧩 Automatisch zugeordnete VAE & CLIP","hub.match_btn":"🔄 Prüfen","hub.dl_companions":"⬇️ Fehlende VAE/CLIP laden","hub.missing":"⚠️ Fehlt","hub.none_selected":"— Nicht ausgewählt (Klicken zum Wählen) —","hub.search_placeholder":"Auf Civitai suchen...","hub.local_search_placeholder":"Installierte Dateien in ComfyUI filtern...","hub.search_btn":"🔍 SUCHEN","hub.scan_btn":"🔄 Scannen","hub.dl_only":"⬇️ Laden","hub.send_to_slot":"📤 Senden","hub.dl_activate":"⬇️ Laden & Aktivieren","hub.equip_slot":"💉 Slot","hub.sort.downloads":"🔥 Meiste Downloads","hub.sort.rated":"⭐ Beste Bewertung","hub.sort.newest":"🆕 Neueste","hub.save_recipe":"💾 Aktives Rig speichern","hub.TriggerWords":"Trigger-Wörter (Auto-Injektion in [03] & [05]):","hub.ready":"Bereit im Civitai Controller Web-Studio","hub.modality_lock_footer":"🔒 Modalitäts-Sperre Aktiv: BILD (KREA2/Flux) ⇄ VIDEO (MiniMax H3/Wan) strikt getrennt","vault.archived":"Archiviert","vault.plays_in_07":"➔ Spielt in [07] Sampler","vault.open_master":"⬇ MASTER ÖFFNEN","suno.title":"🎵 EZ [12] SUNO MUSIKVIDEO & WHISPER ASR-STUDIO","omni.title":"🖼️ EZ [13] OMNI-REFERENCE 5-SLOT KONTROLLSTUDIO","flowchart.title":"🗺️ EZ CINEMATRIX CORE — VERKABELUNGSGUIDE & ABLAUFPLAN","menu.flowchart":"🗺️ EZ Cinematrix Ablaufplan & Guide anzeigen","menu.autowire":"⚡ EZ Cinematrix Pipeline automatisch erstellen (1-Klick)","note.title":"📝 EZ [11] STUDIO-NOTIZEN, HOW-TO & MODELL-HANDBUCH","note.open_webwin":"🗖 HANDBUCH ÖFFNEN","note.tab.howto":"🗺️ How-To Ablauf","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 Modelle & LoRA","note.tab.prism_recipes":"⚗️ PRISM-Rezepte","note.tab.upscale":"🚀 4x/1x Upscale","note.tab.tips":"💡 Tipps & Audio","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 Basics & Foundry","note.tab.changelog":"📜 Änderungsprotokoll","note.tab.compiled":"📄 Textausgabe","note.tab.custom":"📝 Eigene Notizen","note.placeholder":"Eigene Projektnotizen, Seeds oder Prompt-Ideen hier eingeben...","pill.hub_sending":"⚡ HUB SENDET","pill.hub_idle":"💤 HUB BEREIT","pill.hub_override":"⚠️ [10] OVERRIDE AKTIV","pill.local_wins":"🛡️ LOKALE WAHL GEWINNT","omni.slot1_header":"[1] HAUPTBILD // INPAINT / KEYPOINT-173 / CANNY / MATTE","omni.slot2_header":"[2] PERSON // REACTOR ONNX / KREA2 GESICHTS-ADETAILER","omni.slot3_header":"[3] KLEIDUNG // QWEN3-VL OUTFIT- & MATERIALGUIDE (KEINE COLLAGE)","omni.slot4_header":"[4] HINTERGRUND // DEPTH-ANYTHING / MIDAS / VLM UMGEBUNGSGUIDE","omni.slot5_header":"[5] REFERENZVIDEO // MOTION CAPTURE & KINETIK-GUIDE","omni.slot1_badge":"[1] HAUPTBILD // MASTER-COMPOSITE","omni.slot2_badge":"[2] PERSON","omni.slot3_badge":"[3] KLEIDUNG","omni.slot4_badge":"[4] HINTERGRUND","omni.slot5_badge":"[5] VIDEO","omni.upload_btn":"📂 Hochladen","omni.empty_slot1":"+ Hier klicken oder oben Bild wählen — Rahmen ziehen für Inpaint-Maske","omni.empty_person":"+ Wählen / Laden\nPerson","omni.empty_clothing":"+ Wählen / Laden\nKleidung","omni.empty_background":"+ Wählen / Laden\nHintergrund","omni.empty_video":"+ Wählen / Laden\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ QUELLBILD-VORSCHAU ([01] I2I / I2V)","canvas01.empty_hint":"+ In source_image wählen oder hier zum Hochladen klicken","viewer.keyframe":"🖼️ KEYFRAME","viewer.anatomy_mask":"🧬 ANATOMIE-MASKE","viewer.show_anatomy_mask":"🧬 ANATOMIE-MASKE ZEIGEN","viewer.master_player":"🎬 ENDPRODUKT // MASTER-VIDEOPLAYER","viewer.save_open_master":"⬇ MASTER SPEICHERN / ÖFFNEN","viewer.window":"FENSTER","viewer.step":"SCHRITT","qwen.neg_drawer_title":"🛡️ NEGATIVER PROMPT","qwen.neg_hidden":"AUSGEBLENDET — KLICKEN ZUM ANZEIGEN / BEARBEITEN","qwen.neg_open":"GEÖFFNET","qwen.neg_auto":"⚡ AUTO","qwen.neg_manual":"🔒 MANUELLER OVERRIDE","qwen.neg_lock_edit":"🔒 Für Bearbeitung sperren","qwen.neg_reset_auto":"↺ Auf Auto zurücksetzen","suno.build_mv_btn":"🎬 MV-Prompt erstellen ➔ [02]","suno.story_mv":"🎬 Story-MV (Szenenwechsel)","suno.scene_mv":"🎤 Szenen-MV (Feste Kamera)","suno.ready":"BEREIT","suno.bypass_badge":"🔇 BYPASS AKTIV (0% AUDIO)","switchboard.remote_header":"🎛️ PIPELINE-FERNSTEUERUNG","switchboard.mode_img":"🖼️ NUR BILD","switchboard.mode_full":"🎬 VOLLES STUDIO","switchboard.mode_vid":"🎞️ NUR VIDEO","switchboard.active_count":"AKTIV","switchboard.bypass_count":"BYPASS","picker.filter_placeholder":"Liste filtern...","picker.none_selected":"Keine Referenz (None)","picker.empty_list":"Keine passenden Dateien in ComfyUI/input"},"FR":{"suite.name":"EZ Cinematrix Core v2.6 — Suite de Production Virtuelle & VFX Génératif","suite.edition.freemium":"Édition Communautaire (Freemium — Durée Illimitée Multi-Fenêtres)","suite.edition.pro":"Édition Pro Studio (allan_ballan_core.enc Actif — Matrice Réalisateur Sovereign & Pro Focus Seam)","suite.pro_upgrade_hook":"🔓 [EZ Cinematrix Édition Communautaire] Durée vidéo illimitée active (system_prompt_light.txt). Passez à la Licence Pro Studio (allan_ballan_core.enc) pour débloquer la Matrice Réalisateur Sovereign, Pro Adaptive Focus Seam et le Routage Dialogue 2 Personnes.","node.01.title":"🖼️ EZ [01] Ingest de Canevas & Format d'Image","node.02.title":"🧠 EZ [02] Compilateur de Timeline Maître Qwen3-VL","node.03.title":"🧬 EZ [03] Modèle d'Image & Empileur LoRA Double Étape","node.04.title":"🎨 EZ [04] Échantillonneur Keyframe Krea 2 Trois Étapes","node.05.title":"🎞️ EZ [05] Modèle Vidéo & Empileur LoRA Double Slot","node.06.title":"🎬 EZ [06] Réalisateur Vidéo & Timeline Multi-Fenêtres","node.07.title":"⚡ EZ [07] Échantillonneur Audio-Vidéo Conjoint & Verrou PRISM","node.08.title":"🏛️ EZ [08] Cinémathèque, Upscaler 4x➔2x & Master RIFE","node.09.title":"🩺 EZ [09] Dock d'Anatomie Neuronale & Pose","node.10.title":"🌐 EZ [10] Contrôleur Civitai & Hub de Modèles","node.11.title":"📝 EZ [11] Notes Studio, Guide How-To & Manuel des Modèles","node.12.title":"🎵 EZ [12] Studio Clip Musical Suno & Whisper ASR","node.13.title":"🖼️ EZ [13] Studio de Contrôle & Chargement Omni-Reference (5 Slots)","node.14.title":"🎛️ EZ [14] Commutateur de Pipeline & Bypass Rapide","switchboard.title":"🎛️ EZ [14] TÉLÉCOMMANDE DE PIPELINE // BYPASS RAPIDE","widget.content_rating_mode":"mode_classification (SFW / Sans Censure / NSFW)","widget.production_mode":"mode_production (I2VA / REF2VA / T2VA)","widget.i2i_denoise":"i2i_denoise (Fidélité d'Image — Pas de 0.01)","widget.handoff_percent":"handoff_percent (Transition Étape 1➔2 % — Pas de 0.01)","widget.stage3_handoff_percent":"stage3_handoff_percent (Transition Étape 2➔3 % — Pas de 0.01)","widget.subject_stance_posture":"subject_stance_posture (Posture & Mise en Scène)","widget.body_choreography_preset":"body_choreography_preset (Chorégraphie & Mouvement)","widget.camera_trajectory_arc":"camera_trajectory_arc (Trajectoire & Arc Caméra)","widget.enable_style_lora_1":"activer_style_lora_1","widget.enable_style_lora_2":"activer_style_lora_2","widget.enable_style_lora_3":"activer_style_lora_3","widget.enable_style_lora_4":"activer_style_lora_4","widget.style_clip_strength_1":"force_style_clip_1 (CLIP)","widget.style_clip_strength_2":"force_style_clip_2 (CLIP)","widget.style_clip_strength_3":"force_style_clip_3 (CLIP)","widget.style_clip_strength_4":"force_style_clip_4 (CLIP)","widget.enable_turbo_lora":"activer_turbo_lora","widget.turbo_acceleration_lora":"turbo_acceleration_lora (Étape 2)","widget.turbo_strength":"force_turbo","widget.enable_video_lora_1":"activer_video_lora_1","widget.enable_video_lora_2":"activer_video_lora_2","widget.enable_video_lora_3":"activer_video_lora_3","widget.enable_video_lora_4":"activer_video_lora_4","widget.enable_video_turbo_lora":"activer_video_turbo_lora","widget.video_turbo_lora":"video_turbo_lora (4-8 Étapes)","widget.video_turbo_strength":"force_video_turbo","hub.title":"🌐 EZ [10] STUDIO WEB CIVITAI & HUB DE MODÈLES","hub.open_webwin":"🗖 OUVRIR FENÊTRE WEB","hub.tab.stack":"🎛️ Pile Active","hub.tab.local":"🗂️ Banque Locale","hub.tab.civitai":"🌐 Civitai","hub.tab.downloads":"⬇️ Téléchargements","hub.tab.recipes":"💾 Recettes","hub.tab.settings":"🔑 API & Langue","hub.modal.local":"🗂️ Banque Locale de Modèles","hub.modal.civitai":"🌐 Catalogue Civitai en Direct","hub.modal.downloads":"⬇️ Téléchargements & File","hub.modal.recipes":"💾 Recettes","hub.modal.settings":"🔑 API, Cache & Langue","hub.modal.fullscreen":"⛶ PLEIN ÉCRAN","hub.modal.restore":"🗗 RESTAURER","hub.modal.close":"✕ FERMER","hub.active_rig":"🎛️ RIG ACTIF & PILE LORA (LIVE)","hub.arch":"Architecture :","hub.strength":"Force :","hub.local_btn":"🗂️ Local","hub.civitai_btn":"🌐 Civitai","hub.pick_model":"🗂️ Choisir Modèle","hub.companions":"🧩 VAE & CLIP Associés Automatiquement","hub.match_btn":"🔄 Associer","hub.dl_companions":"⬇️ Télécharger VAE/CLIP manquant","hub.missing":"⚠️ Manquant","hub.none_selected":"— Aucun sélectionné (Cliquer pour choisir) —","hub.search_placeholder":"Rechercher sur Civitai...","hub.local_search_placeholder":"Filtrer les fichiers installés dans ComfyUI...","hub.search_btn":"🔍 CHERCHER","hub.scan_btn":"🔄 Scanner","hub.dl_only":"⬇️ Télécharger","hub.send_to_slot":"📤 Envoyer","hub.dl_activate":"⬇️ Télécharger & Activer","hub.equip_slot":"💉 Slot","hub.sort.downloads":"🔥 Plus Téléchargés","hub.sort.rated":"⭐ Mieux Notés","hub.sort.newest":"🆕 Plus Récents","hub.save_recipe":"💾 Sauver Rig Actif","hub.TriggerWords":"Mots-Clés Trigger (Auto-injectés dans [03] & [05]) :","hub.ready":"Prêt dans Civitai Controller Web-Studio","hub.modality_lock_footer":"🔒 Verrou de Modalité Actif : IMAGE (KREA2/Flux) ⇄ VIDÉO (MiniMax H3/Wan) isolés","vault.archived":"Archivé","vault.plays_in_07":"➔ Lecture dans [07] Sampler","vault.open_master":"⬇ OUVRIR MASTER","suno.title":"🎵 EZ [12] STUDIO MUSICAL SUNO & WHISPER ASR","omni.title":"🖼️ EZ [13] STUDIO DE CONTRÔLE OMNI-REFERENCE (5 SLOTS)","flowchart.title":"🗺️ EZ CINEMATRIX CORE — GUIDE DE CÂBLAGE & SCHÉMA","menu.flowchart":"🗺️ Afficher le Schéma de Câblage EZ Cinematrix","menu.autowire":"⚡ Auto-Créer & Câbler tout le flux EZ Cinematrix (1-Clic)","note.title":"📝 EZ [11] NOTES STUDIO, GUIDE HOW-TO & MODÈLES","note.open_webwin":"🗖 OUVRIR MANUEL","note.tab.howto":"🗺️ Guide How-To","note.tab.suno":"🎵 Suno MV [12]","note.tab.models":"🧬 Modèles & LoRA","note.tab.prism_recipes":"⚗️ Recettes PRISM","note.tab.upscale":"🚀 Upscale 4x/1x","note.tab.tips":"💡 Astuces & Audio","note.tab.omniref":"🖼️ Omni [13/14]","note.tab.basics":"🎓 Bases & Foundry","note.tab.changelog":"📜 Journal","note.tab.compiled":"📄 Sortie Texte","note.tab.custom":"📝 Notes Perso","note.placeholder":"Écrivez vos notes de projet, seeds ou idées de prompts ici...","pill.hub_sending":"⚡ HUB EN ENVOI","pill.hub_idle":"💤 HUB VEILLE","pill.hub_override":"⚠️ [10] PRIORITÉ HUB ACTIVE","pill.local_wins":"🛡️ CHOIX LOCAUX PRIORITAIRES","omni.slot1_header":"[1] IMAGE PRINCIPALE // INPAINT / KEYPOINT-173 / CANNY / MATTE","omni.slot2_header":"[2] PERSONNE // REACTOR ONNX / KREA2 VISAGE ADETAILER","omni.slot3_header":"[3] VÊTEMENTS // GUIDE TENUE & MATIÈRE QWEN3-VL (ZÉRO COLLAGE)","omni.slot4_header":"[4] ARRIÈRE-PLAN // DEPTH-ANYTHING / MIDAS / GUIDE DÉCOR VLM","omni.slot5_header":"[5] VIDÉO DE RÉFÉRENCE // CAPTURE DE MOUVEMENT & GUIDE CINÉTIQUE","omni.slot1_badge":"[1] IMAGE PRINCIPALE // COMPOSITE","omni.slot2_badge":"[2] PERSONNE","omni.slot3_badge":"[3] VÊTEMENTS","omni.slot4_badge":"[4] ARRIÈRE-PLAN","omni.slot5_badge":"[5] VIDÉO","omni.upload_btn":"📂 Importer","omni.empty_slot1":"+ Cliquez ici ou choisissez une image ci-dessus — tracez un cadre pour le masque Inpaint","omni.empty_person":"+ Choisir / Charger\nPersonne","omni.empty_clothing":"+ Choisir / Charger\nVêtements","omni.empty_background":"+ Choisir / Charger\nArrière-plan","omni.empty_video":"+ Choisir / Charger\nMP4 / MOV / WEBP","canvas01.preview_title":"🖼️ APERÇU IMAGE SOURCE ([01] I2I / I2V)","canvas01.empty_hint":"+ Sélectionnez dans source_image ou cliquez ici pour importer","viewer.keyframe":"🖼️ IMAGE CLÉ","viewer.anatomy_mask":"🧬 MASQUE ANATOMIQUE","viewer.show_anatomy_mask":"🧬 VOIR MASQUE ANATOMIQUE","viewer.master_player":"🎬 RENDU FINAL // LECTEUR VIDÉO MASTER","viewer.save_open_master":"⬇ ENREGISTRER / OUVRIR MASTER","viewer.window":"FENÊTRE","viewer.step":"ÉTAPE","qwen.neg_drawer_title":"🛡️ PROMPT NÉGATIF","qwen.neg_hidden":"MASQUÉ — CLIQUER POUR VOIR / ÉDITER","qwen.neg_open":"OUVERT","qwen.neg_auto":"⚡ AUTO","qwen.neg_manual":"🔒 MANUEL ACTIF","qwen.neg_lock_edit":"🔒 Verrouiller pour éditer","qwen.neg_reset_auto":"↺ Réinitialiser en Auto","suno.build_mv_btn":"🎬 Créer Prompt MV ➔ [02]","suno.story_mv":"🎬 Story-MV (Changements de Scène)","suno.scene_mv":"🎤 Scène-MV (Caméra Fixe)","suno.ready":"PRÊT","suno.bypass_badge":"🔇 BYPASS ACTIF (0% AUDIO)","switchboard.remote_header":"🎛️ COMMUTATEUR DISTANT DU PIPELINE","switchboard.mode_img":"🖼️ IMAGE SEULE","switchboard.mode_full":"🎬 STUDIO COMPLET","switchboard.mode_vid":"🎞️ VIDÉO SEULE","switchboard.active_count":"ACTIFS","switchboard.bypass_count":"BYPASS","picker.filter_placeholder":"Filtrer la liste...","picker.none_selected":"Aucune référence (None)","picker.empty_list":"Aucun fichier correspondant dans ComfyUI/input"}};
+let EZ_LOCALES_HYDRATED = false;
 let EZ_ACTIVE_LOCALE = (typeof localStorage !== "undefined" && localStorage.getItem("ez_cinematrix_locale")) || "EN";
 if (!EZ_SUPPORTED_LOCALES.includes(EZ_ACTIVE_LOCALE)) EZ_ACTIVE_LOCALE = "EN";
+
+function ezTr(key, fallback = "") {
+    const langDict = EZ_PROJECT_TRANSLATIONS[EZ_ACTIVE_LOCALE] || EZ_PROJECT_TRANSLATIONS.EN;
+    if (langDict && typeof langDict[key] === "string" && langDict[key]) return langDict[key];
+    const enDict = EZ_PROJECT_TRANSLATIONS.EN;
+    if (enDict && typeof enDict[key] === "string" && enDict[key]) return enDict[key];
+    return fallback || key;
+}
+
+const EZ_UI_I18N = {
+    EN: {
+        "pill.recipe_tag": "RECIPE", "pill.zero_loras": "0 LORAS",
+        "picker.video": "Video", "picker.media_file": "Media file",
+        "omni.upload_tip": "Upload media file from disk", "omni.clear_tip": "Clear slot (None)", "omni.pick_tip": "Click to choose from input media with thumbnails",
+        "note.no_manual": "No manual text available.", "note.compiled_tab": "📋 Compiled Guide", "note.compiled_title": "📋 Compiled Guide Output (Node [11])",
+        "note.copied": "✓ Copied!", "note.replaces_preview": "Replaces any open preview window", "note.search_ph": "🔎 Search handbook, PRISM, LoRA, Suno, Upscale...",
+        "note.copy_chapter": "📋 Copy Chapter", "note.restore": "🗗 Restore", "note.fullscreen": "⛶ Fullscreen", "note.chapters_hdr": "CHAPTERS & GUIDES",
+        "note.raw_toggle_tip": "Show/Hide raw custom_notes textbox",
+        "suno.splitter_tip": "Vocal/Instrumental stem separation in [12]",
+        "suno.mv_style_auto": "⚡ Auto (Story / Stage)", "suno.mv_style_story": "🎬 Story-MV (Visual Narrative)", "suno.mv_style_stage": "🎤 Stage-MV (Artist & Lip-Sync)",
+        "suno.mv_building": "⏳ Building MV-Prompt...", "suno.mv_ok_llm": "✅ MV-Prompt (LLM) ➔ [02]!", "suno.mv_ok": "✅ MV-Prompt ➔ [02]!",
+        "suno.mv_copied_no02": "📋 Copied (no [02] in graph)", "suno.mv_missing": "⚠️ Paste lyrics or Suno URL first!", "suno.mv_err": "❌ Error compiling MV-Prompt",
+        "suno.bypass_badge_mute": "🔇 MUTED", "suno.bypass_badge_byp": "🔇 BYPASSED (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO OFF / BYPASS", "suno.bypass_badge_auto": "💤 AUTO-BYPASS (NO SOURCE)",
+        "suno.bypass_src": "0% Cache Leak — Standard Video / H3 Audio", "suno.bypass_tip": "Bypass active — switch source_mode or press Ctrl+B to enable Suno",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] is bypassed (0% cache leak).\nNode [02], [06] and [08] run standard video & H3 audio without old Suno metadata.\nSelect 'Suno Song URL' or 'Local Audio File' in source_mode to reactivate.",
+        "suno.mv_ready": "🎬 MV-Prompt Ready", "suno.ready_sync": "Ready to Sync", "suno.no_tags": "No style tags specified", "suno.style_lbl": "Style", "suno.format_lbl": "Format",
+        "suno.mv_hdr": "🎬 COMPILED VISUAL MV-PROMPT (SENT TO [02] — ZERO TTS/KARAOKE):", "suno.lyr_hdr": "🎤 RAW LYRICS / VOCAL SCRIPT (LIP-SYNC ONLY):",
+        "suno.empty_hint": "Paste a Suno link or lyrics and click Build MV-Prompt ➔ [02] to build your music video!",
+        "neg.hint": "Auto-built by [02] until you lock a manual override.", "neg.placeholder": "Optional manual Negative Prompt (leave unlocked for automatic mode in [02])...", "neg.auto_preview": "(Built automatically when [02] executes — type here to override manually)",
+        "neg.tab_img": "Image [04]", "neg.tab_vid": "Video [06]/[07]", "neg.hint_vid": "Video Negative for [06]/[07] (MiniMax H3 / Wan + NAG). Clean, weight-free & zero CJK spam:", "neg.hint_img": "Image Negative for [04] (Krea 2 / Flux / MOSS + NAG). Still-image terms only, weight-free:",
+        "lora.fold": "▲ Collapse", "lora.unfold": "▼ Expand (12)",
+        "pitch.menu_on": "🎬 Pitch-Safe Screen UI: ON (Hide Adult Presets)", "pitch.menu_off": "🎬 Pitch-Safe Screen UI: OFF (Full Studio)",
+        "hub.routed_vlm": "🧠 Routed VLM {name} ➔ Node [02] (vlm_model_name)", "hub.routed_clip": "🧬 Routed CLIP/Encoder {name} ➔ Node {target}", "hub.routed_vae": "🎞️ Routed VAE {name} ➔ Node {target}",
+        "hub.linked_to": "✓ Linked {name} ➔ {slot} (Strength: {str})", "hub.applied_opt": "⚡ Applied optimal steps/CFG/sampler to [04] & [07]: {msg}",
+        "hub.dl_complete": "✅ Download Complete — Rescanned local models!", "hub.dl_error": "❌ Download Error: {err}", "hub.downloading": "⬇️ Downloading {name} ({pct}%)",
+        "hub.dl_companions_start": "🧬 Downloading {arch} CLIP + VAE ({tier})...", "hub.dl_companions_done": "⬇️ Started {count} companion downloads ({files})", "hub.dl_companions_exists": "✅ All {arch} CLIP + VAE companions already exist on disk!",
+        "hub.deleting": "🗑️ Deleting {name} from disk...", "hub.deleted": "✅ Deleted {name} ({mb} MB freed)", "hub.delete_err": "❌ Could not delete: {err}",
+        "hub.gguf_req_title": "⚠️ GGUF Format Selected:", "hub.gguf_req_msg": "SafeTensors (.safetensors) is always preferred first for maximum speed & native PRISM/LoRA compatibility. Confirm only if you specifically want GGUF.",
+        "hub.gguf_confirm_yes": "✅ Yes, Use GGUF Anyway", "hub.gguf_confirm_no": "✖ Cancel (Keep SafeTensors)", "hub.gguf_cancelled": "🛡️ GGUF selection cancelled — SafeTensors priority kept.",
+        "hub.no_dl_url": "⚠️ Missing download URL on model card.", "hub.recipe_saved": "💾 Saved recipe: {name}", "hub.recipe_loaded": "✅ Loaded recipe: {name}",
+        "hub.toggle_bypass_tip": "Enable / Bypass slot without losing model choice", "hub.clear_slot_tip": "Clear slot (None)", "hub.on_disk": "on disk",
+        "hub.detecting_gpu": "Detecting GPU...", "hub.no_qwen_disk": "⚠️ None on disk — Download in 🌐 HuggingFace tab!",
+        "hub.health_green": "✅ Optimal Stack Ready", "hub.health_yellow": "⚠️ Action Recommended", "hub.health_red": "❌ Critical Missing Companion",
+        "hub.comp_check_hdr": "🩺 Companion & Precision Check ({arch})", "hub.equip_all_tip": "Auto-select optimal CLIP + VAE on disk into Node [03] & [05]", "hub.equip_all_btn": "🪄 Equip Optimal CLIP + VAE ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ Actual System:", "hub.proj_tier": "🎯 Project Target Tier:", "hub.dl_qwen_hf": "📥 Download Qwen3-VL in HuggingFace", "hub.link_to_02": "🔗 Link ➔ [02]",
+        "hub.img_res_hdr": "🖼️ Image Resources ([03] / [04])", "hub.vid_res_hdr": "🎬 Video Resources ([05] / [07])", "hub.models_lbl": "Models", "hub.res_lbl": "Resources", "hub.dups_lbl": "Duplicates",
+        "hub.dyn_opt_hdr": "⚡ Dynamic Sampler & CFG Optimization ([04] & [07])", "hub.apply_opt_tip": "Write optimal steps, CFG & sampler into connected Node [04] & [07]",
+        "hub.active_lora_prof": "🏷️ Active LoRA Profiles & Trigger Words:", "hub.no_triggers": "no trigger words",
+        "hub.cleared_slot": "🧹 Cleared {slot} ➔ None", "hub.equipped_opt": "🪄 Equipped optimal CLIP/VAE on disk: {list}",
+        "hub.confirm_del_btn": "⚠️ Confirm Delete?", "hub.del_from_disk_tip": "Delete file from disk (requires 2 clicks)",
+        "hub.dup_keep": "✅ KEEP (Highest Priority)", "hub.dup_remove": "⚠️ DUPLICATE", "hub.dup_of": "Duplicate of:",
+        "hub.no_dups_found": "✅ Zero duplicate weights found on disk! Your model library is clean.", "hub.no_local_match": "No matching local models/LoRAs found. Click 🔄 Rescan or check your filter.",
+        "hub.all_pill": "All", "hub.dl_cancelled": "🛑 Download cancelled.", "hub.cancel_dl_btn": "✖ Cancel", "hub.select_gguf_btn": "⚠️ Select GGUF (2-Click)"
+    },
+    SV: {
+        "pill.recipe_tag": "RECEPT", "pill.zero_loras": "0 LORAS",
+        "picker.video": "Video", "picker.media_file": "Mediafil",
+        "omni.upload_tip": "Ladda upp mediafil från disk", "omni.clear_tip": "Rensa slot (None)", "omni.pick_tip": "Klicka för att välja från input-mappen med miniatyrer",
+        "note.no_manual": "Ingen manualtext tillgänglig.", "note.compiled_tab": "📋 Kompilerad Guide", "note.compiled_title": "📋 Kompilerad Guide-Utdata (Nod [11])",
+        "note.copied": "✓ Kopierad!", "note.replaces_preview": "Ersätter ev. öppet preview-fönster", "note.search_ph": "🔎 Sök i handboken, PRISM, LoRA, Suno, Upscale...",
+        "note.copy_chapter": "📋 Kopiera Kapitel", "note.restore": "🗗 Återställ", "note.fullscreen": "⛶ Fullskärm", "note.chapters_hdr": "KAPITEL & GUIDER",
+        "note.raw_toggle_tip": "Visa/Dölj rå custom_notes textruta",
+        "suno.splitter_tip": "Vokal-/Instrumental-separation i [12]",
+        "suno.mv_style_auto": "⚡ Auto (Story / Scen)", "suno.mv_style_story": "🎬 Story-MV (Visuell Handling)", "suno.mv_style_stage": "🎤 Scen-MV (Artist & Lip-Sync)",
+        "suno.mv_building": "⏳ Bygger MV-Prompt...", "suno.mv_ok_llm": "✅ MV-Prompt (LLM) ➔ [02]!", "suno.mv_ok": "✅ MV-Prompt ➔ [02]!",
+        "suno.mv_copied_no02": "📋 Kopierad (ingen [02] i grafen)", "suno.mv_missing": "⚠️ Klistra in låttext eller Suno-URL först!", "suno.mv_err": "❌ Fel vid MV-kompilering",
+        "suno.bypass_badge_mute": "🔇 MUTAD", "suno.bypass_badge_byp": "🔇 BYPASSAD (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO AV / BYPASS", "suno.bypass_badge_auto": "💤 AUTO-BYPASS (INGEN KÄLLA)",
+        "suno.bypass_src": "0 % Cache-läckage — Standard Video / H3-Ljud", "suno.bypass_tip": "Bypass aktiv — byt source_mode eller tryck Ctrl+B för att aktivera Suno",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] är förbikopplad (0 % cache-läckage).\nNod [02], [06] och [08] kör vanlig video & H3-ljud utan gammal Suno-metadata.\nVälj 'Suno Song URL' eller 'Local Audio File' i source_mode för att aktivera igen.",
+        "suno.mv_ready": "🎬 MV-Prompt Klar", "suno.ready_sync": "Redo att synka", "suno.no_tags": "Inga stiltaggar angivna", "suno.style_lbl": "Stil", "suno.format_lbl": "Format",
+        "suno.mv_hdr": "🎬 KOMPILERAD VISUELL MV-PROMPT (SKICKAD TILL [02] — NOLL TTS/KARAOKE):", "suno.lyr_hdr": "🎤 RÅ LÅTTEXT / SÅNGMANUS (ENDAST FÖR LIP-SYNC):",
+        "suno.empty_hint": "Klistra in Suno-länk eller låttext och klicka på Skapa MV-Prompt ➔ [02] för att bygga musikvideon!",
+        "neg.hint": "Byggs automatiskt av [02] tills du låser egen text.", "neg.placeholder": "Valfri manuell Negative Prompt (lämna olåst för automatiskt läge i [02])...", "neg.auto_preview": "(Byggs automatiskt vid körning av [02] — skriv här för att överstyra manuellt)",
+        "neg.tab_img": "Bild [04]", "neg.tab_vid": "Video [06]/[07]", "neg.hint_vid": "Video-Negativ för [06]/[07] (MiniMax H3 / Wan + NAG). Fri från :1.9-vikter & CJK-spam:", "neg.hint_img": "Bild-Negativ för [04] (Krea 2 / Flux / MOSS + NAG). Endast stillbildstermer, inga :1.9-vikter:",
+        "lora.fold": "▲ Fäll ihop", "lora.unfold": "▼ Fäll ut (12)",
+        "pitch.menu_on": "🎬 Pitch-Säkert Skärmläge: PÅ (Dölj Vuxen-Presets)", "pitch.menu_off": "🎬 Pitch-Säkert Skärmläge: AV (Full Studio)",
+        "hub.routed_vlm": "🧠 Routade VLM {name} ➔ Nod [02] (vlm_model_name)", "hub.routed_clip": "🧬 Routade CLIP/Encoder {name} ➔ Nod {target}", "hub.routed_vae": "🎞️ Routade VAE {name} ➔ Nod {target}",
+        "hub.linked_to": "✓ Länkade {name} ➔ {slot} (Styrka: {str})", "hub.applied_opt": "⚡ Applicerade optimala steps/CFG/sampler till [04] & [07]: {msg}",
+        "hub.dl_complete": "✅ Nedladdning klar — Skannade om lokala modeller!", "hub.dl_error": "❌ Nedladdningsfel: {err}", "hub.downloading": "⬇️ Laddar ner {name} ({pct}%)",
+        "hub.dl_companions_start": "🧬 Laddar ner {arch} CLIP + VAE ({tier})...", "hub.dl_companions_done": "⬇️ Startade {count} companion-nedladdningar ({files})", "hub.dl_companions_exists": "✅ Alla {arch} CLIP + VAE finns redan på disk!",
+        "hub.deleting": "🗑️ Raderar {name} från disk...", "hub.deleted": "✅ Raderade {name} ({mb} MB frigjort)", "hub.delete_err": "❌ Kunde inte radera: {err}",
+        "hub.gguf_req_title": "⚠️ GGUF-format valt:", "hub.gguf_req_msg": "SafeTensors (.safetensors) prioriteras alltid först för maximal hastighet & PRISM/LoRA-kompatibilitet. Bekräfta endast om du specifikt vill använda GGUF.",
+        "hub.gguf_confirm_yes": "✅ Ja, använd GGUF ändå", "hub.gguf_confirm_no": "✖ Avbryt (Behåll SafeTensors)", "hub.gguf_cancelled": "🛡️ GGUF-val avbrutet — SafeTensors-prioritet behålls.",
+        "hub.no_dl_url": "⚠️ Saknar nedladdnings-URL på modellkortet.", "hub.recipe_saved": "💾 Sparade recept: {name}", "hub.recipe_loaded": "✅ Laddade recept: {name}",
+        "hub.toggle_bypass_tip": "Aktivera / Bypassa slot utan att tappa modellvalet", "hub.clear_slot_tip": "Rensa slot (None)", "hub.on_disk": "på disk",
+        "hub.detecting_gpu": "Detekterar GPU...", "hub.no_qwen_disk": "⚠️ Ingen på disk — Ladda ner i 🌐 HuggingFace-fliken!",
+        "hub.health_green": "✅ Optimal Stack Redo", "hub.health_yellow": "⚠️ Åtgärd Rekommenderas", "hub.health_red": "❌ Kritisk Companion Saknas",
+        "hub.comp_check_hdr": "🩺 Companion- & Precisionskontroll ({arch})", "hub.equip_all_tip": "Välj automatiskt optimal CLIP + VAE på disk i Nod [03] & [05]", "hub.equip_all_btn": "🪄 Utrusta Optimal CLIP + VAE ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ Faktisk Dator:", "hub.proj_tier": "🎯 Projektets Målnivå:", "hub.dl_qwen_hf": "📥 Ladda ner Qwen3-VL i HuggingFace", "hub.link_to_02": "🔗 Länka ➔ [02]",
+        "hub.img_res_hdr": "🖼️ Bildresurser ([03] / [04])", "hub.vid_res_hdr": "🎬 Videoresurser ([05] / [07])", "hub.models_lbl": "Modeller", "hub.res_lbl": "Resurser", "hub.dups_lbl": "Dubbletter",
+        "hub.dyn_opt_hdr": "⚡ Dynamisk Sampler- & CFG-Optimering ([04] & [07])", "hub.apply_opt_tip": "Skriv optimala steps, CFG & sampler till anslutna Nod [04] & [07]",
+        "hub.active_lora_prof": "🏷️ Aktiva LoRA-Profiler & Triggerord:", "hub.no_triggers": "inga triggerord",
+        "hub.cleared_slot": "🧹 Rensade {slot} ➔ None", "hub.equipped_opt": "🪄 Utrustade optimal CLIP/VAE på disk: {list}",
+        "hub.confirm_del_btn": "⚠️ Bekräfta Radering?", "hub.del_from_disk_tip": "Radera fil från disk (kräver 2 klick)",
+        "hub.dup_keep": "✅ BEHÅLL (Högst Prioritet)", "hub.dup_remove": "⚠️ DUBBLETT", "hub.dup_of": "Dubblett av:",
+        "hub.no_dups_found": "✅ Noll dubblettvikter hittades på disk! Ditt modellbibliotek är rent.", "hub.no_local_match": "Inga matchande lokala modeller/LoRAs hittades. Klicka på 🔄 Skanna om eller kontrollera filtret.",
+        "hub.all_pill": "Alla", "hub.dl_cancelled": "🛑 Nedladdning avbruten.", "hub.cancel_dl_btn": "✖ Avbryt", "hub.select_gguf_btn": "⚠️ Välj GGUF (2-Klick)"
+    },
+    ZH: {
+        "pill.recipe_tag": "配方", "pill.zero_loras": "0 LORA",
+        "picker.video": "视频", "picker.media_file": "媒体文件",
+        "omni.upload_tip": "从本地磁盘上传媒体文件", "omni.clear_tip": "清空插槽 (None)", "omni.pick_tip": "点击从带缩略图的输入媒体中选择",
+        "note.no_manual": "暂无手册内容。", "note.compiled_tab": "📋 编译指南", "note.compiled_title": "📋 节点 [11] 编译指南输出",
+        "note.copied": "✓ 已复制！", "note.replaces_preview": "替换已打开的预览窗口", "note.search_ph": "🔎 搜索手册、PRISM、LoRA、Suno、放大...",
+        "note.copy_chapter": "📋 复制章节", "note.restore": "🗗 还原", "note.fullscreen": "⛶ 全屏", "note.chapters_hdr": "章节与指南",
+        "note.raw_toggle_tip": "显示/隐藏原始 custom_notes 文本框",
+        "suno.splitter_tip": "在 [12] 中进行人声/伴奏分离",
+        "suno.mv_style_auto": "⚡ 自动 (剧情 / 舞台)", "suno.mv_style_story": "🎬 剧情MV (视觉叙事)", "suno.mv_style_stage": "🎤 舞台MV (歌手与口型同步)",
+        "suno.mv_building": "⏳ 正在生成 MV 提示词...", "suno.mv_ok_llm": "✅ MV提示词 (LLM) ➔ [02]！", "suno.mv_ok": "✅ MV提示词 ➔ [02]！",
+        "suno.mv_copied_no02": "📋 已复制 (工作流中无 [02])", "suno.mv_missing": "⚠️ 请先粘贴歌词或 Suno 链接！", "suno.mv_err": "❌ 编译 MV 提示词出错",
+        "suno.bypass_badge_mute": "🔇 已静音", "suno.bypass_badge_byp": "🔇 已旁路 (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO 关闭 / 旁路", "suno.bypass_badge_auto": "💤 自动旁路 (无音源)",
+        "suno.bypass_src": "0% 缓存泄漏 — 标准视频 / H3 原生音频", "suno.bypass_tip": "旁路已启用 — 切换 source_mode 或按 Ctrl+B 启用 Suno",
+        "suno.bypass_body": "🔇 Suno 音乐视频工作室 [12] 已旁路 (0% 缓存泄漏)。\n节点 [02]、[06] 与 [08] 将运行标准视频与 H3 音频，不残留旧 Suno 元数据。\n在 source_mode 中选择 'Suno Song URL' 或 'Local Audio File' 即可重新启用。",
+        "suno.mv_ready": "🎬 MV提示词就绪", "suno.ready_sync": "准备同步", "suno.no_tags": "未指定风格标签", "suno.style_lbl": "风格", "suno.format_lbl": "格式",
+        "suno.mv_hdr": "🎬 已编译视觉 MV 提示词 (已发送至 [02] — 零朗读/零字幕)：", "suno.lyr_hdr": "🎤 原始歌词 / 演唱脚本 (仅用于口型同步)：",
+        "suno.empty_hint": "粘贴 Suno 链接或歌词，点击 生成MV提示词 ➔ [02] 构建音乐视频！",
+        "neg.hint": "由 [02] 自动生成，锁定后使用手动覆盖。", "neg.placeholder": "可选手动反向提示词 (未锁定时由 [02] 自动生成)...", "neg.auto_preview": "(运行 [02] 时自动构建 — 在此输入可手动覆盖)",
+        "neg.tab_img": "图像 [04]", "neg.tab_vid": "视频 [06]/[07]", "neg.hint_vid": "[06]/[07] 视频反向提示词 (MiniMax H3 / Wan + NAG)，无权重括号与冗余标签：", "neg.hint_img": "[04] 图像反向提示词 (Krea 2 / Flux / MOSS + NAG)，仅静态图像术语：",
+        "lora.fold": "▲ 收起", "lora.unfold": "▼ 展开 (12)",
+        "pitch.menu_on": "🎬 演示安全界面: 开启 (隐藏成人预设)", "pitch.menu_off": "🎬 演示安全界面: 关闭 (完整工作室)",
+        "hub.routed_vlm": "🧠 已路由 VLM {name} ➔ 节点 [02] (vlm_model_name)", "hub.routed_clip": "🧬 已路由 CLIP/编码器 {name} ➔ 节点 {target}", "hub.routed_vae": "🎞️ 已路由 VAE {name} ➔ 节点 {target}",
+        "hub.linked_to": "✓ 已连接 {name} ➔ {slot} (强度: {str})", "hub.applied_opt": "⚡ 已将最佳步数/CFG/采样器应用至 [04] 与 [07]: {msg}",
+        "hub.dl_complete": "✅ 下载完成 — 已重新扫描本地模型！", "hub.dl_error": "❌ 下载错误: {err}", "hub.downloading": "⬇️ 正在下载 {name} ({pct}%)",
+        "hub.dl_companions_start": "🧬 正在下载 {arch} CLIP + VAE ({tier})...", "hub.dl_companions_done": "⬇️ 已启动 {count} 个配套下载 ({files})", "hub.dl_companions_exists": "✅ 所有 {arch} CLIP + VAE 配套权重已在本地磁盘！",
+        "hub.deleting": "🗑️ 正在从磁盘删除 {name}...", "hub.deleted": "✅ 已删除 {name} (释放 {mb} MB)", "hub.delete_err": "❌ 无法删除: {err}",
+        "hub.gguf_req_title": "⚠️ 已选择 GGUF 格式：", "hub.gguf_req_msg": "系统始终优先推荐 SafeTensors (.safetensors) 以获得最高速度与原生 PRISM/LoRA 兼容性。仅在确需 GGUF 时确认。",
+        "hub.gguf_confirm_yes": "✅ 是，仍然使用 GGUF", "hub.gguf_confirm_no": "✖ 取消 (保持 SafeTensors)", "hub.gguf_cancelled": "🛡️ 已取消选择 GGUF — 保持 SafeTensors 优先。",
+        "hub.no_dl_url": "⚠️ 模型卡片缺少下载链接。", "hub.recipe_saved": "💾 已保存配方: {name}", "hub.recipe_loaded": "✅ 已加载配方: {name}",
+        "hub.toggle_bypass_tip": "启用 / 旁路此插槽并保留模型选择", "hub.clear_slot_tip": "清空插槽 (None)", "hub.on_disk": "在磁盘",
+        "hub.detecting_gpu": "正在检测 GPU...", "hub.no_qwen_disk": "⚠️ 本地未安装 — 请前往 🌐 HuggingFace 标签页下载！",
+        "hub.health_green": "✅ 最佳模型栈已就绪", "hub.health_yellow": "⚠️ 建议优化配置", "hub.health_red": "❌ 缺少关键配套组件",
+        "hub.comp_check_hdr": "🩺 配套组件与精度检查 ({arch})", "hub.equip_all_tip": "自动将本地最佳 CLIP + VAE 装载至节点 [03] 与 [05]", "hub.equip_all_btn": "🪄 一键装载最佳 CLIP + VAE ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ 当前硬件：", "hub.proj_tier": "🎯 项目目标档位：", "hub.dl_qwen_hf": "📥 在 HuggingFace 下载 Qwen3-VL", "hub.link_to_02": "🔗 链接 ➔ [02]",
+        "hub.img_res_hdr": "🖼️ 图像资源 ([03] / [04])", "hub.vid_res_hdr": "🎬 视频资源 ([05] / [07])", "hub.models_lbl": "模型", "hub.res_lbl": "资源", "hub.dups_lbl": "重复项",
+        "hub.dyn_opt_hdr": "⚡ 动态采样器与 CFG 优化 ([04] & [07])", "hub.apply_opt_tip": "将最佳步数、CFG 与采样器写入已连接的节点 [04] 与 [07]",
+        "hub.active_lora_prof": "🏷️ 当前激活 LoRA 配置与触发词：", "hub.no_triggers": "无触发词",
+        "hub.cleared_slot": "🧹 已清空 {slot} ➔ None", "hub.equipped_opt": "🪄 已装载本地最佳 CLIP/VAE: {list}",
+        "hub.confirm_del_btn": "⚠️ 确认删除？", "hub.del_from_disk_tip": "从磁盘永久删除文件 (需点击2次)",
+        "hub.dup_keep": "✅ 保留 (最高优先级)", "hub.dup_remove": "⚠️ 重复权重", "hub.dup_of": "重复于：",
+        "hub.no_dups_found": "✅ 本地磁盘未发现重复模型权重！您的模型库非常整洁。", "hub.no_local_match": "未找到匹配的本地模型或 LoRA。请点击 🔄 重新扫描 或检查筛选条件。",
+        "hub.all_pill": "全部", "hub.dl_cancelled": "🛑 下载已取消。", "hub.cancel_dl_btn": "✖ 取消", "hub.select_gguf_btn": "⚠️ 选择 GGUF (需2次确认)"
+    },
+    JA: {
+        "pill.recipe_tag": "レシピ", "pill.zero_loras": "0 LORA",
+        "picker.video": "動画", "picker.media_file": "メディアファイル",
+        "omni.upload_tip": "ディスクからメディアファイルをアップロード", "omni.clear_tip": "スロットをクリア (None)", "omni.pick_tip": "クリックしてサムネイル付き入力メディアから選択",
+        "note.no_manual": "マニュアルテキストがありません。", "note.compiled_tab": "📋 コンパイル済ガイド", "note.compiled_title": "📋 コンパイル済ガイド出力 (ノード [11])",
+        "note.copied": "✓ コピー完了！", "note.replaces_preview": "開いているプレビューウィンドウを置換", "note.search_ph": "🔎 ハンドブック・PRISM・LoRA・Suno・高画質化を検索...",
+        "note.copy_chapter": "📋 章をコピー", "note.restore": "🗗 元に戻す", "note.fullscreen": "⛶ 全画面", "note.chapters_hdr": "チャプター & ガイド",
+        "note.raw_toggle_tip": "生の custom_notes 入力欄を表示/非表示",
+        "suno.splitter_tip": "[12] でボーカル/インスト分離を実行",
+        "suno.mv_style_auto": "⚡ 自動 (ストーリー / ステージ)", "suno.mv_style_story": "🎬 ストーリーMV (映像物語)", "suno.mv_style_stage": "🎤 ステージMV (歌唱 & リップシンク)",
+        "suno.mv_building": "⏳ MVプロンプト生成中...", "suno.mv_ok_llm": "✅ MVプロンプト (LLM) ➔ [02]！", "suno.mv_ok": "✅ MVプロンプト ➔ [02]！",
+        "suno.mv_copied_no02": "📋 コピー済 ([02] 未配置)", "suno.mv_missing": "⚠️ 先に歌詞またはSuno URLを入力してください！", "suno.mv_err": "❌ MVプロンプト生成エラー",
+        "suno.bypass_badge_mute": "🔇 ミュート中", "suno.bypass_badge_byp": "🔇 バイパス中 (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO オフ / バイパス", "suno.bypass_badge_auto": "💤 自動バイパス (音源なし)",
+        "suno.bypass_src": "キャッシュ漏れ 0% — 通常動画 / H3音声", "suno.bypass_tip": "バイパス有効 — source_mode変更またはCtrl+BでSunoを有効化",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] はバイパス中です (キャッシュ漏れ 0%)。\nノード [02]・[06]・[08] は古いSunoメタデータなしで通常動画 & H3音声を実行します。\nsource_mode で 'Suno Song URL' または 'Local Audio File' を選択すると再開します。",
+        "suno.mv_ready": "🎬 MVプロンプト完了", "suno.ready_sync": "同期準備完了", "suno.no_tags": "スタイルタグなし", "suno.style_lbl": "スタイル", "suno.format_lbl": "形式",
+        "suno.mv_hdr": "🎬 コンパイル済ビジュアルMVプロンプト ([02]へ送信済 — 朗読/字幕ゼロ):", "suno.lyr_hdr": "🎤 生歌詞 / ボーカルスクリプト (リップシンク専用):",
+        "suno.empty_hint": "Sunoリンクまたは歌詞を貼り付けて「MVプロンプト作成 ➔ [02]」をクリックしてください！",
+        "neg.hint": "手動ロックするまで [02] が自動構築します。", "neg.placeholder": "任意のネガティブプロンプト (ロック解除時は [02] 自動モード)...", "neg.auto_preview": "([02] 実行時に自動生成 — ここに入力すると手動上書き)",
+        "neg.tab_img": "画像 [04]", "neg.tab_vid": "動画 [06]/[07]", "neg.hint_vid": "[06]/[07] 動画ネガティブ (MiniMax H3 / Wan + NAG)。重み括弧なしのクリーン設定:", "neg.hint_img": "[04] 画像ネガティブ (Krea 2 / Flux / MOSS + NAG)。静止画専用・重み括弧なし:",
+        "lora.fold": "▲ 折りたたむ", "lora.unfold": "▼ 展開 (12)",
+        "pitch.menu_on": "🎬 ピッチ安全UI: ON (成人向けプリセット非表示)", "pitch.menu_off": "🎬 ピッチ安全UI: OFF (フルスタジオ)",
+        "hub.routed_vlm": "🧠 VLM {name} をノード [02] へルーティングしました", "hub.routed_clip": "🧬 CLIP/Encoder {name} ➔ ノード {target}", "hub.routed_vae": "🎞️ VAE {name} ➔ ノード {target}",
+        "hub.linked_to": "✓ {name} ➔ {slot} に接続 (強度: {str})", "hub.applied_opt": "⚡ 最適ステップ/CFG/サンプラーを [04] & [07] に適用: {msg}",
+        "hub.dl_complete": "✅ ダウンロード完了 — ローカルモデルを再スキャンしました！", "hub.dl_error": "❌ ダウンロードエラー: {err}", "hub.downloading": "⬇️ {name} をダウンロード中 ({pct}%)",
+        "hub.dl_companions_start": "🧬 {arch} 用 CLIP + VAE ({tier}) を取得中...", "hub.dl_companions_done": "⬇️ {count} 件の必須モデル取得を開始 ({files})", "hub.dl_companions_exists": "✅ {arch} 用の全 CLIP + VAE が既にディスク上にあります！",
+        "hub.deleting": "🗑️ ディスクから {name} を削除中...", "hub.deleted": "✅ {name} を削除しました ({mb} MB 解放)", "hub.delete_err": "❌ 削除失敗: {err}",
+        "hub.gguf_req_title": "⚠️ GGUF形式が選択されました:", "hub.gguf_req_msg": "最高速度とネイティブPRISM/LoRA互換性のため、常に SafeTensors (.safetensors) が優先されます。GGUFが必要な場合のみ確定してください。",
+        "hub.gguf_confirm_yes": "✅ はい、GGUFを使用", "hub.gguf_confirm_no": "✖ キャンセル (SafeTensors維持)", "hub.gguf_cancelled": "🛡️ GGUF選択をキャンセル — SafeTensors優先を維持します。",
+        "hub.no_dl_url": "⚠️ モデルカードにダウンロードURLがありません。", "hub.recipe_saved": "💾 レシピ保存: {name}", "hub.recipe_loaded": "✅ レシピ読込: {name}",
+        "hub.toggle_bypass_tip": "モデル選択を保持したままスロットを有効/バイパス切替", "hub.clear_slot_tip": "スロットをクリア (None)", "hub.on_disk": "保存済",
+        "hub.detecting_gpu": "GPU検出中...", "hub.no_qwen_disk": "⚠️ 未インストール — 🌐 HuggingFaceタブから取得してください！",
+        "hub.health_green": "✅ 最適スタック準備完了", "hub.health_yellow": "⚠️ 設定推奨あり", "hub.health_red": "❌ 必須コンパニオン不足",
+        "hub.comp_check_hdr": "🩺 コンパニオン & 精度チェック ({arch})", "hub.equip_all_tip": "ディスク上の最適 CLIP + VAE をノード [03] & [05] に自動セット", "hub.equip_all_btn": "🪄 最適 CLIP + VAE を一括装着 ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ 実機スペック:", "hub.proj_tier": "🎯 ターゲット階層:", "hub.dl_qwen_hf": "📥 HuggingFaceで Qwen3-VL を取得", "hub.link_to_02": "🔗 [02] へ接続",
+        "hub.img_res_hdr": "🖼️ 画像リソース ([03] / [04])", "hub.vid_res_hdr": "🎬 動画リソース ([05] / [07])", "hub.models_lbl": "モデル", "hub.res_lbl": "リソース", "hub.dups_lbl": "重複",
+        "hub.dyn_opt_hdr": "⚡ 動的サンプラー & CFG最適化 ([04] & [07])", "hub.apply_opt_tip": "最適なステップ・CFG・サンプラーをノード [04] & [07] に反映",
+        "hub.active_lora_prof": "🏷️ 有効なLoRAプロファイル & トリガーワード:", "hub.no_triggers": "トリガーなし",
+        "hub.cleared_slot": "🧹 {slot} をクリア ➔ None", "hub.equipped_opt": "🪄 最適 CLIP/VAE をセット: {list}",
+        "hub.confirm_del_btn": "⚠️ 削除を確定？", "hub.del_from_disk_tip": "ディスクから完全削除 (2回クリック)",
+        "hub.dup_keep": "✅ 保持 (最優先)", "hub.dup_remove": "⚠️ 重複ファイル", "hub.dup_of": "重複元:",
+        "hub.no_dups_found": "✅ 重複モデルは見つかりませんでした！ライブラリはクリーンです。", "hub.no_local_match": "一致するローカルモデル/LoRAがありません。🔄 再スキャンをお試しください。",
+        "hub.all_pill": "すべて", "hub.dl_cancelled": "🛑 ダウンロードを中止しました。", "hub.cancel_dl_btn": "✖ 中止", "hub.select_gguf_btn": "⚠️ GGUFを選択 (2段階確認)"
+    },
+    ES: {
+        "pill.recipe_tag": "RECETA", "pill.zero_loras": "0 LORAS",
+        "picker.video": "Vídeo", "picker.media_file": "Archivo multimedia",
+        "omni.upload_tip": "Subir archivo multimedia desde disco", "omni.clear_tip": "Limpiar ranura (None)", "omni.pick_tip": "Haz clic para elegir entre medios de entrada con miniaturas",
+        "note.no_manual": "No hay texto de manual disponible.", "note.compiled_tab": "📋 Guía Compilada", "note.compiled_title": "📋 Salida de Guía Compilada (Nodo [11])",
+        "note.copied": "✓ ¡Copiado!", "note.replaces_preview": "Reemplaza cualquier ventana de vista previa abierta", "note.search_ph": "🔎 Buscar en manual, PRISM, LoRA, Suno, Upscale...",
+        "note.copy_chapter": "📋 Copiar Capítulo", "note.restore": "🗗 Restaurar", "note.fullscreen": "⛶ Pantalla Completa", "note.chapters_hdr": "CAPÍTULOS Y GUÍAS",
+        "note.raw_toggle_tip": "Mostrar/Ocultar cuadro de texto custom_notes",
+        "suno.splitter_tip": "Separación vocal/instrumental en [12]",
+        "suno.mv_style_auto": "⚡ Auto (Historia / Escenario)", "suno.mv_style_story": "🎬 Story-MV (Narrativa Visual)", "suno.mv_style_stage": "🎤 Stage-MV (Artista y Lip-Sync)",
+        "suno.mv_building": "⏳ Creando Prompt MV...", "suno.mv_ok_llm": "✅ Prompt MV (LLM) ➔ [02]!", "suno.mv_ok": "✅ Prompt MV ➔ [02]!",
+        "suno.mv_copied_no02": "📋 Copiado (sin [02] en el grafo)", "suno.mv_missing": "⚠️ ¡Pega primero la letra o URL de Suno!", "suno.mv_err": "❌ Error al compilar Prompt MV",
+        "suno.bypass_badge_mute": "🔇 SILENCIADO", "suno.bypass_badge_byp": "🔇 OMITIDO (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO OFF / BYPASS", "suno.bypass_badge_auto": "💤 AUTO-BYPASS (SIN FUENTE)",
+        "suno.bypass_src": "0% Fuga de Caché — Vídeo Estándar / Audio H3", "suno.bypass_tip": "Bypass activo — cambia source_mode o pulsa Ctrl+B para activar Suno",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] está en bypass (0% fuga de caché).\nLos nodos [02], [06] y [08] ejecutan vídeo estándar y audio H3 sin metadatos antiguos.\nSelecciona 'Suno Song URL' o 'Local Audio File' en source_mode para reactivar.",
+        "suno.mv_ready": "🎬 Prompt MV Listo", "suno.ready_sync": "Listo para Sincronizar", "suno.no_tags": "Sin etiquetas de estilo", "suno.style_lbl": "Estilo", "suno.format_lbl": "Formato",
+        "suno.mv_hdr": "🎬 PROMPT VISUAL MV COMPILADO (ENVIADO A [02] — CERO TTS/KARAOKE):", "suno.lyr_hdr": "🎤 LETRA ORIGINAL / GUION VOCAL (SOLO LIP-SYNC):",
+        "suno.empty_hint": "¡Pega un enlace de Suno o letra y haz clic en Crear Prompt MV ➔ [02] para crear tu videoclip!",
+        "neg.hint": "Generado automáticamente por [02] hasta bloquear edición manual.", "neg.placeholder": "Prompt negativo manual opcional (déjalo desbloqueado para modo automático en [02])...", "neg.auto_preview": "(Se construye automáticamente al ejecutar [02] — escribe aquí para anular manualmente)",
+        "neg.tab_img": "Imagen [04]", "neg.tab_vid": "Vídeo [06]/[07]", "neg.hint_vid": "Negativo de Vídeo para [06]/[07] (MiniMax H3 / Wan + NAG). Sin pesos ni ruido:", "neg.hint_img": "Negativo de Imagen para [04] (Krea 2 / Flux / MOSS + NAG). Solo términos de imagen fija:",
+        "lora.fold": "▲ Contraer", "lora.unfold": "▼ Expandir (12)",
+        "pitch.menu_on": "🎬 UI Segura para Pitch: ON (Ocultar Adultos)", "pitch.menu_off": "🎬 UI Segura para Pitch: OFF (Estudio Completo)",
+        "hub.routed_vlm": "🧠 VLM {name} enrutado ➔ Nodo [02] (vlm_model_name)", "hub.routed_clip": "🧬 CLIP/Codificador {name} ➔ Nodo {target}", "hub.routed_vae": "🎞️ VAE {name} ➔ Nodo {target}",
+        "hub.linked_to": "✓ Vinculado {name} ➔ {slot} (Fuerza: {str})", "hub.applied_opt": "⚡ Pasos/CFG/sampler óptimos aplicados a [04] y [07]: {msg}",
+        "hub.dl_complete": "✅ Descarga completada — ¡Modelos locales reescaneados!", "hub.dl_error": "❌ Error de descarga: {err}", "hub.downloading": "⬇️ Descargando {name} ({pct}%)",
+        "hub.dl_companions_start": "🧬 Descargando CLIP + VAE de {arch} ({tier})...", "hub.dl_companions_done": "⬇️ Iniciadas {count} descargas complementarias ({files})", "hub.dl_companions_exists": "✅ ¡Todos los CLIP + VAE de {arch} ya existen en disco!",
+        "hub.deleting": "🗑️ Eliminando {name} del disco...", "hub.deleted": "✅ Eliminado {name} ({mb} MB liberados)", "hub.delete_err": "❌ No se pudo eliminar: {err}",
+        "hub.gguf_req_title": "⚠️ Formato GGUF seleccionado:", "hub.gguf_req_msg": "Siempre se prefiere SafeTensors (.safetensors) para máxima velocidad y compatibilidad nativa con PRISM/LoRA. Confirma solo si deseas usar GGUF.",
+        "hub.gguf_confirm_yes": "✅ Sí, usar GGUF igualmente", "hub.gguf_confirm_no": "✖ Cancelar (Mantener SafeTensors)", "hub.gguf_cancelled": "🛡️ Selección GGUF cancelada — prioridad SafeTensors mantenida.",
+        "hub.no_dl_url": "⚠️ Falta URL de descarga en la tarjeta.", "hub.recipe_saved": "💾 Receta guardada: {name}", "hub.recipe_loaded": "✅ Receta cargada: {name}",
+        "hub.toggle_bypass_tip": "Activar / Omitir ranura sin perder la selección", "hub.clear_slot_tip": "Limpiar ranura (None)", "hub.on_disk": "en disco",
+        "hub.detecting_gpu": "Detectando GPU...", "hub.no_qwen_disk": "⚠️ Ninguno en disco — ¡Descárgalo en la pestaña 🌐 HuggingFace!",
+        "hub.health_green": "✅ Stack Óptimo Listo", "hub.health_yellow": "⚠️ Acción Recomendada", "hub.health_red": "❌ Falta Componente Crítico",
+        "hub.comp_check_hdr": "🩺 Control de Componentes y Precisión ({arch})", "hub.equip_all_tip": "Seleccionar automáticamente CLIP + VAE óptimos en Nodo [03] y [05]", "hub.equip_all_btn": "🪄 Equipar CLIP + VAE Óptimos ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ Sistema Actual:", "hub.proj_tier": "🎯 Nivel Objetivo:", "hub.dl_qwen_hf": "📥 Descargar Qwen3-VL en HuggingFace", "hub.link_to_02": "🔗 Vincular ➔ [02]",
+        "hub.img_res_hdr": "🖼️ Recursos de Imagen ([03] / [04])", "hub.vid_res_hdr": "🎬 Recursos de Vídeo ([05] / [07])", "hub.models_lbl": "Modelos", "hub.res_lbl": "Recursos", "hub.dups_lbl": "Duplicados",
+        "hub.dyn_opt_hdr": "⚡ Optimización Dinámica de Sampler y CFG ([04] y [07])", "hub.apply_opt_tip": "Escribir pasos, CFG y sampler óptimos en Nodos [04] y [07]",
+        "hub.active_lora_prof": "🏷️ Perfiles LoRA Activos y Palabras Clave:", "hub.no_triggers": "sin palabras clave",
+        "hub.cleared_slot": "🧹 Ranura {slot} limpiada ➔ None", "hub.equipped_opt": "🪄 CLIP/VAE óptimos equipados: {list}",
+        "hub.confirm_del_btn": "⚠️ ¿Confirmar Borrado?", "hub.del_from_disk_tip": "Eliminar archivo del disco (requiere 2 clics)",
+        "hub.dup_keep": "✅ CONSERVAR (Máxima Prioridad)", "hub.dup_remove": "⚠️ DUPLICADO", "hub.dup_of": "Duplicado de:",
+        "hub.no_dups_found": "✅ ¡Cero pesos duplicados en disco! Tu biblioteca está limpia.", "hub.no_local_match": "No se encontraron modelos/LoRAs locales. Haz clic en 🔄 Re-escanear o revisa el filtro.",
+        "hub.all_pill": "Todos", "hub.dl_cancelled": "🛑 Descarga cancelada.", "hub.cancel_dl_btn": "✖ Cancelar", "hub.select_gguf_btn": "⚠️ Elegir GGUF (2 Clics)"
+    },
+    DE: {
+        "pill.recipe_tag": "REZEPT", "pill.zero_loras": "0 LORAS",
+        "picker.video": "Video", "picker.media_file": "Mediendatei",
+        "omni.upload_tip": "Mediendatei von Festplatte hochladen", "omni.clear_tip": "Slot leeren (None)", "omni.pick_tip": "Klicken, um Eingabemedien mit Miniaturansicht zu wählen",
+        "note.no_manual": "Kein Handbuchtext verfügbar.", "note.compiled_tab": "📋 Kompilierter Guide", "note.compiled_title": "📋 Kompilierte Guide-Ausgabe (Node [11])",
+        "note.copied": "✓ Kopiert!", "note.replaces_preview": "Ersetzt ein geöffnetes Vorschaufenster", "note.search_ph": "🔎 Handbuch, PRISM, LoRA, Suno, Upscale durchsuchen...",
+        "note.copy_chapter": "📋 Kapitel kopieren", "note.restore": "🗗 Wiederherstellen", "note.fullscreen": "⛶ Vollbild", "note.chapters_hdr": "KAPITEL & GUIDES",
+        "note.raw_toggle_tip": "Rohes custom_notes-Textfeld ein-/ausblenden",
+        "suno.splitter_tip": "Vokal-/Instrumental-Trennung in [12]",
+        "suno.mv_style_auto": "⚡ Auto (Story / Bühne)", "suno.mv_style_story": "🎬 Story-MV (Visuelle Handlung)", "suno.mv_style_stage": "🎤 Bühnen-MV (Artist & Lip-Sync)",
+        "suno.mv_building": "⏳ MV-Prompt wird erstellt...", "suno.mv_ok_llm": "✅ MV-Prompt (LLM) ➔ [02]!", "suno.mv_ok": "✅ MV-Prompt ➔ [02]!",
+        "suno.mv_copied_no02": "📋 Kopiert (kein [02] im Graph)", "suno.mv_missing": "⚠️ Bitte zuerst Songtext oder Suno-URL einfügen!", "suno.mv_err": "❌ Fehler beim MV-Prompt-Bau",
+        "suno.bypass_badge_mute": "🔇 STUMM", "suno.bypass_badge_byp": "🔇 ÜBERBRÜCKT (STRG+B)", "suno.bypass_badge_off": "🔇 SUNO AUS / BYPASS", "suno.bypass_badge_auto": "💤 AUTO-BYPASS (KEINE QUELLE)",
+        "suno.bypass_src": "0 % Cache-Leck — Standard-Video / H3-Audio", "suno.bypass_tip": "Bypass aktiv — source_mode ändern oder Strg+B drücken, um Suno zu aktivieren",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] ist überbrückt (0 % Cache-Leck).\nNode [02], [06] und [08] laufen mit Standard-Video & H3-Audio ohne alte Suno-Metadaten.\nWähle 'Suno Song URL' oder 'Local Audio File' in source_mode zum Reaktivieren.",
+        "suno.mv_ready": "🎬 MV-Prompt Bereit", "suno.ready_sync": "Bereit zur Synchronisation", "suno.no_tags": "Keine Stil-Tags angegeben", "suno.style_lbl": "Stil", "suno.format_lbl": "Format",
+        "suno.mv_hdr": "🎬 KOMPILIERTER VISUELLER MV-PROMPT (AN [02] GESENDET — NULL TTS/KARAOKE):", "suno.lyr_hdr": "🎤 ROHER SONGTEXT / GESANGSSKRIPT (NUR LIP-SYNC):",
+        "suno.empty_hint": "Suno-Link oder Songtext einfügen und MV-Prompt ➔ [02] klicken, um das Musikvideo zu bauen!",
+        "neg.hint": "Wird automatisch von [02] erstellt, bis manuell gesperrt.", "neg.placeholder": "Optionaler manueller Negativ-Prompt (ungesperrt lassen für Automatik in [02])...", "neg.auto_preview": "(Wird bei Ausführung von [02] automatisch gebaut — hier tippen zum Überschreiben)",
+        "neg.tab_img": "Bild [04]", "neg.tab_vid": "Video [06]/[07]", "neg.hint_vid": "Video-Negativ für [06]/[07] (MiniMax H3 / Wan + NAG). Ohne Gewichtungs-Spam:", "neg.hint_img": "Bild-Negativ für [04] (Krea 2 / Flux / MOSS + NAG). Nur Standbild-Begriffe:",
+        "lora.fold": "▲ Einklappen", "lora.unfold": "▼ Aufklappen (12)",
+        "pitch.menu_on": "🎬 Pitch-Sichere UI: AN (Erwachsenen-Presets ausblenden)", "pitch.menu_off": "🎬 Pitch-Sichere UI: AUS (Vollstudio)",
+        "hub.routed_vlm": "🧠 VLM {name} geroutet ➔ Node [02] (vlm_model_name)", "hub.routed_clip": "🧬 CLIP/Encoder {name} ➔ Node {target}", "hub.routed_vae": "🎞️ VAE {name} ➔ Node {target}",
+        "hub.linked_to": "✓ Verknüpft {name} ➔ {slot} (Stärke: {str})", "hub.applied_opt": "⚡ Optimale Steps/CFG/Sampler auf [04] & [07] angewendet: {msg}",
+        "hub.dl_complete": "✅ Download abgeschlossen — Lokale Modelle neu gescannt!", "hub.dl_error": "❌ Download-Fehler: {err}", "hub.downloading": "⬇️ Lade {name} herunter ({pct}%)",
+        "hub.dl_companions_start": "🧬 Lade {arch} CLIP + VAE ({tier}) herunter...", "hub.dl_companions_done": "⬇️ {count} Begleit-Downloads gestartet ({files})", "hub.dl_companions_exists": "✅ Alle {arch} CLIP + VAE sind bereits auf der Festplatte vorhanden!",
+        "hub.deleting": "🗑️ Lösche {name} von Festplatte...", "hub.deleted": "✅ {name} gelöscht ({mb} MB freigegeben)", "hub.delete_err": "❌ Löschen fehlgeschlagen: {err}",
+        "hub.gguf_req_title": "⚠️ GGUF-Format gewählt:", "hub.gguf_req_msg": "SafeTensors (.safetensors) wird für maximale Geschwindigkeit & native PRISM/LoRA-Kompatibilität immer bevorzugt. Nur bestätigen, wenn gezielt GGUF gewünscht ist.",
+        "hub.gguf_confirm_yes": "✅ Ja, trotzdem GGUF nutzen", "hub.gguf_confirm_no": "✖ Abbrechen (SafeTensors behalten)", "hub.gguf_cancelled": "🛡️ GGUF-Auswahl abgebrochen — SafeTensors-Priorität aktiv.",
+        "hub.no_dl_url": "⚠️ Download-URL auf Modellkarte fehlt.", "hub.recipe_saved": "💾 Rezept gespeichert: {name}", "hub.recipe_loaded": "✅ Rezept geladen: {name}",
+        "hub.toggle_bypass_tip": "Slot aktivieren / überbrücken ohne Modellwahl zu verlieren", "hub.clear_slot_tip": "Slot leeren (None)", "hub.on_disk": "auf Disk",
+        "hub.detecting_gpu": "GPU wird erkannt...", "hub.no_qwen_disk": "⚠️ Nicht installiert — Im Tab 🌐 HuggingFace herunterladen!",
+        "hub.health_green": "✅ Optimaler Stack Bereit", "hub.health_yellow": "⚠️ Aktion Empfohlen", "hub.health_red": "❌ Kritische Begleitdatei Fehlt",
+        "hub.comp_check_hdr": "🩺 Begleitdateien- & Präzisions-Check ({arch})", "hub.equip_all_tip": "Optimale CLIP + VAE automatisch in Node [03] & [05] einsetzen", "hub.equip_all_btn": "🪄 Optimale CLIP + VAE ausrüsten ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ Aktuelles System:", "hub.proj_tier": "🎯 Projekt-Zielstufe:", "hub.dl_qwen_hf": "📥 Qwen3-VL von HuggingFace laden", "hub.link_to_02": "🔗 Mit [02] verknüpfen",
+        "hub.img_res_hdr": "🖼️ Bild-Ressourcen ([03] / [04])", "hub.vid_res_hdr": "🎬 Video-Ressourcen ([05] / [07])", "hub.models_lbl": "Modelle", "hub.res_lbl": "Ressourcen", "hub.dups_lbl": "Duplikate",
+        "hub.dyn_opt_hdr": "⚡ Dynamische Sampler- & CFG-Optimierung ([04] & [07])", "hub.apply_opt_tip": "Optimale Steps, CFG & Sampler in verbundene Node [04] & [07] schreiben",
+        "hub.active_lora_prof": "🏷️ Aktive LoRA-Profile & Triggerwörter:", "hub.no_triggers": "keine Triggerwörter",
+        "hub.cleared_slot": "🧹 Slot {slot} geleert ➔ None", "hub.equipped_opt": "🪄 Optimale CLIP/VAE ausgerüstet: {list}",
+        "hub.confirm_del_btn": "⚠️ Löschen bestätigen?", "hub.del_from_disk_tip": "Datei von Festplatte löschen (erfordert 2 Klicks)",
+        "hub.dup_keep": "✅ BEHALTEN (Höchste Priorität)", "hub.dup_remove": "⚠️ DUPLIKAT", "hub.dup_of": "Duplikat von:",
+        "hub.no_dups_found": "✅ Keine doppelten Modellgewichte gefunden! Deine Bibliothek ist sauber.", "hub.no_local_match": "Keine passenden lokalen Modelle/LoRAs gefunden. Klicke auf 🔄 Neu scannen.",
+        "hub.all_pill": "Alle", "hub.dl_cancelled": "🛑 Download abgebrochen.", "hub.cancel_dl_btn": "✖ Abbrechen", "hub.select_gguf_btn": "⚠️ GGUF wählen (2-Klick)"
+    },
+    FR: {
+        "pill.recipe_tag": "RECETTE", "pill.zero_loras": "0 LORAS",
+        "picker.video": "Vidéo", "picker.media_file": "Fichier média",
+        "omni.upload_tip": "Importer un fichier média depuis le disque", "omni.clear_tip": "Vider l'emplacement (None)", "omni.pick_tip": "Cliquer pour choisir parmi les médias d'entrée avec miniatures",
+        "note.no_manual": "Aucun texte de manuel disponible.", "note.compiled_tab": "📋 Guide Compilé", "note.compiled_title": "📋 Sortie du Guide Compilé (Nœud [11])",
+        "note.copied": "✓ Copié !", "note.replaces_preview": "Remplace toute fenêtre d'aperçu ouverte", "note.search_ph": "🔎 Rechercher dans le manuel, PRISM, LoRA, Suno, Upscale...",
+        "note.copy_chapter": "📋 Copier le Chapitre", "note.restore": "🗗 Restaurer", "note.fullscreen": "⛶ Plein Écran", "note.chapters_hdr": "CHAPITRES & GUIDES",
+        "note.raw_toggle_tip": "Afficher/Masquer la zone de texte brute custom_notes",
+        "suno.splitter_tip": "Séparation voix/instrumental dans [12]",
+        "suno.mv_style_auto": "⚡ Auto (Histoire / Scène)", "suno.mv_style_story": "🎬 Story-MV (Récit Visuel)", "suno.mv_style_stage": "🎤 Stage-MV (Artiste & Lip-Sync)",
+        "suno.mv_building": "⏳ Création du Prompt MV...", "suno.mv_ok_llm": "✅ Prompt MV (LLM) ➔ [02] !", "suno.mv_ok": "✅ Prompt MV ➔ [02] !",
+        "suno.mv_copied_no02": "📋 Copié (aucun [02] dans le graphe)", "suno.mv_missing": "⚠️ Collez d'abord les paroles ou l'URL Suno !", "suno.mv_err": "❌ Erreur de compilation du Prompt MV",
+        "suno.bypass_badge_mute": "🔇 MUET", "suno.bypass_badge_byp": "🔇 DÉSACTIVÉ (CTRL+B)", "suno.bypass_badge_off": "🔇 SUNO OFF / BYPASS", "suno.bypass_badge_auto": "💤 AUTO-BYPASS (SANS SOURCE)",
+        "suno.bypass_src": "0 % Fuite de Cache — Vidéo Standard / Audio H3", "suno.bypass_tip": "Bypass actif — changez source_mode ou appuyez sur Ctrl+B pour activer Suno",
+        "suno.bypass_body": "🔇 Suno Music Video Studio [12] est contourné (0 % fuite de cache).\nLes nœuds [02], [06] et [08] exécutent la vidéo standard et l'audio H3 sans métadonnées Suno.\nSélectionnez 'Suno Song URL' ou 'Local Audio File' dans source_mode pour réactiver.",
+        "suno.mv_ready": "🎬 Prompt MV Prêt", "suno.ready_sync": "Prêt à Synchroniser", "suno.no_tags": "Aucun tag de style spécifié", "suno.style_lbl": "Style", "suno.format_lbl": "Format",
+        "suno.mv_hdr": "🎬 PROMPT VISUEL MV COMPILÉ (ENVOYÉ À [02] — ZÉRO TTS/KARAOKÉ) :", "suno.lyr_hdr": "🎤 PAROLES BRUTES / SCRIPT VOCAL (LIP-SYNC UNIQUEMENT) :",
+        "suno.empty_hint": "Collez un lien Suno ou des paroles et cliquez sur Créer Prompt MV ➔ [02] pour générer votre clip !",
+        "neg.hint": "Généré automatiquement par [02] jusqu'au verrouillage manuel.", "neg.placeholder": "Prompt négatif manuel optionnel (laisser déverrouillé pour le mode auto de [02])...", "neg.auto_preview": "(Construit automatiquement à l'exécution de [02] — saisissez ici pour remplacer)",
+        "neg.tab_img": "Image [04]", "neg.tab_vid": "Vidéo [06]/[07]", "neg.hint_vid": "Négatif Vidéo pour [06]/[07] (MiniMax H3 / Wan + NAG). Propre et sans poids superflus :", "neg.hint_img": "Négatif Image pour [04] (Krea 2 / Flux / MOSS + NAG). Termes image fixe uniquement :",
+        "lora.fold": "▲ Réduire", "lora.unfold": "▼ Déplier (12)",
+        "pitch.menu_on": "🎬 Interface Pitch-Safe : ON (Masquer Adultes)", "pitch.menu_off": "🎬 Interface Pitch-Safe : OFF (Studio Complet)",
+        "hub.routed_vlm": "🧠 VLM {name} routé ➔ Nœud [02] (vlm_model_name)", "hub.routed_clip": "🧬 CLIP/Encodeur {name} ➔ Nœud {target}", "hub.routed_vae": "🎞️ VAE {name} ➔ Nœud {target}",
+        "hub.linked_to": "✓ Lié {name} ➔ {slot} (Force : {str})", "hub.applied_opt": "⚡ Étapes/CFG/sampler optimaux appliqués à [04] et [07] : {msg}",
+        "hub.dl_complete": "✅ Téléchargement terminé — Modèles locaux re-scannés !", "hub.dl_error": "❌ Erreur de téléchargement : {err}", "hub.downloading": "⬇️ Téléchargement de {name} ({pct}%)",
+        "hub.dl_companions_start": "🧬 Téléchargement des CLIP + VAE {arch} ({tier})...", "hub.dl_companions_done": "⬇️ {count} téléchargements complémentaires lancés ({files})", "hub.dl_companions_exists": "✅ Tous les CLIP + VAE {arch} sont déjà présents sur le disque !",
+        "hub.deleting": "🗑️ Suppression de {name} du disque...", "hub.deleted": "✅ {name} supprimé ({mb} Mo libérés)", "hub.delete_err": "❌ Impossible de supprimer : {err}",
+        "hub.gguf_req_title": "⚠️ Format GGUF sélectionné :", "hub.gguf_req_msg": "SafeTensors (.safetensors) est toujours privilégié pour une vitesse maximale et une compatibilité PRISM/LoRA native. Confirmez uniquement si vous voulez GGUF.",
+        "hub.gguf_confirm_yes": "✅ Oui, utiliser GGUF quand même", "hub.gguf_confirm_no": "✖ Annuler (Garder SafeTensors)", "hub.gguf_cancelled": "🛡️ Sélection GGUF annulée — priorité SafeTensors conservée.",
+        "hub.no_dl_url": "⚠️ URL de téléchargement manquante sur la fiche.", "hub.recipe_saved": "💾 Recette enregistrée : {name}", "hub.recipe_loaded": "✅ Recette chargée : {name}",
+        "hub.toggle_bypass_tip": "Activer / Contourner l'emplacement sans perdre le modèle choisi", "hub.clear_slot_tip": "Vider l'emplacement (None)", "hub.on_disk": "sur disque",
+        "hub.detecting_gpu": "Détection du GPU...", "hub.no_qwen_disk": "⚠️ Aucun sur disque — Téléchargez via l'onglet 🌐 HuggingFace !",
+        "hub.health_green": "✅ Stack Optimal Prêt", "hub.health_yellow": "⚠️ Action Recommandée", "hub.health_red": "❌ Composant Critique Manquant",
+        "hub.comp_check_hdr": "🩺 Vérification des Composants & Précision ({arch})", "hub.equip_all_tip": "Équiper automatiquement les meilleurs CLIP + VAE dans les Nœuds [03] et [05]", "hub.equip_all_btn": "🪄 Équiper CLIP + VAE Optimaux ➔ [03]/[05]",
+        "hub.actual_sys": "🖥️ Système Actuel :", "hub.proj_tier": "🎯 Palier Cible :", "hub.dl_qwen_hf": "📥 Télécharger Qwen3-VL sur HuggingFace", "hub.link_to_02": "🔗 Lier ➔ [02]",
+        "hub.img_res_hdr": "🖼️ Ressources Image ([03] / [04])", "hub.vid_res_hdr": "🎬 Ressources Vidéo ([05] / [07])", "hub.models_lbl": "Modèles", "hub.res_lbl": "Ressources", "hub.dups_lbl": "Doublons",
+        "hub.dyn_opt_hdr": "⚡ Optimisation Dynamique Sampler & CFG ([04] & [07])", "hub.apply_opt_tip": "Appliquer étapes, CFG et sampler optimaux aux Nœuds [04] et [07]",
+        "hub.active_lora_prof": "🏷️ Profils LoRA Actifs & Mots-Clés :", "hub.no_triggers": "aucun mot-clé",
+        "hub.cleared_slot": "🧹 Emplacement {slot} vidé ➔ None", "hub.equipped_opt": "🪄 CLIP/VAE optimaux équipés : {list}",
+        "hub.confirm_del_btn": "⚠️ Confirmer la suppression ?", "hub.del_from_disk_tip": "Supprimer le fichier du disque (2 clics requis)",
+        "hub.dup_keep": "✅ GARDER (Priorité Maximale)", "hub.dup_remove": "⚠️ DOUBLON", "hub.dup_of": "Doublon de :",
+        "hub.no_dups_found": "✅ Aucun poids en doublon trouvé sur le disque ! Votre bibliothèque est propre.", "hub.no_local_match": "Aucun modèle/LoRA local correspondant. Cliquez sur 🔄 Re-scanner.",
+        "hub.all_pill": "Tous", "hub.dl_cancelled": "🛑 Téléchargement annulé.", "hub.cancel_dl_btn": "✖ Annuler", "hub.select_gguf_btn": "⚠️ Choisir GGUF (2 Clics)"
+    }
+};
+
+function ezUi(key, fallback = "") {
+    const d = EZ_UI_I18N[EZ_ACTIVE_LOCALE] || EZ_UI_I18N.EN;
+    if (d && typeof d[key] === "string" && d[key]) return d[key];
+    if (EZ_UI_I18N.EN && typeof EZ_UI_I18N.EN[key] === "string" && EZ_UI_I18N.EN[key]) return EZ_UI_I18N.EN[key];
+    return fallback || key;
+}
+
+function ingestEzLocalesPayload(payload) {
+    if (!payload || typeof payload !== "object") return;
+    if (payload.supported_languages && typeof payload.supported_languages === "object") {
+        for (const [k, v] of Object.entries(payload.supported_languages)) {
+            const code = String(k || "").trim().toUpperCase();
+            if (!code) continue;
+            EZ_LOCALE_LABELS[code] = String(v || `🌐 ${code}`);
+            if (!EZ_SUPPORTED_LOCALES.includes(code)) EZ_SUPPORTED_LOCALES.push(code);
+        }
+    }
+    if (payload.translations && typeof payload.translations === "object") {
+        for (const [k, tbl] of Object.entries(payload.translations)) {
+            const code = String(k || "").trim().toUpperCase();
+            if (code && tbl && typeof tbl === "object") {
+                EZ_PROJECT_TRANSLATIONS[code] = Object.assign({}, EZ_PROJECT_TRANSLATIONS[code] || {}, tbl);
+            }
+        }
+    }
+    const storedLoc = (typeof localStorage !== "undefined" && localStorage.getItem("ez_cinematrix_locale")) || "";
+    if (!storedLoc && payload.active_locale) {
+        const srvLoc = String(payload.active_locale).trim().toUpperCase();
+        if (EZ_SUPPORTED_LOCALES.includes(srvLoc)) EZ_ACTIVE_LOCALE = srvLoc;
+    }
+}
+
+async function hydrateEzProjectLocalesFromBackend() {
+    if (EZ_LOCALES_HYDRATED) return;
+    EZ_LOCALES_HYDRATED = true;
+    try {
+        if (api && typeof api.fetchApi === "function") {
+            const r = await api.fetchApi("/ez_cinematrix/civitai/locales");
+            if (r && r.status === 200) {
+                const d = await r.json();
+                ingestEzLocalesPayload(d);
+            }
+        }
+    } catch (e) {}
+}
 
 const EZ_WIDGET_LOCALE_MAP = {
     content_rating_mode: { EN: "content_rating_mode (SFW/Uncensored/NSFW)", SV: "innehållsläge (SFW/Uncensored/NSFW)", ZH: "内容分级 (SFW/无审查/NSFW)", JA: "コンテンツモード (SFW/無検閲/NSFW)", ES: "modo_contenido (SFW/SinCensura/NSFW)", DE: "Inhaltsmodus (SFW/Unzensiert/NSFW)", FR: "mode_contenu (SFW/SansCensure/NSFW)" },
@@ -4443,6 +6162,7 @@ const EZ_WIDGET_LOCALE_MAP = {
     subject_stance_posture: { EN: "subject_stance_posture (Posture)", SV: "subject_stance_posture (Kroppshållning)", ZH: "角色姿态与场景 (stance_posture)", JA: "姿勢 & シーン構成 (stance_posture)", ES: "postura_sujeto", DE: "Körperhaltung", FR: "posture_sujet" },
     body_choreography_preset: { EN: "body_choreography_preset (Choreo)", SV: "body_choreography_preset (Rörelseschema)", ZH: "动作与舞蹈编排 (choreography)", JA: "モーション & 振付 (choreography)", ES: "coreografía_cuerpo", DE: "Körper-Choreografie", FR: "chorégraphie_corps" },
     camera_trajectory_arc: { EN: "camera_trajectory_arc (Camera Arc)", SV: "camera_trajectory_arc (Kamerabana)", ZH: "镜头轨迹与升降 (camera_arc)", JA: "カメラ軌道 & アーク (camera_arc)", ES: "trayectoria_cámara", DE: "Kamera-Flugbahn", FR: "trajectoire_caméra" },
+    scene_continuity_mode: { EN: "scene_continuity_mode (Stage / One-Shot / Multi-Cut)", SV: "scene_continuity_mode (Låst Scen / One-Shot / Scenklipp)", ZH: "场景连续性模式 (锁定 / 一镜到底 / 多场景剪辑)", JA: "シーン連続性モード (固定 / ワンカット / マルチシーン)", ES: "modo_continuidad_escena (Fijo / One-Shot / Cortes)", DE: "Szenen-Kontinuität (Fixiert / One-Shot / Schnitte)", FR: "mode_continuité_scène (Fixe / Plan-Séquence / Coupes)" },
     temporal_window_horizon: { EN: "temporal_window_horizon (PRO Focus Seam / 5s / 10s)", SV: "temporal_window_horizon (PRO Fokus-Skarv / 5s / 10s)", ZH: "时间窗口跨度 (PRO焦点接缝 / 5s / 10s)", JA: "時間ウィンドウ幅 (PROフォーカス継目 / 5s / 10s)", ES: "horizonte_ventana_temporal (PRO / 5s / 10s)", DE: "Zeitfenster-Horizont (PRO Fokus / 5s / 10s)", FR: "horizon_fenêtre_temporelle (PRO / 5s / 10s)" },
     rife_model: { EN: "rife_model", SV: "rife_modell", ZH: "RIFE补帧模型", JA: "RIFE補間モデル", ES: "modelo_rife", DE: "RIFE-Modell", FR: "modèle_rife" },
     rife_multiplier: { EN: "rife_multiplier", SV: "rife_multiplikator", ZH: "RIFE补帧倍率", JA: "RIFE補間倍率", ES: "multiplicador_rife", DE: "RIFE-Multiplikator", FR: "multiplicateur_rife" },
@@ -4458,168 +6178,244 @@ const EZ_WIDGET_LOCALE_MAP = {
     detailer_1x_model_name: { EN: "detailer_1x_model_name (1x Skin/Detail)", SV: "detailer_1x_model_name (1x Hud/Detalj)", ZH: "1x皮肤细节模型", JA: "1x肌ディテールモデル", ES: "modelo_detalle_1x", DE: "1x-Detailer-Modell", FR: "modèle_détail_1x" }
 };
 
+const EZ_NODE_TITLE_KEY_MAP = {
+    "EZCinematrixCanvasIngest": "node.01.title",
+    "EZCinematrixQwenVLTimelineCompiler": "node.02.title",
+    "EZCinematrixImageModelAndLoraSplitter": "node.03.title",
+    "EZCinematrixKrea2ThreeStageSampler": "node.04.title",
+    "EZCinematrixVideoEngineAndLoraStack": "node.05.title",
+    "EZCinematrixVideoDirectorAndGuide": "node.06.title",
+    "EZCinematrixJointAVTemporalSampler": "node.07.title",
+    "EZCinematrixCinemaVaultPostAndCombine": "node.08.title",
+    "EZCinematrixNeuralAnatomyContinuityDock": "node.09.title",
+    "EZCinematrixCivitaiController": "node.10.title",
+    "EZCinematrixStudioNoteAndGuide": "node.11.title",
+    "EZCinematrixSunoMusicVideoStudio": "node.12.title",
+    "EZCinematrixOmniReferenceLoader": "node.13.title",
+    "EZ_13_Cinematrix_Omni_Reference_Loader": "node.13.title",
+    "EZCinematrixPipelineSwitchboard": "node.14.title"
+};
+
+function resolveLocalizedSectionHeaderText(node, w) {
+    const wName = w && typeof w.name === "string" ? w.name : "";
+    if (wName === "rubrik_slot_1") return `═══ 🖼️ ${ezTr("omni.slot1_header", "[1] MAIN IMAGE // INPAINT / KEYPOINT-173 / CANNY / MATTE")} ═══`;
+    if (wName === "rubrik_slot_2") return `═══ 👤 ${ezTr("omni.slot2_header", "[2] PERSON // REACTOR ONNX / KREA2 ADETAILER FACE-PASS")} ═══`;
+    if (wName === "rubrik_slot_3") return `═══ 👗 ${ezTr("omni.slot3_header", "[3] CLOTHING // QWEN3-VL OUTFIT & MATERIAL GUIDE (ZERO COLLAGE)")} ═══`;
+    if (wName === "rubrik_slot_4") return `═══ 🌆 ${ezTr("omni.slot4_header", "[4] BACKGROUND // DEPTH-ANYTHING / MIDAS / VLM ENVIRONMENT GUIDE")} ═══`;
+    if (wName === "rubrik_slot_5") return `═══ 🎬 ${ezTr("omni.slot5_header", "[5] REFERENCE VIDEO // MOTION CAPTURE & KINETIC GUIDE")} ═══`;
+    const initDefs = (node && node._ezInitialWidgetDefaults) || {};
+    return String(initDefs[wName] || (w && w.value) || wName);
+}
+
 function applyEzLocaleToNode(node) {
-    if (!node || !Array.isArray(node.widgets)) return;
-    for (const w of node.widgets) {
-        const entry = EZ_WIDGET_LOCALE_MAP[w.name];
-        if (entry && entry[EZ_ACTIVE_LOCALE]) {
-            w.label = entry[EZ_ACTIVE_LOCALE];
-        } else if (entry) {
-            w.label = w.name;
+    if (!node) return;
+    const rawType = String(node.type || node.comfyClass || "");
+    const baseType = stripEzEditionSuffix(rawType);
+    const titleKey = EZ_NODE_TITLE_KEY_MAP[baseType] || EZ_NODE_TITLE_KEY_MAP[rawType];
+    if (titleKey) {
+        if (!node._ezOrigTitle) node._ezOrigTitle = String(node.title || "");
+        const locTitle = ezTr(titleKey, "");
+        if (locTitle) {
+            let suffix = "";
+            if (/\[Freemium\]/i.test(node._ezOrigTitle) || /_Freemium$/i.test(rawType)) {
+                suffix = " [Freemium]";
+            } else if (/—\s*PRO\b/i.test(node._ezOrigTitle) || /_PRO$/i.test(rawType)) {
+                suffix = " — PRO";
+            }
+            node.title = locTitle.includes(suffix.trim()) && suffix ? locTitle : `${locTitle}${suffix}`;
         }
     }
+    if (Array.isArray(node.widgets)) {
+        for (const w of node.widgets) {
+            if (!w || !w.name) continue;
+            const entry = EZ_WIDGET_LOCALE_MAP[w.name];
+            if (entry && entry[EZ_ACTIVE_LOCALE]) {
+                w.label = entry[EZ_ACTIVE_LOCALE];
+            } else if (entry) {
+                w.label = w.name;
+            }
+        }
+    }
+    if (typeof node._ezRefreshOmniLocale === "function") node._ezRefreshOmniLocale();
+    if (typeof node._ezRefreshCanvas01Locale === "function") node._ezRefreshCanvas01Locale();
+    if (typeof node._ezRefreshLiveMonitorLocale === "function") node._ezRefreshLiveMonitorLocale();
+    if (typeof node._ezRefreshVaultLocale === "function") node._ezRefreshVaultLocale();
+    if (typeof node._ezRefreshKrea2Locale === "function") node._ezRefreshKrea2Locale();
+    if (typeof node._ezRefreshSunoLocale === "function") node._ezRefreshSunoLocale();
+    if (typeof node._ezRefreshSwitchboardLocale === "function") node._ezRefreshSwitchboardLocale();
+    if (typeof node._ezRefreshNegDrawer === "function") node._ezRefreshNegDrawer();
 }
 
 const EZ_STUDIO_NOTE_I18N = {
     SV: {
-        title: "📝 EZ [11] STUDIO ANTECKNINGAR, HOW-TO & MODELL-HANDBOK ([01]➔[13])",
+        title: "📝 EZ [11] STUDIO ANTECKNINGAR, HOW-TO & MODELL-HANDBOK ([01]➔[14])",
         openWindowBtn: "🗖 ÖPPNA HANDBOKSFÖNSTER",
-        tabs: { all: "📚 Alla", howto: "🗺️ How-To & [13]", suno: "🎵 Suno & Tal [12]", models: "💎 PRISM & Modeller", upscale: "🚀 Lanczos & 4x/1x", tips: "🎥 Kamera & Spektral", basics: "🎓 Basics & Foundry", custom: "📝 Anteckningar" },
+        tabs: { all: "📚 Alla", howto: "1. Flöde [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM & Modeller", prism_recipes: "8. PRISM Recept", upscale: "4. Upscale [08]", tips: "5. Tips & Tricks", omniref: "6. Omni [13/14]", basics: "7. Basics & Foundry", changelog: "10. Changelog", custom: "📝 Anteckning" },
         howto: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#22d3ee;">🗺️ 1. KRONOLOGISK KOPPLINGSGUIDE ([01] ➔ [13]) & UPPLÖSNING I [06]</b></div>
-          <div>• <b>1-Klicks Auto-Wire (Alla 13 Noder)</b>: Högerklicka på valfri EZ-nod ➔ <code>⚡ Auto-Skapa & Koppla hela EZ Cinematrix-flödet (1-Klick)</code>. Kopplar <code>[09] ➔ [10] ➔ [11] ➔ [12] ➔ [13] ➔ [01] ➔ [02] ➔ [03] ➔ [04] ➔ [05] ➔ [06] ➔ [07] ➔ [08]</code>.</div>
+          <div><b style="color:#22d3ee;">🗺️ 1. KRONOLOGISK KOPPLINGSGUIDE ([01] ➔ [14]), LOCAL-PRIORITY & UPPLÖSNING I [06]</b></div>
+          <div>• <b>1-Klicks Auto-Wire (Alla 14 Noder)</b>: Högerklicka på valfri EZ-nod ➔ <code>⚡ Auto-Skapa & Koppla hela EZ Cinematrix-flödet (1-Klick)</code>. Kopplar <code>[09] ➔ [10] ➔ [11] ➔ [12] ➔ [13] ➔ [01] ➔ [02] ➔ [03] ➔ [04] ➔ [05] ➔ [06] ➔ [07] ➔ [08]</code> (+ <code>[14] Switchboard</code>).</div>
           <div>• <b style="color:#34d399;">📐 Upplösning i [06] Video Director</b>: Koppla <code>final_width ➔ video_width</code> och <code>final_height ➔ video_height</code> från <b>[01]</b> till <b>[06]</b>! (<code>base_width</code>/<code>base_height</code> ska <b>endast</b> kopplas till <b>[03]</b> och <b>[04]</b>).</div>
-          <div>• <b style="color:#fbbf24;">🖼️ EZ [13] Omni-Reference Load Image & Control Studio (4 Bilder i Samma Nod)</b>:<br/>
-            — <b>Slot 1 (Master Composition)</b>: Inpainting + ControlNet (OpenPose 17-leds skelett / Canny / Lineart / TemporalNet) + LayerDiffusion.<br/>
-            — <b>Slot 2 (Person / Face-ID)</b>: ReActor Face-Swap + ADetailer Face/Eye + AdvancedLivePortrait + IP-Adapter FaceID PlusV2.<br/>
-            — <b>Slot 3 (Clothing / Garment)</b>: OOTDiffusion (Open-Outfitting torsoklädsel) + LayerDiffusion Alpha.<br/>
-            — <b>Slot 4 (Background / Environment)</b>: DepthAnything / MiDaS 3D-djupkarta + ControlNet Tile & Relighting.</div>
+          <div>• <b style="color:#fbbf24;">🛡️ Local-First LoRA-Skydd ([03] & [05])</b>: <code>remote_hub_mode = local_priority</code> säkerställer att dina lokala val i <b>[03]/[05]</b> alltid vinner per slot (<code>🛡️ LOKALA VAL VINNER</code>).</div>
         </div>`,
         suno: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MUSIC VIDEO, BYPASS, WHISPER ASR & VISUELL STIL-PRIORITET</b></div>
-          <div>• <b>🔇 Äkta Bypass i [12]</b>: Välj <code>Bypass / Off (Standard Video)</code> (eller <code>Ctrl+B</code>) för att stänga av Suno 100% även om en länk ligger kvar i fältet.</div>
-          <div>• <b>🎨 Referensbild & style_target har 100% Prioritet</b>: <code>song_style_tags</code> i <b>[12]</b> styr endast lyrisk rytm/stämning och skriver ALDRIG över dina referensbilder i <b>[13]/[01]</b> eller <code>style_target</code> i <b>[02]</b>!</div>
-          <div>• <b>🔗 Suno-Länk (v3–v5.5) & Whisper ASR</b>: Klistra in <code>suno.com/s/...</code> för 48 kHz Stereo Master + lokal Whisper-transkribering. Lämna <code>user_input</code> tom i <b>[02]</b> (utan referensbild) för Auto-Prompt från ljudet.</div>
+          <div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV, 1-KLICKS LÅTTEXT➔MV-PROMPT (➔ [02]), v44 1-PASS LIP-SYNC &amp; BYPASS</b></div>
+          <div>• <b style="color:#34d399;">👄 v44 Obruten 1-Pass Lip-Sync &amp; Munvila</b>: Sång, dialog (<code>Spoken_Word</code>) och <code>Slot [5]</code> video-ljud körs i 1-pass faslåsning (<code>audio_noise_mask = 0.0</code>) med naturlig munvila i tysta partier.</div>
+          <div>• <b style="color:#34d399;">🎬 1-Klicks Musikvideo-Prompt (<code>🎬 Skapa MV-Prompt ➔ [02]</code>, v42/v45)</b>: Välj <code>🎬 Story-MV</code> eller <code>🎤 Scen-MV</code> i <b>[12]</b> — bygger visuell storyboard utan TTS/karaoke och respekterar <b>[01]</b> <code>generation_mode</code> samt aktiva referensbilder i <b>[01]</b> &amp; <b>[13]</b>.</div>
+          <div>• <b>🔇 100 % Tät Bypass (v40)</b>: <code>Bypass / Off</code>, <code>Ctrl+B</code> eller <code>Switchboard [14]</code> stänger av Suno med 0 % cache-läckage.</div>
         </div>`,
         models: `<div style="display:flex;flex-direction:column;gap:6px;">
           <div><b style="color:#fbbf24;">💎 3. PRISM ORTOGONAL SVD, MODELLER, VAE, CLIP, LORAS &amp; HUGGINGFACE ([03]–[10])</b></div>
           <div>• <b style="color:#34d399;">📦 Officiellt HuggingFace-Arkiv (MiniMax H3)</b>: <a href="https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main</a> (LoRAs: <a href="https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main/loras" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">/loras</a>).</div>
-          <div>• <b style="color:#22d3ee;">🏛️ Bästa Video-UNets (16 GB+)</b>: <b>#1 Realism/NSFW (Inbakad Turbo=OFF)</b>: <code>10Eros_Max_SingularityV2_PRISM2_PikaFlex_0.85_int8HQ.safetensors</code> | <b>#2 Blackwell NVFP4 (13.8 GB, Inbakad Turbo=OFF)</b>: <code>FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors</code> | <b>#3 Non-Turbo (Turbo-LoRA=ON)</b>: <code>h3ErosMax_beta5_3185154.safetensors</code> | <b>Ref2VA</b>: <code>dasiwa_ref2va_v5xs</code> / <code>Minimax-h3_Singularity_ref2va_v2_pruned_int8_convrot.safetensors</code>.</div>
-          <div>• <b style="color:#facc15;">🧩 Bästa CLIP, Video-VAE &amp; Audio-VAE i [05]</b>: <b>CLIP (<code>minimax</code>)</b> = <code>qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors</code> | <b>Video-VAE (16-bitars, noll kontrastdrift!)</b> = <code>MiniMax-H3-video_vae_fp16.safetensors</code> (<code>5.21 GB</code>, ersätter <code>int8_convrot</code>!) | <b>Audio-VAE</b> = <code>MiniMax-H3-audio_vae_fp32.safetensors</code> (<code>605 MB</code>).</div>
-          <div>• <b style="color:#f0abfc;">⚡ Bästa Video-LoRAs (<code>/loras</code>)</b>: <b>#1 Ny Turbo-LoRA (endast på Non-Turbo UNet)</b> = <code>minimax_h3_dmad_8step_full_critic_lora_bf16.safetensors</code> (<code>1.38 GB</code>) | <b>#2 Skärpa/Mikrodetalj (alla UNets @ 0.20–0.30)</b> = <code>minimax_h3_lms_v1.0_r64.safetensors</code> | <b>#3 Rörelse</b> = <code>H3_VBVR_Pro_attn_only.safetensors</code> (<code>0.35–0.45</code>).</div>
-          <div>• <b style="color:#38bdf8;">💎 PRISM Multi-LoRA Orthogonalization &amp; Turbo-Shield ([03], [05], [10])</b>: Projicerar sekundära LoRAs och Turbo-LoRAs ortogonalt bort från <code>Slot 1</code> + Smart Lazy-Loading (<code>0 MB extra VRAM</code> för inaktiv <code>FL2VA/REF2VA</code>-slot).</div>
+          <div>• <b style="color:#22d3ee;">🏛️ Bästa Video-UNets (16 GB+)</b>: <b>#1 Realism/NSFW (Inbakad Turbo=OFF)</b>: <code>10Eros_Max_SingularityV2_PRISM2_PikaFlex_0.85_int8HQ.safetensors</code> | <b>#2 Blackwell NVFP4 (13.8 GB)</b>: <code>FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors</code> | <b>#3 Non-Turbo (Turbo-LoRA=ON)</b>: <code>h3ErosMax_beta5_3185154.safetensors</code> | <b>Ref2VA</b>: <code>dasiwa_ref2va_v5xs</code> / <code>10erosMaxInt8Ref2va_v11.safetensors</code>.</div>
+          <div>• <b style="color:#facc15;">🧩 Bästa CLIP, Video-VAE &amp; Audio-VAE i [05]</b>: <b>CLIP (<code>minimax</code>)</b> = <code>qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors</code> | <b>Video-VAE (16-bitars, noll kontrastdrift!)</b> = <code>MiniMax-H3-video_vae_fp16.safetensors</code> (<code>5.21 GB</code>) | <b>Audio-VAE</b> = <code>MiniMax-H3-audio_vae_fp32.safetensors</code> (<code>605 MB</code>).</div>
+          <div>• <b style="color:#f0abfc;">⚡ Bästa Video-LoRAs (<code>/loras</code>)</b>: <b>#1 Turbo-LoRA (endast Rå UNet)</b> = <code>minimax_h3_dmad_8step_full_critic_lora_bf16.safetensors</code> | <b>#2 Skärpa (@ 0.20–0.30)</b> = <code>minimax_h3_lms_v1.0_r64.safetensors</code> | <b>#3 Rörelse</b> = <code>H3_VBVR_Pro_attn_only.safetensors</code>.</div>
         </div>`,
         upscale: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#f472b6;">🚀 4. KANTSTYRD LANCZOS + MULTI-SCALE RESTORER, 4x➔2x SUPERSAMPLING & RIFE IFNet ([04] & [08])</b></div>
-          <div>• <b>🔬 Steg 1 (0 MB VRAM): Kantstyrd Lanczos + Multi-Scale High-Pass Restorer</b> i <b>[04]</b> &amp; <b>[08]</b> återställer sub-pixel-mikrodetaljer (<code>sigma=0.85/2.1</code>) med anti-halo-klippning.</div>
-          <div>• <b>✨ Steg 2: 100% KeypointRCNN 6-Zons Skelett-Skydd + Äkta RIFE v4.7/v4.9 IFNet (rife49.pth / rife47.pth)</b>.</div>
-          <div>• <b style="color:#34d399;">🏆 Bästa 3-Stegs Master-Kedja i [08]</b>: <b>4x-ClearRealityV1.pth</b> (supersamplas 4x➔2x) + <b>1x-ITF-SkinDiffDetail-Lite-v1.pth</b> (45% blend) + <code>enable_frequency_polish = true</code>.</div>
+          <div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 TEMPORAL DIFFUSION, SAFETENSORS &gt; GGUF, REN 4x➔2x &amp; RIFE IFNet ([08] &amp; [10])</b></div>
+          <div>• <b style="color:#34d399;">🧬 v45 Äkta SeedVR2 Video-Upscaler i [08] (<code>models/SEEDVR2/</code>)</b>: Kör <code>seedvr2_ema_3b_fp8_e4m3fn.safetensors</code> / <code>7B</code> + obligatorisk <code>ema_vae_fp16.safetensors</code> i klippsäkra <code>4n+1</code>-fönster på 24 FPS <b>FÖRE RIFE 2x</b>.</div>
+          <div>• <b>📥 Auto-Nedladdning &amp; Safetensors &gt; GGUF ([10] &amp; [08])</b>: Saknade <code>SeedVR2</code>-, <code>RIFE</code>- och LoRA-vikter hämtas automatiskt i hårdvaruoptimal precision; <code>.safetensors</code> prioriteras alltid före <code>.gguf</code> (kräver aktivt 2-klicks val vid rent GGUF).</div>
+          <div>• <b>💎 100 % Ren Spandrel 4x➔2x &amp; enable_frequency_polish = false</b> + klippsäker <code>RIFE IFNet</code> (<code>hard_cut_pair_indices</code>).</div>
         </div>`,
         tips: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#34d399;">💡 5. KREA 2 FINJUSTERING ([02]–[04]), 100% INNEHÅLLS-/ÅLDERSAUKTORITET, ANTI-GHOSTING &amp; PRISM ([07])</b></div>
-          <div>• <b style="color:#fbbf24;">🎛️ Finjustering i EZ [04] (handoff_percent, stage3_handoff &amp; i2i_denoise med 0.01-steg)</b>: Håll <code>handoff_percent = 56.00–62.00%</code> och <code>stage3_handoff_percent = 88.00–92.00%</code> (med automatiskt 16-kanals anti-ghosting &amp; 5-finger-lås). <code>i2i_denoise</code> stegar med <b>0.01</b> (<code>0.70–0.78</code> = balanserad fotorealism &amp; dubbelriktat rem-/glip-lås).</div>
-          <div>• <b style="color:#38bdf8;">🛡️ 100% Nod-Auktoritet för content_rating_mode &amp; subject_1_age i [02] &amp; [06]</b>: <code>Uncensored Artistic / Action</code> bevarar mörk fantasy, stridsaction, rustningsklyfta och höftskynke med glipor men blockerar automatiskt oönskade explicita NSFW-ord.</div>
-          <div>• <b style="color:#22d3ee;">🎥 3-Axlad Regissör (Backward Track &amp; Outro Track ➔ Follow) ([02], [06], [07])</b> &amp; <b style="color:#f0abfc;">💎 PRISM Latent Spectral Lock i [07]</b>.</div>
+          <div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v47–v49 SLOT [5] HÄNDELSE➔PROMPT, TIMED ENTRY, 3D POSE-BRIDGE &amp; SCENKLIPP</b></div>
+          <div>• <b style="color:#facc15;">🎯 Slot [5] Lägesval i EZ [13]</b>: Sätt <code>I2I/I2V</code> i <b>[01]</b> + karaktär i <code>Slot [1]</code>. Välj <code>VLM_Action_And_Event_To_Prompt_Only</code> (100 % blind VLM-händelse, <b>0 % pixelblödning</b>), <code>Hybrid_VLM_Event_Prompt</code> (mjuk <code>0.22x</code> puls) eller <code>Latent_3DVAE_Motion_Capture</code> (<code>0.55–0.75</code> + <code>Adaptive State-Shift VL Lock</code>).</div>
+          <div>• <b style="color:#f0abfc;">⏱️ Tidsstyrd Infasning (<code>slot5_timeline_entry_sec</code>)</b>: <code>0.0s</code> = start direkt. <code>10.0s</code> = karaktären sjunger/pratar normalt i <code>0–10s</code> (Suno <b>[12]</b> / <b>[02]</b>) och fasar mjukt in <code>Slot [5]</code>-händelsen vid <code>Shot 3</code> utan hårda klipp!</div>
+          <div>• <b style="color:#22d3ee;">🦴 3D Pose-Bridge &amp; Universell Ytfysik (v49)</b>: Överbryggar automatiskt stående ➔ liggande/alla fyra/knästående/lutande med <b>Center-of-Mass Framing Follow</b>. Skriver du en möbel i <b>[02]</b> används den; annars används synlig vägg/bil/räcke i <code>Slot [1]</code> eller ren golv-biomekanik (<b>0 hallucinerade möbler</b>!).</div>
+          <div>• <b style="color:#fbbf24;">🧼 v40 5s Klipp-Isolering &amp; v41 Ren VAE i [04]</b>: <code>handoff_percent = 56–62%</code>, <code>stage3_handoff_percent = 88–92%</code>, <code>i2i_denoise = 0.70–0.78</code>.</div>
+        </div>`,
+        omniref: `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE (v49 3D POSE-BRIDGE), v45 EZ [01] AUKTORITET &amp; EZ [14] SWITCHBOARD</b></div>
+          <div>• <b style="color:#34d399;">🎯 v45 Strikt EZ [01] generation_mode-Auktoritet</b>: <code>T2I (Empty Canvas)</code> i <b>[01]</b> blockerar alla referenser oavsett körordning; <code>I2I/I2V</code> + Suno MV (<code>Auto</code>) bevarar <code>source_image</code> i <b>[01]</b> och <b>[13]</b>.</div>
+          <div>• <b>🧼 Ren Referenssignal (v41) + Slot [5] Timed Entry (v49)</b>: <code>Slot [1]–[5]</code> skickas 100 % knivskarpa med <code>slot5_timeline_entry_sec</code>, <code>cross_slot_pose_divergence</code> och <b>EZ [14] Switchboard</b>.</div>
         </div>`,
         basics: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#38bdf8;">🎓 7. BASICS — COMFYUI, MODELLTYPER, LORA/DORA & PRISM MODEL FOUNDRY</b></div>
-          <div>• <b>🏛️ EZ Model Foundry & LoRA Lab (i DevOps Studio)</b>: 5 stationer för Dataset-kureringsflöde, LoRA/DoRA-träning, <b>Gold Epoch</b> via PRISM Effective Rank Entropy &amp; Condition Number, <b>PRISM SVD Tail Denoising</b> samt <b>PRISM Orthogonal SVD Merge</b> och <code>Int8 ConvRot</code> / <code>NVFP4</code>-kvantisering.</div>
-          <div>• <b>📦 python_embedded &amp; requirements.txt</b>: 3-stegs hårdvaruacceleration (<code>PyTorch cuSOLVER</code> ➔ <code>SciPy/NumPy LAPACK gesdd</code> ➔ <code>Pure-Python Gram-Schmidt</code>) med automatisk synk av <code>scipy>=1.11.0</code>, <code>numpy>=1.26.0</code>, <code>safetensors>=0.4.3</code> och <code>Pillow>=10.3.0</code>.</div>
+          <div><b style="color:#38bdf8;">🎓 7. BASICS — COMFYUI, MODELLTYPER, LORA/DORA &amp; PRISM MODEL FOUNDRY</b></div>
+          <div>• <b>🏛️ EZ Model Foundry &amp; LoRA Lab (i DevOps Studio)</b>: 5 stationer för Dataset, LoRA/DoRA-träning, <b>Gold Epoch</b>, <code>I64</code> Alpha + Zero-Up Kaiming Guard, automatisk rensning av ensidiga H3-ljudnycklar på visuella merges samt <b>PRISM Orthogonal SVD Merge</b> och <code>Int8 ConvRot</code> / <code>NVFP4</code>.</div>
+        </div>`,
+        prism_recipes: `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div><b style="color:#fbbf24;">🧬 8. DE 9 PRISM MERGE-RECEPTEN (<code>ez_h3_01–09</code>) &amp; LJUD/RÖRELSEREGLER</b></div>
+          <div>• <b>🛡️ Local-Priority &amp; Rå vs Inbakad PRISM/Turbo</b>: <code>remote_hub_mode = local_priority</code> skyddar lokala val i <b>[03]/[05]</b>. Kör <code>ez_h3_06</code> Turbo <code>ON</code> på rå UNet och sänk LoRA-vikter med 25–30 % (<code>Turbo = OFF</code>) på inbakade PRISM/Turbo-UNets. Håll <code>Audio = 0.00</code> på visuella merges (<code>01–04, 07–09</code>).</div>
         </div>`,
         customLabel: "📝 Egna Projekt-Anteckningar (Synkas direkt med nodens custom_notes):"
     },
     EN: {
-        title: "📝 EZ [11] STUDIO NOTES, HOW-TO & MODEL HANDBOOK ([01]➔[13])",
+        title: "📝 EZ [11] STUDIO NOTES, HOW-TO & MODEL HANDBOOK ([01]➔[14])",
         openWindowBtn: "🗖 OPEN HANDBOOK WINDOW",
-        tabs: { all: "📚 All", howto: "🗺️ How-To & [13]", suno: "🎵 Suno & ASR [12]", models: "💎 PRISM & Models", upscale: "🚀 Lanczos & 4x/1x", tips: "🎥 Tuning & Camera", basics: "🎓 Basics & Foundry", custom: "📝 Scratchpad" },
+        tabs: { all: "📚 All", howto: "1. Flow [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM & Models", prism_recipes: "8. PRISM Recipes", upscale: "4. Upscale [08]", tips: "5. Tips & Tricks", omniref: "6. Omni [13/14]", basics: "7. Basics & Foundry", changelog: "10. Changelog", custom: "📝 Scratchpad" },
         howto: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#22d3ee;">🗺️ 1. CHRONOLOGICAL WIRING GUIDE ([01] ➔ [13]) & RESOLUTION ROUTING IN [06]</b></div>
-          <div>• <b>1-Click Auto-Wire (All 13 Nodes)</b>: Right-click any EZ node ➔ <code>⚡ Auto-Build & Wire Full EZ Cinematrix Pipeline (1-Click)</code> (wires <code>[09] ➔ [10] ➔ [11] ➔ [12] ➔ [13] ➔ [01] ... ➔ [08]</code>).</div>
+          <div><b style="color:#22d3ee;">🗺️ 1. CHRONOLOGICAL WIRING GUIDE ([01] ➔ [14]), LOCAL-PRIORITY &amp; RESOLUTION IN [06]</b></div>
+          <div>• <b>1-Click Auto-Wire (All 14 Nodes)</b>: Right-click any EZ node ➔ <code>⚡ Auto-Build &amp; Wire Full EZ Cinematrix Pipeline (1-Click)</code> (wires <code>[09] ➔ [10] ➔ [11] ➔ [12] ➔ [13] ➔ [01] ... ➔ [08]</code> + <code>[14] Switchboard</code>).</div>
           <div>• <b style="color:#34d399;">📐 Resolution Wiring in [06] Video Director</b>: Wire <code>final_width ➔ video_width</code> and <code>final_height ➔ video_height</code> from <b>[01]</b> to <b>[06]</b>! (<code>base_width</code>/<code>base_height</code> go <b>only</b> to <b>[03]</b> and <b>[04]</b>).</div>
-          <div>• <b style="color:#fbbf24;">🖼️ EZ [13] Omni-Reference Load Image & Control Studio (4 Images in 1 Node)</b>:<br/>
-            — <b>Slot 1 (Master Composition)</b>, <b>Slot 2 (Person / Face-ID)</b>, <b>Slot 3 (Clothing / Garment)</b>, <b>Slot 4 (Background / Environment)</b>.</div>
+          <div>• <b style="color:#fbbf24;">🛡️ Local-First LoRA Shield ([03] &amp; [05])</b>: <code>remote_hub_mode = local_priority</code> guarantees local selections in <b>[03]/[05]</b> always win per slot over <b>[10]</b>.</div>
         </div>`,
         suno: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MUSIC VIDEO, BYPASS, WHISPER ASR & VISUAL STYLE PRIORITY</b></div>
-          <div>• <b>🔇 True Bypass in [12]</b>: Select <code>Bypass / Off (Standard Video)</code> (or press <code>Ctrl+B</code>) to unconditionally disable Suno even if a URL remains in the text field.</div>
-          <div>• <b>🎨 Reference Images & style_target Have 100% Priority</b>: <code>song_style_tags</code> in <b>[12]</b> never overrides your reference images from <b>[13]/[01]</b> or <code>style_target</code> in <b>[02] Timeline Compiler</b>.</div>
-          <div>• <b>🔗 Suno Link (v3–v5.5) & Whisper ASR</b>: Paste any <code>suno.com/s/...</code> link for 48 kHz Stereo Master download + local Whisper speech transcription.</div>
+          <div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV, 1-CLICK LYRICS➔MV STORYBOARD (➔ [02]), v44 1-PASS LIP-SYNC &amp; BYPASS</b></div>
+          <div>• <b style="color:#34d399;">👄 v44 Uninterrupted 1-Pass Lip-Sync &amp; Mouth Rest</b>: Vocals, dialogue (<code>Spoken_Word</code>), and <code>Slot [5]</code> video audio run on a 1-pass phase-locked Joint AV trajectory (<code>audio_noise_mask = 0.0</code>) with natural closed-mouth rest in silence.</div>
+          <div>• <b style="color:#34d399;">🎬 1-Click Music Video Prompt (<code>🎬 Build MV Prompt ➔ [02]</code>, v42/v45)</b>: Select <code>🎬 Story-MV</code> or <code>🎤 Scene-MV</code> in <b>[12]</b> — builds a visual storyboard free of TTS/karaoke bleed while honoring <b>[01]</b> <code>generation_mode</code> and active references in <b>[01]</b> &amp; <b>[13]</b>.</div>
+          <div>• <b>🔇 Strict 0% Leak Bypass (v40)</b>: <code>Bypass / Off</code>, <code>Ctrl+B</code>, or <code>Switchboard [14]</code> unconditionally isolates Suno caches.</div>
         </div>`,
         models: `<div style="display:flex;flex-direction:column;gap:6px;">
           <div><b style="color:#fbbf24;">💎 3. PRISM ORTHOGONAL SVD, MODELS, VAE, CLIP, LORAS &amp; HUGGINGFACE ([03]–[10])</b></div>
           <div>• <b style="color:#34d399;">📦 Official HuggingFace Vault (MiniMax H3)</b>: <a href="https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main</a> (LoRAs: <a href="https://huggingface.co/DeepBeepMeep/MiniMax-H3/tree/main/loras" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;">/loras</a>).</div>
-          <div>• <b style="color:#22d3ee;">🏛️ Top Video UNets (16 GB+)</b>: <b>#1 Realism/NSFW (Baked Turbo=OFF)</b>: <code>10Eros_Max_SingularityV2_PRISM2_PikaFlex_0.85_int8HQ.safetensors</code> | <b>#2 Blackwell NVFP4 (13.8 GB, Baked Turbo=OFF)</b>: <code>FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors</code> | <b>#3 Non-Turbo (Turbo LoRA=ON)</b>: <code>h3ErosMax_beta5_3185154.safetensors</code> | <b>Ref2VA</b>: <code>dasiwa_ref2va_v5xs</code> / <code>Minimax-h3_Singularity_ref2va_v2_pruned_int8_convrot.safetensors</code>.</div>
-          <div>• <b style="color:#facc15;">🧩 Best CLIP, Video VAE &amp; Audio VAE in [05]</b>: <b>CLIP (<code>minimax</code>)</b> = <code>qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors</code> | <b>Video VAE (16-bit, zero contrast drift!)</b> = <code>MiniMax-H3-video_vae_fp16.safetensors</code> (<code>5.21 GB</code>, replaces <code>int8_convrot</code>!) | <b>Audio VAE</b> = <code>MiniMax-H3-audio_vae_fp32.safetensors</code> (<code>605 MB</code>).</div>
-          <div>• <b style="color:#f0abfc;">⚡ Top Video LoRAs (<code>/loras</code>)</b>: <b>#1 Best Turbo LoRA (Non-Turbo UNets only)</b> = <code>minimax_h3_dmad_8step_full_critic_lora_bf16.safetensors</code> (<code>1.38 GB</code>) | <b>#2 Sharpness/Micro-Detail (all UNets @ 0.20–0.30)</b> = <code>minimax_h3_lms_v1.0_r64.safetensors</code> | <b>#3 Motion</b> = <code>H3_VBVR_Pro_attn_only.safetensors</code> (<code>0.35–0.45</code>).</div>
-          <div>• <b style="color:#38bdf8;">💎 PRISM Multi-LoRA Orthogonalization &amp; Turbo-Shield ([03], [05], [10])</b>: Projects secondary &amp; Turbo LoRAs orthogonally away from <code>Slot 1</code> + Smart Lazy-Loading (<code>0 MB extra VRAM</code> for inactive <code>FL2VA/REF2VA</code> slot).</div>
+          <div>• <b style="color:#22d3ee;">🏛️ Top Video UNets (16 GB+)</b>: <b>#1 Realism/NSFW (Baked Turbo=OFF)</b>: <code>10Eros_Max_SingularityV2_PRISM2_PikaFlex_0.85_int8HQ.safetensors</code> | <b>#2 Blackwell NVFP4 (13.8 GB)</b>: <code>FastH3-Omni-NVFP4-QAD-pruned_rank8_nvfp4.safetensors</code> | <b>#3 Non-Turbo (Turbo LoRA=ON)</b>: <code>h3ErosMax_beta5_3185154.safetensors</code> | <b>Ref2VA</b>: <code>dasiwa_ref2va_v5xs</code> / <code>10erosMaxInt8Ref2va_v11.safetensors</code>.</div>
+          <div>• <b style="color:#facc15;">🧩 Best CLIP, Video VAE &amp; Audio VAE in [05]</b>: <b>CLIP (<code>minimax</code>)</b> = <code>qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors</code> | <b>Video VAE (16-bit!)</b> = <code>MiniMax-H3-video_vae_fp16.safetensors</code> (<code>5.21 GB</code>) | <b>Audio VAE</b> = <code>MiniMax-H3-audio_vae_fp32.safetensors</code> (<code>605 MB</code>).</div>
         </div>`,
         upscale: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#f472b6;">🚀 4. EDGE-DIRECTED LANCZOS + MULTI-SCALE RESTORER, 4x➔2x SUPERSAMPLING & RIFE IFNet ([04] & [08])</b></div>
-          <div>• <b>🔬 Pass 1 (0 MB VRAM): Edge-Directed Lanczos + Multi-Scale High-Pass Restorer</b> in <b>[04]</b> &amp; <b>[08]</b> restores sub-pixel micro-details (<code>sigma=0.85/2.1</code>) with anti-halo clipping.</div>
-          <div>• <b>✨ Pass 2: 100% KeypointRCNN 6-Zone Skeletal Shield + Native RIFE v4.7/v4.9 IFNet (rife49.pth / rife47.pth)</b>.</div>
-          <div>• <b style="color:#34d399;">🏆 Best 3-Stage Master Chain in [08]</b>: <b>4x-ClearRealityV1.pth</b> (4x➔2x) + <b>1x-ITF-SkinDiffDetail-Lite-v1.pth</b> (45% blend) + <code>enable_frequency_polish = true</code>.</div>
+          <div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 TEMPORAL DIFFUSION, SAFETENSORS &gt; GGUF, PURE 4x➔2x &amp; RIFE IFNet ([08] &amp; [10])</b></div>
+          <div>• <b style="color:#34d399;">🧬 v45 Native SeedVR2 Video Upscaler in [08] (<code>models/SEEDVR2/</code>)</b>: Executes <code>seedvr2_ema_3b_fp8_e4m3fn.safetensors</code> / <code>7B</code> + mandatory <code>ema_vae_fp16.safetensors</code> in cut-isolated <code>4n+1</code> temporal batches on 24 FPS frames <b>BEFORE RIFE 2x</b>.</div>
+          <div>• <b>📥 Auto-Download &amp; Safetensors &gt; GGUF ([10] &amp; [08])</b>: Missing <code>SeedVR2</code>, <code>RIFE</code>, and LoRA weights auto-download in hardware-optimal precision; <code>.safetensors</code> strictly takes priority over <code>.gguf</code> (2-click active opt-in required for GGUF-only).</div>
+          <div>• <b>💎 100% Pure Spandrel 4x➔2x &amp; enable_frequency_polish = false Default</b> + cut-aware <code>RIFE IFNet</code> (<code>hard_cut_pair_indices</code>).</div>
         </div>`,
         tips: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#34d399;">💡 5. KREA 2 FINE-TUNING ([02]–[04]), 100% RATING &amp; AGE AUTHORITY, ANTI-GHOSTING &amp; PRISM ([07])</b></div>
-          <div>• <b style="color:#fbbf24;">🎛️ Fine-Tuning in EZ [04] (handoff_percent, stage3_handoff &amp; i2i_denoise in 0.01 steps)</b>: Set <code>handoff_percent = 56.00–62.00%</code> and <code>stage3_handoff_percent = 88.00–92.00%</code> (with 16-channel spatial alignment &amp; 5-finger anti-ghosting lock). <code>i2i_denoise</code> steps in <b>0.01</b> increments (<code>0.70–0.78</code> = balanced photorealism &amp; bidirectional strap/gap lock).</div>
-          <div>• <b style="color:#38bdf8;">🛡️ 100% Node Authority for content_rating_mode &amp; subject_1_age in [02] &amp; [06]</b>: Selecting <code>Uncensored Artistic / Action</code> preserves dark-fantasy action, cleavage, and separated loincloth straps while scrubbing unrequested explicit exposure clauses.</div>
-          <div>• <b style="color:#22d3ee;">🎥 3-Axis Director (Backward Track &amp; Outro Track ➔ Follow) ([02], [06], [07])</b> &amp; <b style="color:#f0abfc;">💎 PRISM Latent Spectral Lock in [07]</b>.</div>
+          <div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v47–v49 SLOT [5] EVENT➔PROMPT, TIMED ENTRY, 3D POSE-BRIDGE &amp; CUTS</b></div>
+          <div>• <b style="color:#facc15;">🎯 Slot [5] Focus Modes in EZ [13]</b>: Set <code>I2I/I2V</code> in <b>[01]</b> + character in <code>Slot [1]</code>. Pick <code>VLM_Action_And_Event_To_Prompt_Only</code> (100% blind VLM events, <b>0% pixel bleed</b>), <code>Hybrid_VLM_Event_Prompt</code> (<code>0.22x</code> rhythm pulse), or <code>Latent_3DVAE_Motion_Capture</code> (<code>0.55–0.75</code> + <code>Adaptive State-Shift VL Lock</code>).</div>
+          <div>• <b style="color:#f0abfc;">⏱️ Timed Action Entry (<code>slot5_timeline_entry_sec</code>)</b>: <code>0.0s</code> = immediate start; <code>10.0s</code> = normal singing/speech in <code>0–10s</code>, then smooth mid-clip phase-in at <code>Shot 3</code> without hard cuts!</div>
+          <div>• <b style="color:#22d3ee;">🦴 3D Pose-Bridge &amp; Universal Spatial Affordance (v49)</b>: Auto-bridges upright ➔ floor/all-fours/kneeling/leaning with <b>Center-of-Mass Framing Follow</b>; uses prompted props in <b>[02]</b>, visible structures in <code>Slot [1]</code>, or pure floor self-support (<b>0 hallucinated furniture</b>).</div>
+          <div>• <b style="color:#fbbf24;">🧼 v40 5s Cut Isolation &amp; v41 Pure VAE Decode in [04]</b>: <code>handoff_percent = 56–62%</code>, <code>stage3_handoff_percent = 88–92%</code>, <code>i2i_denoise = 0.70–0.78</code>.</div>
+        </div>`,
+        omniref: `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE (v49 3D POSE-BRIDGE), v45 EZ [01] AUTHORITY &amp; EZ [14] SWITCHBOARD</b></div>
+          <div>• <b style="color:#34d399;">🎯 v45 Authoritative EZ [01] generation_mode</b>: <code>T2I (Empty Canvas)</code> in <b>[01]</b> blocks all references regardless of execution order; <code>I2I/I2V</code> + Suno MV (<code>Auto</code>) preserves <code>source_image</code> across <b>[01]</b> and <b>[13]</b>.</div>
+          <div>• <b>🧼 Pure Signal (v41) + Slot [5] Timed Entry (v49)</b>: All <code>Slot [1]–[5]</code> tensors pass 100% crisp with <code>slot5_timeline_entry_sec</code>, <code>cross_slot_pose_divergence</code>, and <b>EZ [14] Switchboard</b>.</div>
         </div>`,
         basics: `<div style="display:flex;flex-direction:column;gap:6px;">
-          <div><b style="color:#38bdf8;">🎓 7. BASICS — COMFYUI, MODEL TYPES, LORA/DORA & PRISM MODEL FOUNDRY</b></div>
-          <div>• <b>🏛️ EZ Model Foundry & LoRA Lab (in DevOps Studio)</b>: 5 stations for Dataset Curation, LoRA/DoRA Training, <b>Gold Epoch</b> selection via PRISM Effective Rank Entropy &amp; Condition Number, <b>PRISM SVD Tail Denoising</b>, and <b>PRISM Orthogonal SVD Merge</b> + <code>Int8 ConvRot</code> / <code>NVFP4</code> quantization.</div>
-          <div>• <b>📦 python_embedded &amp; requirements.txt</b>: 3-tier hardware acceleration (<code>PyTorch cuSOLVER</code> ➔ <code>SciPy/NumPy LAPACK gesdd</code> ➔ <code>Pure-Python Gram-Schmidt</code>) synced with <code>scipy>=1.11.0</code>, <code>numpy>=1.26.0</code>, <code>safetensors>=0.4.3</code>, and <code>Pillow>=10.3.0</code>.</div>
+          <div><b style="color:#38bdf8;">🎓 7. BASICS — COMFYUI, MODEL TYPES, LORA/DORA &amp; PRISM MODEL FOUNDRY</b></div>
+          <div>• <b>🏛️ EZ Model Foundry &amp; LoRA Lab (in DevOps Studio)</b>: 5 stations for Dataset Curation, LoRA/DoRA Training, <b>Gold Epoch</b>, <code>I64</code> Alpha + Zero-Up Kaiming Guard, orphan H3 audio-key stripping, and <b>PRISM Orthogonal SVD Merge</b>.</div>
+        </div>`,
+        prism_recipes: `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div><b style="color:#fbbf24;">🧬 8. THE 9 PRISM MERGE RECIPES (<code>ez_h3_01–09</code>) &amp; AUDIO/MOTION RULES</b></div>
+          <div>• <b>🛡️ Local-Priority &amp; Raw vs Baked PRISM/Turbo</b>: <code>remote_hub_mode = local_priority</code> protects local slot choices in <b>[03]/[05]</b>. Run <code>ez_h3_06</code> Turbo <code>ON</code> on raw UNets and reduce LoRA weights by 25–30% (<code>Turbo = OFF</code>) on baked PRISM/Turbo UNets. Keep <code>Audio = 0.00</code> on visual merges (<code>01–04, 07–09</code>).</div>
         </div>`,
         customLabel: "📝 Custom Project Scratchpad (Synced live with custom_notes widget):"
     },
     JA: {
-        title: "📝 EZ [11] スタジオノート・操作ガイド & モデルハンドブック ([01]➔[13])",
+        title: "📝 EZ [11] スタジオノート・操作ガイド & モデルハンドブック ([01]➔[14])",
         openWindowBtn: "🗖 ハンドブックウィンドウを開く",
-        tabs: { all: "📚 すべて", howto: "🗺️ 配線 & [13]", suno: "🎵 Suno & 音声 [12]", models: "💎 PRISM & LoRA", upscale: "🚀 Lanczos & 超解像", tips: "🎥 Krea2微調整 & カメラ", basics: "🎓 基礎 & Foundry", custom: "📝 メモ" },
-        howto: `<div><b style="color:#22d3ee;">🗺️ 1. 配線ガイド & 解像度ルーティング ([01] ➔ [13])</b><br/>• <b>[01]</b> の <code>final_width/final_height</code> を <b>[06]</b> の <code>video_width/video_height</code> に接続してください (<code>base_width/base_height</code> は <b>[03]</b> と <b>[04]</b> のみ)。</div>`,
-        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNOミュージックビデオ・BYPASS & WHISPER音声認識</b><br/>• <code>Bypass / Off</code> を選択するとSunoを完全にバイパスします。</div>`,
-        models: `<div><b style="color:#fbbf24;">💎 3. PRISM 直交SVD・TURBO-SHIELD & MINIMAX H3</b><br/>• <b>[03]</b> と <b>[05]</b> でサブLoRAおよびTurbo LoRAをメインLoRAと直交投影し、肌の毛穴と顔立ちを100%保護します。</div>`,
-        upscale: `<div><b style="color:#f472b6;">🚀 4. エッジ指向LANCZOS・4x➔2x超解像 & RIFE IFNet ([04] & [08])</b><br/>• <b>推奨構成</b>: <code>4x-ClearRealityV1.pth</code> + <code>1x-ITF-SkinDiffDetail-Lite-v1.pth</code> + <code>enable_frequency_polish = true</code>。</div>`,
-        tips: `<div><b style="color:#34d399;">💡 5. KREA 2 微調整 ([02]–[04])・100%モード/年齢権限・ゴースト防止 &amp; PRISM ([07])</b><br/>• <b>[04]</b> の <code>handoff_percent</code> (<code>56.00〜62.00%</code>)、<code>stage3_handoff_percent</code> (<code>88.00〜92.00%</code>)、<code>i2i_denoise</code> (<code>0.70〜0.78</code>) はすべて <b>0.01刻み</b> で微調整可能。16チャンネル空間アライメントにより二重輪郭のゴーストや6本指の破綻を防止します。</div>`,
-        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS & PRISM MODEL FOUNDRY</b><br/>• DevOps Studio内のPRISM SVD Model Foundry &amp; LoRA Lab (<code>python_embedded</code> 自動同期)。</div>`,
+        tabs: { all: "📚 すべて", howto: "1. 配線 [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM & LoRA", prism_recipes: "8. PRISMレシピ", upscale: "4. SeedVR2 & 超解像", tips: "5. カット & カメラ", omniref: "6. Omni [13/14]", basics: "7. 基礎 & Foundry", changelog: "10. 更新履歴", custom: "📝 メモ" },
+        howto: `<div><b style="color:#22d3ee;">🗺️ 1. 配線ガイド &amp; 解像度ルーティング ([01] ➔ [14])</b><br/>• <b>[01]</b> の <code>final_width/final_height</code> を <b>[06]</b> の <code>video_width/video_height</code> に接続してください (<code>base_width/base_height</code> は <b>[03]</b> と <b>[04]</b> のみ)。</div>`,
+        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV・v44 1パスリップシンク &amp; 完全バイパス</b><br/>• <code>🎬 MVプロンプト作成 ➔ [02]</code> で歌詞からMVプロンプトを生成 (<code>[01]</code>/<code>[13]</code> 参照キャラ保護・1パスリップシンク)。<code>Bypass / Off</code> でSunoを100%遮断します。</div>`,
+        models: `<div><b style="color:#fbbf24;">💎 3. PRISM 直交SVD・TURBO-SHIELD &amp; MINIMAX H3</b><br/>• <b>[03]</b> と <b>[05]</b> でサブLoRAおよびTurbo LoRAをメインLoRAと直交投影し、肌の毛穴と顔立ちを100%保護します。</div>`,
+        upscale: `<div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 時間軸拡散超解像・Safetensors &gt; GGUF &amp; RIFE ([08] &amp; [10])</b><br/>• <b>SeedVR2</b> (<code>seedvr2_ema_3b_fp8</code> + <code>ema_vae_fp16</code>) を <code>4n+1</code> バッチで RIFE 2x の前に実行。<code>.safetensors</code> 最優先自動DL + <code>enable_frequency_polish = false</code> 既定。</div>`,
+        tips: `<div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v49 Slot [5] 行動抽出・時間指定 (<code>slot5_timeline_entry_sec</code>)・3Dポーズブリッジ &amp; v40</b><br/>• <b>[13]</b> で <code>VLM_Action_And_Event_To_Prompt_Only</code> (ピクセル混入ゼロ) や <code>slot5_timeline_entry_sec</code> (途中開始)・3D姿勢ブリッジ・家具ハルシネーションなしの床面/壁面アフォーダンス物理を制御。</div>`,
+        omniref: `<div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE・v45 EZ [01] モード優先権 &amp; [14]</b><br/>• <b>[01]</b> の <code>T2I</code> vs <code>I2I/I2V</code> が完全優先され、<code>Slot [1]–[5]</code> を無劣化転送します。</div>`,
+        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS &amp; PRISM MODEL FOUNDRY</b><br/>• DevOps Studio内のPRISM SVD Model Foundry &amp; LoRA Lab (<code>python_embedded</code> 自動同期)。</div>`,
+        prism_recipes: `<div><b style="color:#fbbf24;">🧬 8. 9種のPRISM直交SVDレシピ (<code>ez_h3_01–09</code>)</b><br/>• 非Turbo生UNetでは <code>ez_h3_06</code> Turbo <code>ON</code>、内蔵PRISM/Turbo UNetではLoRA重みを25–30%低減 (<code>Turbo = OFF</code>)。視覚専用マージ (<code>01–04, 07–09</code>) は <code>Audio = 0.00</code> を維持します。</div>`,
         customLabel: "📝 カスタムプロジェクトメモ (custom_notes とリアルタイム同期):"
     },
     ES: {
-        title: "📝 EZ [11] NOTAS DE ESTUDIO, GUÍA HOW-TO Y MODELOS ([01]➔[13])",
+        title: "📝 EZ [11] NOTAS DE ESTUDIO, GUÍA HOW-TO Y MODELOS ([01]➔[14])",
         openWindowBtn: "🗖 ABRIR MANUAL",
-        tabs: { all: "📚 Todo", howto: "🗺️ How-To", suno: "🎵 Suno y Voz [12]", models: "💎 PRISM y LoRA", upscale: "🚀 Lanczos y 4x/1x", tips: "🎥 Ajuste y Cámara", basics: "🎓 Basics y Foundry", custom: "📝 Notas" },
-        howto: `<div><b style="color:#22d3ee;">🗺️ 1. GUÍA DE CONEXIÓN Y RESOLUCIÓN ([01] ➔ [13])</b><br/>• Conecta <code>final_width/final_height</code> de <b>[01]</b> a <code>video_width/video_height</code> en <b>[06]</b> (<code>base_width/base_height</code> solo van a <b>[03]</b> y <b>[04]</b>).</div>`,
-        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MUSIC VIDEO, BYPASS Y WHISPER ASR</b><br/>• Selecciona <code>Bypass / Off</code> para desactivar Suno por completo.</div>`,
+        tabs: { all: "📚 Todo", howto: "1. Flujo [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM y LoRA", prism_recipes: "8. Recetas PRISM", upscale: "4. SeedVR2 y 4x", tips: "5. Tips & Tricks", omniref: "6. Omni [13/14]", basics: "7. Basics y Foundry", changelog: "10. Changelog", custom: "📝 Notas" },
+        howto: `<div><b style="color:#22d3ee;">🗺️ 1. GUÍA DE CONEXIÓN Y RESOLUCIÓN ([01] ➔ [14])</b><br/>• Conecta <code>final_width/final_height</code> de <b>[01]</b> a <code>video_width/video_height</code> en <b>[06]</b> (<code>base_width/base_height</code> solo van a <b>[03]</b> y <b>[04]</b>).</div>`,
+        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV, v44 LIP-SYNC 1-PASE Y BYPASS</b><br/>• <code>🎬 Crear Prompt MV ➔ [02]</code> convierte letras en storyboard preservando referencias <b>[01]</b>/<b>[13]</b> y lip-sync de 1 pase. <code>Bypass / Off</code> aísla Suno al 100%.</div>`,
         models: `<div><b style="color:#fbbf24;">💎 3. PRISM ORTOGONAL SVD, TURBO-SHIELD Y MINIMAX H3</b><br/>• Proyecta los LoRAs secundarios y los Turbo-LoRAs ortogonalmente lejos del LoRA principal en <b>[03]</b> y <b>[05]</b>.</div>`,
-        upscale: `<div><b style="color:#f472b6;">🚀 4. LANCZOS DIRIGIDO POR BORDES, 4x➔2x, 1x PIEL Y RIFE IFNet ([04] & [08])</b><br/>• <b>Recomendado</b>: <code>4x-ClearRealityV1.pth</code> + <code>1x-ITF-SkinDiffDetail-Lite-v1.pth</code> + <code>enable_frequency_polish = true</code>.</div>`,
-        tips: `<div><b style="color:#34d399;">💡 5. AJUSTE FINO KREA 2 ([02]–[04]), EDAD, CÁMARA Y PRISM ([07])</b><br/>• En <b>[04]</b> usa <code>handoff_percent = 58.0–65.0%</code> y ajusta <code>i2i_denoise</code> en pasos de <b>0.01</b> (<code>0.70–0.78</code> equilibra fotorrealismo y bloqueo de 5 dedos).</div>`,
-        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS Y PRISM MODEL FOUNDRY</b><br/>• Laboratorio PRISM SVD en DevOps Studio con sincronización en <code>python_embedded</code> (<code>scipy</code>, <code>numpy</code>, <code>safetensors</code>).</div>`,
+        upscale: `<div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 DIFUSIÓN TEMPORAL, SAFETENSORS &gt; GGUF Y RIFE ([08] &amp; [10])</b><br/>• <b>SeedVR2</b> (<code>seedvr2_ema_3b_fp8</code> + <code>ema_vae_fp16</code>) en lotes <code>4n+1</code> antes de RIFE 2x + auto-descarga priorizando <code>.safetensors</code> + <code>enable_frequency_polish = false</code> por defecto.</div>`,
+        tips: `<div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v49 Slot [5] Evento➔Prompt, <code>slot5_timeline_entry_sec</code>, Puente 3D y Cortes</b><br/>• Usa <code>VLM_Action_And_Event_To_Prompt_Only</code> (0% sangrado latente), entrada temporizada y puente 3D automático con física universal de superficies (0 muebles alucinados).</div>`,
+        omniref: `<div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE, v45 AUTORIDAD [01] Y [14]</b><br/>• <code>T2I</code> vs <code>I2I/I2V</code> en <b>[01]</b> es 100% soberano; <code>Slot [1]–[5]</code> pasan sin alteración sintética.</div>`,
+        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS Y PRISM MODEL FOUNDRY</b><br/>• Laboratorio PRISM SVD en DevOps Studio con sincronización en <code>python_embedded</code>.</div>`,
+        prism_recipes: `<div><b style="color:#fbbf24;">🧬 8. LAS 9 RECETAS PRISM SVD (<code>ez_h3_01–09</code>)</b><br/>• En UNets crudos usa <code>ez_h3_06</code> Turbo <code>ON</code>; en UNets PRISM/Turbo integrados reduce los pesos un 25–30% (<code>Turbo = OFF</code>) y mantén <code>Audio = 0.00</code> en mezclas visuales (<code>01–04, 07–09</code>).</div>`,
         customLabel: "📝 Notas del Proyecto (Sincronizadas con custom_notes):"
     },
     DE: {
-        title: "📝 EZ [11] STUDIO-NOTIZEN, HOW-TO & MODELL-HANDBUCH ([01]➔[13])",
+        title: "📝 EZ [11] STUDIO-NOTIZEN, HOW-TO & MODELL-HANDBUCH ([01]➔[14])",
         openWindowBtn: "🗖 HANDBUCH ÖFFNEN",
-        tabs: { all: "📚 Alle", howto: "🗺️ How-To", suno: "🎵 Suno & Sprache [12]", models: "💎 PRISM & LoRA", upscale: "🚀 Lanczos & 4x/1x", tips: "🎥 Tuning & Kamera", basics: "🎓 Basics & Foundry", custom: "📝 Notizen" },
-        howto: `<div><b style="color:#22d3ee;">🗺️ 1. VERKABELUNGSGUIDE & AUFLÖSUNG ([01] ➔ [13])</b><br/>• <code>final_width/final_height</code> aus <b>[01]</b> mit <code>video_width/video_height</code> in <b>[06]</b> verbinden (<code>base_width/base_height</code> nur an <b>[03]</b> und <b>[04]</b>).</div>`,
-        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MUSIC VIDEO, BYPASS & WHISPER ASR</b><br/>• <code>Bypass / Off</code> deaktiviert Suno vollständig.</div>`,
-        models: `<div><b style="color:#fbbf24;">💎 3. PRISM ORTHOGONALE SVD, TURBO-SHIELD & MINIMAX H3</b><br/>• Projiziert sekundäre LoRAs und Turbo-LoRAs orthogonal weg vom Haupt-LoRA in <b>[03]</b> und <b>[05]</b>.</div>`,
-        upscale: `<div><b style="color:#f472b6;">🚀 4. KANTENGESTEUERTER LANCZOS, 4x➔2x, 1x HAUT & ECHTES RIFE IFNet ([04] & [08])</b><br/>• <b>Empfohlen</b>: <code>4x-ClearRealityV1.pth</code> + <code>1x-ITF-SkinDiffDetail-Lite-v1.pth</code> + <code>enable_frequency_polish = true</code>.</div>`,
-        tips: `<div><b style="color:#34d399;">💡 5. KREA 2 FEINABSTIMMUNG ([02]–[04]), ALTER, KAMERA &amp; PRISM ([07])</b><br/>• Nutze in <b>[04]</b> <code>handoff_percent = 58.0–65.0%</code> und <code>i2i_denoise</code> in <b>0.01-Schritten</b> (<code>0.70–0.78</code> für Fotorealismus &amp; 5-Finger-Schutz).</div>`,
-        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS & PRISM MODEL FOUNDRY</b><br/>• PRISM SVD Model Foundry &amp; LoRA Lab mit automatischer <code>python_embedded</code> Synchronisierung (<code>scipy</code>, <code>numpy</code>, <code>safetensors</code>).</div>`,
+        tabs: { all: "📚 Alle", howto: "1. Flow [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM & LoRA", prism_recipes: "8. PRISM-Rezepte", upscale: "4. SeedVR2 & 4x", tips: "5. Tips & Tricks", omniref: "6. Omni [13/14]", basics: "7. Basics & Foundry", changelog: "10. Changelog", custom: "📝 Notizen" },
+        howto: `<div><b style="color:#22d3ee;">🗺️ 1. VERKABELUNGSGUIDE &amp; AUFLÖSUNG ([01] ➔ [14])</b><br/>• <code>final_width/final_height</code> aus <b>[01]</b> mit <code>video_width/video_height</code> in <b>[06]</b> verbinden (<code>base_width/base_height</code> nur an <b>[03]</b> und <b>[04]</b>).</div>`,
+        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV, v44 1-PASS LIP-SYNC &amp; BYPASS</b><br/>• <code>🎬 MV-Prompt erstellen ➔ [02]</code> erstellt Storyboards mit 1-Pass Lip-Sync und <b>[01]</b>/<b>[13]</b> Referenzschutz. <code>Bypass / Off</code> deaktiviert Suno zu 100%.</div>`,
+        models: `<div><b style="color:#fbbf24;">💎 3. PRISM ORTHOGONALE SVD, TURBO-SHIELD &amp; MINIMAX H3</b><br/>• Projiziert sekundäre LoRAs und Turbo-LoRAs orthogonal weg vom Haupt-LoRA in <b>[03]</b> und <b>[05]</b>.</div>`,
+        upscale: `<div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 TEMPORAL-UPSCALE, SAFETENSORS &gt; GGUF &amp; RIFE ([08] &amp; [10])</b><br/>• <b>SeedVR2</b> (<code>seedvr2_ema_3b_fp8</code> + <code>ema_vae_fp16</code>) in <code>4n+1</code>-Batches vor RIFE 2x + Auto-Download mit <code>.safetensors</code>-Priorität + <code>enable_frequency_polish = false</code> Standard.</div>`,
+        tips: `<div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v49 Slot [5] Event➔Prompt, <code>slot5_timeline_entry_sec</code>, 3D Pose-Bridge &amp; Schnitte</b><br/>• Nutze <code>VLM_Action_And_Event_To_Prompt_Only</code> (0% Latent-Bleed), zeitgesteuerten Einstieg und automatische 3D-Pose-Bridge ohne halluzinierte Möbel.</div>`,
+        omniref: `<div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE, v45 [01] AUTORITÄT &amp; [14]</b><br/>• Strikte <code>T2I</code> vs <code>I2I/I2V</code> Autorität in <b>[01]</b> und 100% unverfälschte <code>Slot [1]–[5]</code> Übergabe.</div>`,
+        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS &amp; PRISM MODEL FOUNDRY</b><br/>• PRISM SVD Model Foundry &amp; LoRA Lab mit automatischer <code>python_embedded</code> Synchronisierung.</div>`,
+        prism_recipes: `<div><b style="color:#fbbf24;">🧬 8. DIE 9 PRISM-SVD-REZEPTE (<code>ez_h3_01–09</code>)</b><br/>• Auf Raw-UNets <code>ez_h3_06</code> Turbo <code>ON</code> nutzen; auf integrierten PRISM/Turbo-UNets LoRA-Gewichte um 25–30% senken (<code>Turbo = OFF</code>) und <code>Audio = 0.00</code> bei visuellen Merges (<code>01–04, 07–09</code>) halten.</div>`,
         customLabel: "📝 Eigene Projektnotizen (Live synchronisiert mit custom_notes):"
     },
     FR: {
-        title: "📝 EZ [11] NOTES STUDIO, GUIDE HOW-TO & MODÈLES ([01]➔[13])",
+        title: "📝 EZ [11] NOTES STUDIO, GUIDE HOW-TO & MODÈLES ([01]➔[14])",
         openWindowBtn: "🗖 OUVRIR LE MANUEL",
-        tabs: { all: "📚 Tout", howto: "🗺️ How-To", suno: "🎵 Suno & Voix [12]", models: "💎 PRISM & LoRA", upscale: "🚀 Lanczos & 4x/1x", tips: "🎥 Réglage & Caméra", basics: "🎓 Basics & Foundry", custom: "📝 Notes" },
-        howto: `<div><b style="color:#22d3ee;">🗺️ 1. GUIDE DE CÂBLAGE & RÉSOLUTION ([01] ➔ [13])</b><br/>• Connectez <code>final_width/final_height</code> de <b>[01]</b> à <code>video_width/video_height</code> sur <b>[06]</b> (<code>base_width/base_height</code> uniquement sur <b>[03]</b> et <b>[04]</b>).</div>`,
-        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MUSIC VIDEO, BYPASS & WHISPER ASR</b><br/>• <code>Bypass / Off</code> désactive Suno.</div>`,
-        models: `<div><b style="color:#fbbf24;">💎 3. SVD ORTHOGONALE PRISM, TURBO-SHIELD & MINIMAX H3</b><br/>• Projette les LoRAs secondaires et les Turbo-LoRAs orthogonalement au LoRA principal dans <b>[03]</b> et <b>[05]</b>.</div>`,
-        upscale: `<div><b style="color:#f472b6;">🚀 4. LANCZOS DIRIGÉ PAR LES BORDS, 4x➔2x, 1x PEAU & RIFE IFNet ([04] & [08])</b><br/>• <b>Recommandé</b>: <code>4x-ClearRealityV1.pth</code> + <code>1x-ITF-SkinDiffDetail-Lite-v1.pth</code> + <code>enable_frequency_polish = true</code>.</div>`,
-        tips: `<div><b style="color:#34d399;">💡 5. RÉGLAGE FIN KREA 2 ([02]–[04]), ÂGE, CAMÉRA &amp; PRISM ([07])</b><br/>• Dans <b>[04]</b>, réglez <code>handoff_percent = 58.0–65.0%</code> et <code>i2i_denoise</code> par pas de <b>0.01</b> (<code>0.70–0.78</code> pour photoréalisme et protection à 5 doigts).</div>`,
-        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS & PRISM MODEL FOUNDRY</b><br/>• Laboratoire PRISM SVD dans DevOps Studio avec synchronisation <code>python_embedded</code> (<code>scipy</code>, <code>numpy</code>, <code>safetensors</code>).</div>`,
+        tabs: { all: "📚 Tout", howto: "1. Flux [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM & LoRA", prism_recipes: "8. Recettes PRISM", upscale: "4. SeedVR2 & 4x", tips: "5. Tips & Tricks", omniref: "6. Omni [13/14]", basics: "7. Basics & Foundry", changelog: "10. Changelog", custom: "📝 Notes" },
+        howto: `<div><b style="color:#22d3ee;">🗺️ 1. GUIDE DE CÂBLAGE &amp; RÉSOLUTION ([01] ➔ [14])</b><br/>• Connectez <code>final_width/final_height</code> de <b>[01]</b> à <code>video_width/video_height</code> sur <b>[06]</b> (<code>base_width/base_height</code> uniquement sur <b>[03]</b> et <b>[04]</b>).</div>`,
+        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO MV, v44 LIP-SYNC 1-PASSE &amp; BYPASS</b><br/>• <code>🎬 Créer Prompt MV ➔ [02]</code> génère un storyboard avec lip-sync 1-passe et protection des références <b>[01]</b>/<b>[13]</b>. <code>Bypass / Off</code> isole Suno à 100%.</div>`,
+        models: `<div><b style="color:#fbbf24;">💎 3. SVD ORTHOGONALE PRISM, TURBO-SHIELD &amp; MINIMAX H3</b><br/>• Projette les LoRAs secondaires et les Turbo-LoRAs orthogonalement au LoRA principal dans <b>[03]</b> et <b>[05]</b>.</div>`,
+        upscale: `<div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 DIFFUSION TEMPORELLE, SAFETENSORS &gt; GGUF &amp; RIFE ([08] &amp; [10])</b><br/>• <b>SeedVR2</b> (<code>seedvr2_ema_3b_fp8</code> + <code>ema_vae_fp16</code>) par lots <code>4n+1</code> avant RIFE 2x + téléchargement auto priorité <code>.safetensors</code> + <code>enable_frequency_polish = false</code> par défaut.</div>`,
+        tips: `<div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS : v49 Slot [5] Action➔Prompt, <code>slot5_timeline_entry_sec</code>, Pont 3D &amp; Coupes</b><br/>• Utilisez <code>VLM_Action_And_Event_To_Prompt_Only</code> (0% fuite latente), entrée temporisée et pont cinématique 3D sans meubles hallucinés.</div>`,
+        omniref: `<div><b style="color:#fbbf24;">🖼️ 6. EZ [13] OMNI-REFERENCE, v45 AUTORITÉ [01] &amp; [14]</b><br/>• Autorité stricte <code>T2I</code> vs <code>I2I/I2V</code> dans <b>[01]</b> et transmission 100% pure des <code>Slot [1]–[5]</code>.</div>`,
+        basics: `<div><b style="color:#38bdf8;">🎓 7. BASICS &amp; PRISM MODEL FOUNDRY</b><br/>• Laboratoire PRISM SVD dans DevOps Studio avec synchronisation <code>python_embedded</code>.</div>`,
+        prism_recipes: `<div><b style="color:#fbbf24;">🧬 8. LES 9 RECETTES PRISM SVD (<code>ez_h3_01–09</code>)</b><br/>• Sur UNet brut activez <code>ez_h3_06</code> Turbo <code>ON</code> ; sur UNet PRISM/Turbo intégré réduisez les poids de 25–30% (<code>Turbo = OFF</code>) et gardez <code>Audio = 0.00</code> sur les fusions visuelles (<code>01–04, 07–09</code>).</div>`,
         customLabel: "📝 Notes du Projet (Synchronisées avec custom_notes) :"
     },
     ZH: {
-        title: "📝 EZ [11] 工作室笔记、操作指南与模型手册 ([01]➔[13])",
+        title: "📝 EZ [11] 工作室笔记、操作指南与模型手册 ([01]➔[14])",
         openWindowBtn: "🗖 打开完整手册窗口",
-        tabs: { all: "📚 全部", howto: "🗺️ 连线指南", suno: "🎵 Suno与语音 [12]", models: "💎 PRISM与LoRA", upscale: "🚀 边缘Lanczos与超分", tips: "🎥 Krea2精调与镜头", basics: "🎓 新手与Foundry", custom: "📝 笔记" },
-        howto: `<div><b style="color:#22d3ee;">🗺️ 1. 节点连线与分辨率指南 ([01] ➔ [13])</b><br/>• 将 <b>[01]</b> 的 <code>final_width/final_height</code> 连接至 <b>[06]</b> 的 <code>video_width/video_height</code> (<code>base_width/base_height</code> 仅连接至 <b>[03]</b> 与 <b>[04]</b>)。</div>`,
-        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO 音乐视频、BYPASS 与 WHISPER 语音识别</b><br/>• 选择 <code>Bypass / Off</code> 可完全旁路 Suno。</div>`,
+        tabs: { all: "📚 全部", howto: "1. 连线 [01-14]", suno: "2. Suno MV [12]", models: "3. PRISM与LoRA", prism_recipes: "8. PRISM配方", upscale: "4. SeedVR2与超分", tips: "5. 技巧与切镜", omniref: "6. Omni [13/14]", basics: "7. 新手与Foundry", changelog: "10. 更新日志", custom: "📝 笔记" },
+        howto: `<div><b style="color:#22d3ee;">🗺️ 1. 节点连线与分辨率指南 ([01] ➔ [14])</b><br/>• 将 <b>[01]</b> 的 <code>final_width/final_height</code> 连接至 <b>[06]</b> 的 <code>video_width/video_height</code> (<code>base_width/base_height</code> 仅连接至 <b>[03]</b> 与 <b>[04]</b>)。</div>`,
+        suno: `<div><b style="color:#f0abfc;">🎵 2. EZ [12] SUNO 音乐视频、v44 单通口型同步与严格旁路</b><br/>• <code>🎬 生成 MV 提示词 ➔ [02]</code> 生成视觉分镜并锁定 <b>[01]</b>/<b>[13]</b> 参考人物与单通相位锁口型同步。<code>Bypass / Off</code> 彻底旁路 Suno。</div>`,
         models: `<div><b style="color:#fbbf24;">💎 3. PRISM 正交 SVD、TURBO-SHIELD 与 MINIMAX H3</b><br/>• 在 <b>[03]</b> 与 <b>[05]</b> 中将副槽位 LoRA 与 Turbo LoRA 正交投影至主角色/解剖 LoRA 子空间之外。</div>`,
-        upscale: `<div><b style="color:#f472b6;">🚀 4. 边缘导向 LANCZOS、4x➔2x 超采样与原生 RIFE IFNet ([04] & [08])</b><br/>• <b>最佳写实组合</b>: <code>4x-ClearRealityV1.pth</code> + <code>1x-ITF-SkinDiffDetail-Lite-v1.pth</code> + <code>enable_frequency_polish = true</code>。</div>`,
-        tips: `<div><b style="color:#34d399;">💡 5. KREA 2 三阶段精调 ([02]–[04])、100%分级与年龄权威、防重影五指锁与 PRISM ([07])</b><br/>• 在 <b>[04]</b> 中 <code>handoff_percent</code> (<code>56.00–62.00%</code>)、<code>stage3_handoff_percent</code> (<code>88.00–92.00%</code>) 与 <code>i2i_denoise</code> (<code>0.70–0.78</code>) 均支持 <b>0.01 步进</b>，配合 16 通道空间对齐彻底消除重影与多指畸变。</div>`,
-        basics: `<div><b style="color:#38bdf8;">🎓 7. 新手指南与 PRISM MODEL FOUNDRY</b><br/>• DevOps Studio 内置 PRISM 模型与 LoRA 实验室，自动同步 <code>python_embedded</code> (<code>scipy</code>, <code>numpy</code>, <code>safetensors</code>)。</div>`,
+        upscale: `<div><b style="color:#f472b6;">🚀 4. v45 SEEDVR2 时序扩散超分、Safetensors &gt; GGUF 与原生 RIFE ([08] &amp; [10])</b><br/>• <b>SeedVR2</b> (<code>seedvr2_ema_3b_fp8</code> + <code>ema_vae_fp16</code>) 在 RIFE 2x 前按 <code>4n+1</code> 窗口运行 + 自动下载严格优先 <code>.safetensors</code> + <code>enable_frequency_polish = false</code> 默认。</div>`,
+        tips: `<div><b style="color:#34d399;">💡 5. TIPS &amp; TRICKS: v49 Slot [5] 盲事件转提示词、<code>slot5_timeline_entry_sec</code> 定时切入与 3D 姿态桥接</b><br/>• 在 <b>[13]</b> 中支持 0% 像素污染纯动作提取、中途定时触发及无硬编码 3D 姿态桥接与零幻觉家具空间物理支撑。</div>`,
+        omniref: `<div><b style="color:#fbbf24;">🖼️ 6. EZ [13] 全能参考中心、v45 [01] 模式最高权威与 [14]</b><br/>• <b>[01]</b> 中 <code>T2I</code> 与 <code>I2I/I2V</code> 拥有绝对权威，<code>Slot [1]–[5]</code> 100% 原生无损直通。</div>`,
+        basics: `<div><b style="color:#38bdf8;">🎓 7. 新手指南与 PRISM MODEL FOUNDRY</b><br/>• DevOps Studio 内置 PRISM 模型与 LoRA 实验室，自动同步 <code>python_embedded</code>。</div>`,
+        prism_recipes: `<div><b style="color:#fbbf24;">🧬 8. 九大 PRISM 正交 SVD 融合配方 (<code>ez_h3_01–09</code>)</b><br/>• 原生非加速 UNet 开启 <code>ez_h3_06</code> Turbo；内建 PRISM/Turbo 底模需下调权重 25–30% (<code>Turbo = OFF</code>)，纯视觉融合包 (<code>01–04, 07–09</code>) 保持 <code>Audio = 0.00</code>。</div>`,
         customLabel: "📝 自定义项目笔记 (与 custom_notes 实时同步):"
     }
 };
@@ -4650,37 +6446,41 @@ function collapseEzStudioNoteNativeWidgets(node, hideRaw = true) {
 
 function _mapTopicPresetToTab(presetVal) {
     const v = String(presetVal || "").toLowerCase();
-    if (v.startsWith("0.") || v.startsWith("alla") || v.includes("komplett") || v.includes("all_chapters")) return "all";
+    if (v.startsWith("10.") || v.includes("changelog")) return "changelog";
+    if (v.startsWith("0.") || v.startsWith("all ") || v.startsWith("alla") || v.includes("komplett") || v.includes("complete studio handbook")) return "all";
     if (v.startsWith("1.") || v.includes("auto-wire") || v.includes("wiring")) return "howto";
     if (v.startsWith("2.") || v.includes("suno")) return "suno";
-    if (v.startsWith("3.") || v.includes("prism svd") || v.includes("multi-model") || v.includes("multi_model")) return "models";
+    if (v.startsWith("3.") || v.includes("prism svd") || v.includes("dialect")) return "models";
     if (v.startsWith("4.") || v.includes("upscale")) return "upscale";
-    if (v.startsWith("5.") || v.includes("spektral") || v.includes("sfw")) return "tips";
+    if (v.startsWith("5.") || v.includes("hysteresis") || v.includes("spektral")) return "tips";
     if (v.startsWith("6.") && v.includes("omni")) return "omniref";
     if (v.startsWith("7.") && v.includes("basics")) return "basics";
-    if (v.startsWith("7.") || v.startsWith("8.") || v.includes("anteckningar")) return "custom";
+    if (v.startsWith("8.") && v.includes("prism merge")) return "prism_recipes";
+    if (v.startsWith("9.") || v.includes("custom studio notes") || v.includes("anteckningar")) return "custom";
     return "all";
 }
 
 function _mapTabToTopicPreset(tabKey) {
-    const map = {
-        all: "Alla Guider & Modell-Tips (Komplett Studio-Handbok [01]➔[13])",
-        howto: "1. How-To, 1-Klicks Auto-Wire & Kopplingsguide ([01] ➔ [13])",
-        suno: "2. Suno [12], Taligenkänning (Whisper ASR), Auto-Prompt & Längd-Synk",
-        models: "3. Modell-, PRISM SVD- & LoRA-Tips (Krea 2, Pony, Illustrious, MiniMax H3, Turbo-Shield)",
-        upscale: "4. Upscale, Kantstyrd Lanczos, 4x➔2x Supersampling, 1x Hud & RIFE IFNet",
-        tips: "5. PRISM Spektrallås, Statisk/Dynamisk Kamera, 20s/30s+ Kontinuitet & SFW-Lås",
-        omniref: "6. EZ [13] Omni-Reference Load Image & Control Studio (4-Slots, Inpaint, ReActor, OOTD)",
-        basics: "7. Basics — Nybörjarguide (ComfyUI, Modeller, LoRA/DoRA, PRISM Foundry & Resursfiler)",
-        custom: "8. Endast Egna Anteckningar (Custom Markdown)",
-        compiled: "Alla Guider & Modell-Tips (Komplett Studio-Handbok [01]➔[13])"
+    const prefixMap = {
+        all: "All Guides",
+        howto: "1.",
+        suno: "2.",
+        models: "3.",
+        upscale: "4.",
+        tips: "5.",
+        omniref: "6.",
+        basics: "7.",
+        prism_recipes: "8.",
+        custom: "9.",
+        changelog: "10.",
+        compiled: "All Guides"
     };
-    return map[tabKey] || null;
+    return prefixMap[tabKey] || null;
 }
 
 function _formatNoteMarkdownToHtml(mdText, searchQuery = "", isModal = false) {
     const raw = String(mdText || "").trim();
-    if (!raw) return `<div style="color:#94a3b8;">Ingen manualtext tillgänglig.</div>`;
+    if (!raw) return `<div style="color:#94a3b8;">${ezUi("note.no_manual", "No manual text available.")}</div>`;
     let safe = raw
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -4764,6 +6564,11 @@ function syncEzSwitchboardToGraph(node) {
             if (detectEzNodeEdition(gNode) !== swEdition) continue;
             if (clsList.includes(stripEzEditionSuffix(gNode.type))) {
                 gNode.mode = targetMode;
+                if (stripEzEditionSuffix(gNode.type) === "EZCinematrixSunoMusicVideoStudio") {
+                    if (!isEnabled) gNode._ezLastSunoMeta = { suno_bypassed: true };
+                    else if (gNode._ezLastSunoMeta && gNode._ezLastSunoMeta.suno_bypassed) gNode._ezLastSunoMeta = null;
+                    mountEzSunoStudioHudWidget(gNode, null);
+                }
                 if (isEnabled) activeCount++;
                 else bypassedCount++;
             }
@@ -4816,10 +6621,10 @@ function mountEzPipelineSwitchboardWidget(node) {
     titleRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:5px;";
     const titleSpan = document.createElement("span");
     titleSpan.style.cssText = "color:#c084fc;font-weight:bold;font-size:11px;";
-    titleSpan.textContent = "🎛️ PIPELINE REMOTE SWITCHBOARD";
+    titleSpan.textContent = ezTr("switchboard.remote_header", "🎛️ PIPELINE REMOTE SWITCHBOARD");
     const statusBadge = document.createElement("span");
     statusBadge.style.cssText = "font-size:10px;padding:1px 6px;border-radius:4px;background:#1e1b4b;color:#e9d5ff;border:1px solid #7e22ce;";
-    statusBadge.textContent = "READY";
+    statusBadge.textContent = ezTr("suno.ready", "READY");
     titleRow.appendChild(titleSpan);
     titleRow.appendChild(statusBadge);
     innerBox.appendChild(titleRow);
@@ -4827,16 +6632,16 @@ function mountEzPipelineSwitchboardWidget(node) {
     const presetRow = document.createElement("div");
     presetRow.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;";
     const presets = [
-        { key: "image_only", label: "🖼️ IMAGE ONLY", sub: "[03-04] ON | Video OFF", krea: true, vid: false },
-        { key: "full_studio", label: "🎬 FULL STUDIO", sub: "Image + Video + Audio", krea: true, vid: true },
-        { key: "video_only", label: "🎞️ VIDEO ONLY", sub: "Direct I2V | Skip [03-04]", krea: false, vid: true }
+        { key: "image_only", lKey: "switchboard.mode_img", defLbl: "🖼️ IMAGE ONLY", sub: "[03-04] ON | [05-08] OFF", krea: true, vid: false },
+        { key: "full_studio", lKey: "switchboard.mode_full", defLbl: "🎬 FULL STUDIO", sub: "[03-04] + [05-08] + AV", krea: true, vid: true },
+        { key: "video_only", lKey: "switchboard.mode_vid", defLbl: "🎞️ VIDEO ONLY", sub: "I2V | Skip [03-04]", krea: false, vid: true }
     ];
     const presetBtns = {};
     for (const p of presets) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.style.cssText = "background:#131722;border:1px solid #334155;border-radius:6px;padding:6px 4px;cursor:pointer;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:monospace;";
-        btn.innerHTML = `<span style="font-size:10.5px;font-weight:bold;">${p.label}</span><span style="font-size:8.5px;color:#94a3b8;">${p.sub}</span>`;
+        btn.innerHTML = `<span class="ez-sw-p-lbl" style="font-size:10.5px;font-weight:bold;">${ezTr(p.lKey, p.defLbl)}</span><span style="font-size:8.5px;color:#94a3b8;">${p.sub}</span>`;
         btn.onclick = () => {
             setPresetChoice(p.key);
             const wKrea = getW("enable_krea2_image_03_04");
@@ -4845,7 +6650,7 @@ function mountEzPipelineSwitchboardWidget(node) {
             if (wVid) wVid.value = p.vid;
             syncEzSwitchboardToGraph(node);
         };
-        presetBtns[p.key] = btn;
+        presetBtns[p.key] = { btn, spec: p };
         presetRow.appendChild(btn);
     }
     innerBox.appendChild(presetRow);
@@ -4856,7 +6661,7 @@ function mountEzPipelineSwitchboardWidget(node) {
         { wName: "enable_qwenvl_compiler_02", label: "🧠 [02] Qwen3-VL" },
         { wName: "enable_krea2_image_03_04", label: "🎨 [03-04] Krea 2" },
         { wName: "enable_minimax_video_05_08", label: "🎬 [05-08] Video" },
-        { wName: "enable_suno_music_12", label: "🎵 [12] Suno Music" },
+        { wName: "enable_suno_music_12", label: "🎵 [12] Suno MV" },
         { wName: "enable_omni_reference_13", label: "🖼️ [13] Omni-Ref" },
         { wName: "enable_anatomy_dock_09", label: "🦴 [09] Anatomy" }
     ];
@@ -4881,18 +6686,21 @@ function mountEzPipelineSwitchboardWidget(node) {
     innerBox.appendChild(modGrid);
 
     node._ezRefreshSwitchboardDom = (activeCnt, bypassedCnt, offMode) => {
+        titleSpan.textContent = ezTr("switchboard.remote_header", "🎛️ PIPELINE REMOTE SWITCHBOARD");
         const wK = getW("enable_krea2_image_03_04");
         const wV = getW("enable_minimax_video_05_08");
         const kOn = wK ? Boolean(wK.value) : true;
         const vOn = wV ? Boolean(wV.value) : true;
         const activePreset = (kOn && !vOn) ? "image_only" : ((!kOn && vOn) ? "video_only" : ((kOn && vOn) ? "full_studio" : "custom"));
-        for (const [k, btn] of Object.entries(presetBtns)) {
+        for (const [k, entry] of Object.entries(presetBtns)) {
             const isSel = k === activePreset;
-            btn.style.background = isSel ? "linear-gradient(135deg,#581c87,#1e1b4b)" : "#131722";
-            btn.style.borderColor = isSel ? "#c084fc" : "#334155";
-            btn.style.boxShadow = isSel ? "0 0 10px rgba(192,132,252,0.35)" : "none";
+            entry.btn.style.background = isSel ? "linear-gradient(135deg,#581c87,#1e1b4b)" : "#131722";
+            entry.btn.style.borderColor = isSel ? "#c084fc" : "#334155";
+            entry.btn.style.boxShadow = isSel ? "0 0 10px rgba(192,132,252,0.35)" : "none";
+            const lblSpan = entry.btn.querySelector(".ez-sw-p-lbl");
+            if (lblSpan) lblSpan.textContent = ezTr(entry.spec.lKey, entry.spec.defLbl);
         }
-        const offLbl = offMode === 2 ? "MUTE" : "BYPASS";
+        const offLbl = offMode === 2 ? "MUTE" : ezTr("switchboard.bypass_count", "BYPASS");
         for (const [wName, info] of Object.entries(modBtns)) {
             const w = getW(wName);
             const isOn = w ? Boolean(w.value) : true;
@@ -4901,8 +6709,9 @@ function mountEzPipelineSwitchboardWidget(node) {
             info.btn.style.color = isOn ? "#6ee7b7" : "#d8b4fe";
             info.btn.innerHTML = `<span>${info.label}</span><span style="font-size:9px;padding:1px 4px;border-radius:3px;background:${isOn ? "#065f46" : "#581c87"};color:#fff;">${isOn ? "ON" : offLbl}</span>`;
         }
-        statusBadge.textContent = `ACTIVE: ${activeCnt} | ${offLbl}: ${bypassedCnt}`;
+        statusBadge.textContent = `${ezTr("switchboard.active_count", "ACTIVE")}: ${activeCnt} | ${offLbl}: ${bypassedCnt}`;
     };
+    node._ezRefreshSwitchboardLocale = () => syncEzSwitchboardToGraph(node);
 
     if (typeof node.addDOMWidget === "function") {
         const domW = node.addDOMWidget("ez_switchboard_remote_ui", "div", wrap, {
@@ -4954,7 +6763,7 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     locale: EZ_ACTIVE_LOCALE,
-                    topic_preset: wTopic ? wTopic.value : "Alla Guider & Modell-Tips (Komplett Studio-Handbok [01]➔[13])",
+                    topic_preset: wTopic ? wTopic.value : "All Guides & Model Tips (Complete Studio Handbook [01]➔[14])",
                     custom_notes: wNotes ? wNotes.value : ""
                 })
             });
@@ -5024,24 +6833,28 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
             howto: (locChapters && locChapters.howto) || dict.howto || "",
             suno: (locChapters && locChapters.suno) || dict.suno || "",
             models: (locChapters && locChapters.models) || dict.models || "",
+            prism_recipes: (locChapters && locChapters.prism_recipes) || (st.serverChapters && st.serverChapters.prism_recipes) || dict.prism_recipes || "",
             upscale: (locChapters && locChapters.upscale) || dict.upscale || "",
             tips: (locChapters && locChapters.tips) || dict.tips || "",
-            omniref: (locChapters && locChapters.omniref) || "### 6. OMNI-REFERENCE [13]\n• Ladda upp Karaktär, Kläder och Bakgrund separat och styr Qwen3-VL [02] och MiniMax H3 [06].",
-            basics: (locChapters && locChapters.basics) || dict.basics || ""
+            omniref: (locChapters && locChapters.omniref) || dict.omniref || "### 6. OMNI-REFERENCE [13]\n• 100% Pure Reference Pass-Through (Slot [1]–[4] + Slot [5] Video Scene) & Switchboard [14].",
+            basics: (locChapters && locChapters.basics) || dict.basics || "",
+            changelog: (st.serverChapters && st.serverChapters.changelog) || (locChapters && locChapters.changelog) || ""
         };
     };
 
     const getTabLabelMap = (dict) => ({
-        all: (dict.tabs && dict.tabs.all) || "📚 Alla",
-        howto: (dict.tabs && dict.tabs.howto) || "1. Flöde",
-        suno: (dict.tabs && dict.tabs.suno) || "2. Suno [12]",
-        models: (dict.tabs && dict.tabs.models) || "3. PRISM & Modeller",
+        all: (dict.tabs && dict.tabs.all) || "📚 All",
+        howto: (dict.tabs && dict.tabs.howto) || "1. Flow",
+        suno: (dict.tabs && dict.tabs.suno) || "2. Suno MV [12]",
+        models: (dict.tabs && dict.tabs.models) || "3. PRISM & Models",
+        prism_recipes: (dict.tabs && dict.tabs.prism_recipes) || "8. PRISM Recipes",
         upscale: (dict.tabs && dict.tabs.upscale) || "4. Upscale [08]",
-        tips: (dict.tabs && dict.tabs.tips) || "5. Kamera & Spektral",
-        omniref: "6. Omni [13]",
+        tips: (dict.tabs && dict.tabs.tips) || "5. Tips & Tricks",
+        omniref: (dict.tabs && dict.tabs.omniref) || "6. Omni [13/14]",
         basics: (dict.tabs && dict.tabs.basics) || "7. Basics & Foundry",
-        compiled: "📄 Text-Utgång",
-        custom: (dict.tabs && dict.tabs.custom) || "📝 Anteckning"
+        changelog: (dict.tabs && dict.tabs.changelog) || "10. Changelog",
+        compiled: ezUi("note.compiled_tab", "📄 Text Output"),
+        custom: (dict.tabs && dict.tabs.custom) || "📝 Scratchpad"
     });
 
     const buildBodyHtml = (dict, wNotes, isModal = false) => {
@@ -5050,19 +6863,19 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
         if (st.activeTab === "custom") {
             const curVal = wNotes ? String(wNotes.value || "") : "";
             return `<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:${isModal ? "380px" : "180px"};">
-              <div style="font-size:${isModal ? "12px" : "9.5px"};color:#22d3ee;font-weight:bold;">${dict.customLabel || "📝 Egna produktionsanteckningar:"}</div>
+              <div style="font-size:${isModal ? "12px" : "9.5px"};color:#22d3ee;font-weight:bold;">${dict.customLabel || ezTr("note.tab.custom", "📝 Scratchpad")}</div>
               <textarea class="ez-note-scratch" style="flex:1;width:100%;min-height:${isModal ? "360px" : "160px"};background:#0c0d12;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:8px;font-family:monospace;font-size:${isModal ? "12px" : "10.5px"};resize:vertical;box-sizing:border-box;">${curVal.replace(/</g, "&lt;")}</textarea>
             </div>`;
         }
         if (st.activeTab === "compiled") {
-            const compRaw = st.compiledGuideText || [ch.howto, ch.omniref, ch.suno, ch.models, ch.upscale, ch.tips, ch.basics].filter(Boolean).join("\n\n");
+            const compRaw = st.compiledGuideText || [ch.howto, ch.omniref, ch.suno, ch.models, ch.prism_recipes, ch.upscale, ch.tips, ch.basics, ch.changelog].filter(Boolean).join("\n\n");
             return `<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;">
-              <div style="font-size:${isModal ? "11.5px" : "9.5px"};color:#facc15;font-weight:bold;">📄 Direkt förhandsvisning av nodens <code>note_and_guide_text</code>-utgång (ingen "Preview as Text"-nod behövs):</div>
+              <div style="font-size:${isModal ? "11.5px" : "9.5px"};color:#facc15;font-weight:bold;">${ezUi("note.compiled_title", "📄 Live preview of compiled_guide_text output:")}</div>
               <pre style="flex:1;margin:0;background:#07090e;color:#e2e8f0;border:1px solid #1e293b;border-radius:6px;padding:10px;font-family:monospace;font-size:${isModal ? "11.5px" : "10px"};white-space:pre-wrap;overflow-y:auto;line-height:1.5;">${compRaw.replace(/</g, "&lt;")}</pre>
             </div>`;
         }
         if (st.activeTab === "all") {
-            const allParts = [ch.howto, ch.omniref, ch.suno, ch.models, ch.upscale, ch.tips, ch.basics]
+            const allParts = [ch.howto, ch.omniref, ch.suno, ch.models, ch.prism_recipes, ch.upscale, ch.tips, ch.basics, ch.changelog]
                 .filter(Boolean)
                 .map(part => _formatNoteMarkdownToHtml(part, st.searchQuery, isModal))
                 .join(`<hr style="border:none;border-top:1px solid #1e293b;margin:10px 0;"/>`);
@@ -5075,9 +6888,10 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
     const syncTabSelection = (nextTab) => {
         st.activeTab = nextTab;
         const wTopic = Array.isArray(node.widgets) ? node.widgets.find(w => w.name === "topic_preset") : null;
-        const mappedPreset = _mapTabToTopicPreset(nextTab);
-        if (wTopic && mappedPreset && wTopic.options && Array.isArray(wTopic.options.values) && wTopic.options.values.includes(mappedPreset)) {
-            wTopic.value = mappedPreset;
+        const mappedPrefix = _mapTabToTopicPreset(nextTab);
+        if (wTopic && mappedPrefix && wTopic.options && Array.isArray(wTopic.options.values)) {
+            const foundOpt = wTopic.options.values.find(opt => String(opt).startsWith(mappedPrefix));
+            if (foundOpt) wTopic.value = foundOpt;
         }
         fetchServerManuals();
         renderNote();
@@ -5088,11 +6902,11 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
         const dict = EZ_STUDIO_NOTE_I18N[EZ_ACTIVE_LOCALE] || EZ_STUDIO_NOTE_I18N.EN;
         const ch = resolveActiveChapters(dict);
         const txt = st.activeTab === "compiled" || st.activeTab === "all"
-            ? (st.compiledGuideText || [ch.howto, ch.omniref, ch.suno, ch.models, ch.upscale, ch.tips, ch.basics].filter(Boolean).join("\n\n"))
+            ? (st.compiledGuideText || [ch.howto, ch.omniref, ch.suno, ch.models, ch.prism_recipes, ch.upscale, ch.tips, ch.basics, ch.changelog].filter(Boolean).join("\n\n"))
             : (ch[st.activeTab] || st.compiledGuideText || "");
         try {
             await navigator.clipboard.writeText(String(txt || ""));
-            st.copyNotice = "✓ Kopierad!";
+            st.copyNotice = ezUi("note.copied", "✓ Copied!");
             renderNote();
             if (node._ezStudioNoteModalOverlay) renderStudioNoteModal();
             setTimeout(() => {
@@ -5129,7 +6943,7 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
         const dict = EZ_STUDIO_NOTE_I18N[EZ_ACTIVE_LOCALE] || EZ_STUDIO_NOTE_I18N.EN;
         const tabLabels = getTabLabelMap(dict);
         const wNotes = Array.isArray(node.widgets) ? node.widgets.find(w => w.name === "custom_notes") : null;
-        const tabKeys = ["all", "howto", "suno", "models", "upscale", "tips", "omniref", "basics", "compiled", "custom"];
+        const tabKeys = ["all", "howto", "suno", "models", "prism_recipes", "upscale", "tips", "omniref", "basics", "changelog", "compiled", "custom"];
         const sidebarBtns = tabKeys.map(k => {
             const act = st.activeTab === k;
             return `<button data-mntab="${k}" style="width:100%;text-align:left;background:${act ? "#22d3ee" : "#13161f"};color:${act ? "#000" : "#e2e8f0"};border:1px solid ${act ? "#22d3ee" : "#334155"};border-radius:6px;padding:8px 10px;font-size:11px;font-weight:bold;cursor:pointer;">${tabLabels[k]}</button>`;
@@ -5148,19 +6962,19 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
             <div style="display:flex;justify-content:space-between;align-items:center;background:#11131a;border:1px solid #1e293b;border-radius:8px;padding:8px 12px;gap:10px;flex-wrap:wrap;flex-shrink:0;">
               <div style="display:flex;align-items:center;gap:10px;">
                 <span style="font-size:13px;font-weight:bold;color:#22d3ee;">${dict.title} // INTERACTIVE STUDIO MANUAL HUB</span>
-                <span style="font-size:10px;background:#0e293b;color:#38bdf8;padding:2px 7px;border-radius:4px;">Ersätter "Preview as Text"</span>
+                <span style="font-size:10px;background:#0e293b;color:#38bdf8;padding:2px 7px;border-radius:4px;">${ezUi("note.replaces_preview", "Replaces Preview as Text")}</span>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <input type="text" class="ez-note-modal-search" value="${st.searchQuery.replace(/"/g, "&quot;")}" placeholder="🔍 Sök i manualer..." style="background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:5px;padding:4px 8px;font-size:11px;width:180px;" />
-                <button class="ez-note-modal-copy" style="background:#10b981;color:#000;border:none;border-radius:5px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;">${st.copyNotice || "📋 Kopiera Kapitel"}</button>
+                <input type="text" class="ez-note-modal-search" value="${st.searchQuery.replace(/"/g, "&quot;")}" placeholder="${ezUi("note.search_ph", "🔍 Search manuals...").replace(/"/g, "&quot;")}" style="background:#090a0f;color:#f8fafc;border:1px solid #334155;border-radius:5px;padding:4px 8px;font-size:11px;width:180px;" />
+                <button class="ez-note-modal-copy" style="background:#10b981;color:#000;border:none;border-radius:5px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;">${st.copyNotice || ezUi("note.copy_chapter", "📋 Copy Chapter")}</button>
                 ${langBtns}
-                <button class="ez-note-modal-max" style="background:#334155;color:#f8fafc;border:none;border-radius:5px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;">${st.modalFullscreen ? "🗗 Återställ" : "⛶ Fullskärm"}</button>
-                <button class="ez-note-modal-close" style="background:#ef4444;color:#fff;border:none;border-radius:5px;padding:5px 12px;font-size:11px;font-weight:bold;cursor:pointer;">✕ STÄNG</button>
+                <button class="ez-note-modal-max" style="background:#334155;color:#f8fafc;border:none;border-radius:5px;padding:5px 10px;font-size:10.5px;font-weight:bold;cursor:pointer;">${st.modalFullscreen ? ezUi("note.restore", "🗗 Restore") : ezUi("note.fullscreen", "⛶ Fullscreen")}</button>
+                <button class="ez-note-modal-close" style="background:#ef4444;color:#fff;border:none;border-radius:5px;padding:5px 12px;font-size:11px;font-weight:bold;cursor:pointer;">${ezTr("hub.modal.close", "✕ CLOSE")}</button>
               </div>
             </div>
             <div style="flex:1;min-height:0;display:grid;grid-template-columns:220px 1fr;gap:10px;overflow:hidden;">
               <div style="background:#11131a;border:1px solid #1e293b;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px;overflow-y:auto;">
-                <div style="font-size:10px;color:#94a3b8;font-weight:bold;padding:2px 4px;">KAPITEL & VYER</div>
+                <div style="font-size:10px;color:#94a3b8;font-weight:bold;padding:2px 4px;">${ezUi("note.chapters_hdr", "CHAPTERS & VIEWS")}</div>
                 ${sidebarBtns}
               </div>
               <div class="ez-note-modal-body" style="background:#11131a;border:1px solid #1e293b;border-radius:8px;padding:14px;display:flex;flex-direction:column;overflow-y:auto;min-height:0;">
@@ -5223,7 +7037,7 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
         const dict = EZ_STUDIO_NOTE_I18N[EZ_ACTIVE_LOCALE] || EZ_STUDIO_NOTE_I18N.EN;
         const tabLabels = getTabLabelMap(dict);
         const wNotes = Array.isArray(node.widgets) ? node.widgets.find(w => w.name === "custom_notes") : null;
-        const tabKeys = ["all", "howto", "suno", "models", "upscale", "tips", "omniref", "basics", "compiled", "custom"];
+        const tabKeys = ["all", "howto", "suno", "models", "prism_recipes", "upscale", "tips", "omniref", "basics", "changelog", "compiled", "custom"];
         const tabBtns = tabKeys.map(k => {
             const act = st.activeTab === k;
             return `<button data-ntab="${k}" style="background:${act ? "#22d3ee" : "#11131a"};color:${act ? "#000" : "#e2e8f0"};border:1px solid ${act ? "#22d3ee" : "#334155"};border-radius:4px;padding:3px 6px;font-size:8.5px;font-weight:bold;cursor:pointer;">${tabLabels[k]}</button>`;
@@ -5238,9 +7052,9 @@ function mountEzStudioNoteWidget(node, execMeta = null) {
           <div style="display:flex;justify-content:space-between;align-items:center;background:#11131a;border:1px solid #1e293b;border-radius:5px;padding:4px 7px;gap:5px;flex-wrap:wrap;flex-shrink:0;">
             <span style="font-size:9.5px;font-weight:bold;color:#22d3ee;">${dict.title}</span>
             <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-              <button class="ez-note-open-win" style="background:linear-gradient(90deg,#22d3ee,#38bdf8);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:9px;font-weight:bold;cursor:pointer;">${dict.openWindowBtn || "🗖 ÖPPNA MANUALER I EXTRA RUTA"}</button>
-              <button class="ez-note-copy-btn" style="background:#10b981;color:#000;border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;" title="Kopiera manualtext">${st.copyNotice || "📋"}</button>
-              <button class="ez-note-raw-toggle" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:3px;padding:2px 5px;font-size:8px;cursor:pointer;" title="Visa/Dölj råa ComfyUI-widgets">⚙️</button>
+              <button class="ez-note-open-win" style="background:linear-gradient(90deg,#22d3ee,#38bdf8);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:9px;font-weight:bold;cursor:pointer;">${dict.openWindowBtn || ezTr("note.open_webwin", "🗖 OPEN HANDBOOK WINDOW")}</button>
+              <button class="ez-note-copy-btn" style="background:#10b981;color:#000;border:none;border-radius:3px;padding:2px 6px;font-size:8px;font-weight:bold;cursor:pointer;" title="${ezUi("note.copy_chapter", "Copy").replace(/"/g, "&quot;")}">${st.copyNotice || "📋"}</button>
+              <button class="ez-note-raw-toggle" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:3px;padding:2px 5px;font-size:8px;cursor:pointer;" title="${ezUi("note.raw_toggle_tip", "Show/Hide raw ComfyUI widgets").replace(/"/g, "&quot;")}">⚙️</button>
               <div style="display:flex;gap:2px;">${langBtns}</div>
             </div>
           </div>
@@ -5303,31 +7117,260 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
         node._ezSunoSplitRatio = (!isNaN(savedRatio) && savedRatio >= 0.20 && savedRatio <= 0.78) ? savedRatio : 0.42;
     }
     const computeSunoHudHeight = () => {
-        const nodeH = Array.isArray(node.size) ? Number(node.size[1] || 680) : 680;
+        const nodeH = Array.isArray(node.size) ? Number(node.size[1] || 700) : 700;
         const fixedOverhead = 340;
-        const flexArea = Math.max(300, nodeH - fixedOverhead);
-        const ratio = Math.max(0.20, Math.min(0.78, Number(node._ezSunoSplitRatio || 0.42)));
-        return Math.round(Math.max(195, Math.min(flexArea - 85, flexArea * ratio)));
+        const flexArea = Math.max(320, nodeH - fixedOverhead);
+        const ratio = Math.max(0.22, Math.min(0.78, Number(node._ezSunoSplitRatio || 0.44)));
+        return Math.round(Math.max(225, Math.min(flexArea - 80, flexArea * ratio)));
     };
     if (!node._ezSunoHudDom) {
         const wrap = document.createElement("div");
         wrap.style.cssText = "width:100%;height:100%;background:#090a0f;border:1px solid #e879f9;border-radius:8px;padding:0 12px 10px 12px;margin:0;font-family:monospace;color:#f8fafc;display:flex;flex-direction:column;gap:6px;box-sizing:border-box;overflow:hidden;box-shadow:inset 0 0 18px rgba(232,121,249,0.08);";
         wrap.innerHTML = `
-          <div class="ez-suno-splitter" title="Dra upp eller ner för att justera höjden mellan Låttext och Suno Studio" style="display:flex;justify-content:center;align-items:center;gap:8px;height:18px;min-height:18px;margin:0 -12px 2px -12px;background:linear-gradient(180deg,#1e1b4b 0%,#11131a 100%);border-bottom:1px solid #701a75;cursor:ns-resize;user-select:none;flex-shrink:0;">
+          <div class="ez-suno-splitter" title="${ezUi("suno.splitter_tip", "Drag up or down to resize Lyrics vs Suno Studio").replace(/"/g, "&quot;")}" style="display:flex;justify-content:center;align-items:center;gap:8px;height:18px;min-height:18px;margin:0 -12px 2px -12px;background:linear-gradient(180deg,#1e1b4b 0%,#11131a 100%);border-bottom:1px solid #701a75;cursor:ns-resize;user-select:none;flex-shrink:0;">
             <span style="width:28px;height:3px;border-radius:2px;background:#e879f9;opacity:0.8;"></span>
-            <span style="font-size:8.5px;color:#f0abfc;font-weight:bold;letter-spacing:0.5px;">↕ DRA FÖR ATT JUSTERA LÅTTEXT / SUNO-BOX</span>
+            <span class="ez-suno-splitter-lbl" style="font-size:8.5px;color:#f0abfc;font-weight:bold;letter-spacing:0.5px;">↕ ${ezUi("suno.splitter_tip", "DRAG TO RESIZE LYRICS / SUNO HUD").toUpperCase()}</span>
             <span style="width:28px;height:3px;border-radius:2px;background:#e879f9;opacity:0.8;"></span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #1e293b;padding-bottom:5px;flex-shrink:0;">
             <span class="ez-suno-title" style="font-size:11px;color:#f0abfc;font-weight:bold;letter-spacing:0.3px;">🎵 SUNO MASTER AUDIO PLAYER (48 kHz STEREO)</span>
-            <span class="ez-suno-badge" style="font-size:9.5px;background:#1e1b4b;color:#e879f9;border:1px solid #701a75;border-radius:4px;padding:2px 7px;font-weight:bold;">REDO</span>
+            <span class="ez-suno-badge" style="font-size:9.5px;background:#1e1b4b;color:#e879f9;border:1px solid #701a75;border-radius:4px;padding:2px 7px;font-weight:bold;">${ezTr("suno.ready", "READY")}</span>
           </div>
           <audio class="ez-suno-aud" controls preload="metadata" style="width:100%;height:38px;min-height:38px;border-radius:6px;background:#11131a;flex-shrink:0;display:block;"></audio>
           <div class="ez-suno-meta-bar" style="display:flex;gap:8px;flex-wrap:wrap;font-size:9.5px;color:#cbd5e1;background:#11131a;border:1px solid #1e293b;border-radius:5px;padding:4px 8px;flex-shrink:0;"></div>
+          <div class="ez-suno-mv-bar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#11131a;border:1px solid #4c1d95;border-radius:5px;padding:4px 6px;flex-shrink:0;">
+            <select class="ez-suno-mv-style" aria-label="Music Video Style" style="background:#090a0f;color:#f0abfc;border:1px solid #6b21a8;border-radius:4px;padding:2px 5px;font-size:9.5px;font-family:monospace;cursor:pointer;flex:0 1 auto;">
+              <option value="auto" selected>${ezUi("suno.mv_style_auto", "✨ Auto (Ref ➔ Locked Stage / T2V ➔ Story)")}</option>
+              <option value="story_cuts">${ezTr("suno.story_mv", ezUi("suno.mv_style_story", "🎬 Story-MV (Scene Cuts)"))}</option>
+              <option value="locked_stage">${ezTr("suno.scene_mv", ezUi("suno.mv_style_stage", "🎤 Stage-MV (Locked Camera)"))}</option>
+            </select>
+            <button type="button" class="ez-suno-mv-btn" aria-label="Build Music Video Prompt" style="flex:1 1 160px;background:linear-gradient(90deg,#7e22ce 0%,#c026d3 100%);color:#ffffff;border:1px solid #f0abfc;border-radius:4px;padding:3px 8px;font-size:9.5px;font-weight:bold;font-family:monospace;cursor:pointer;white-space:nowrap;">${ezTr("suno.build_mv_btn", "🎬 Build MV Prompt ➔ [02]")}</button>
+            <button type="button" class="ez-suno-mv-copy" aria-label="Copy Music Video Prompt" style="background:#1e1b4b;color:#e879f9;border:1px solid #701a75;border-radius:4px;padding:3px 7px;font-size:9.5px;font-weight:bold;font-family:monospace;cursor:pointer;">📋</button>
+          </div>
           <div class="ez-suno-lyr-box" style="flex:1;min-height:48px;overflow-y:auto;overflow-x:hidden;background:#0c0d12;border:1px solid #1e293b;border-radius:5px;padding:6px 8px;font-size:9.5px;line-height:1.45;color:#94a3b8;white-space:pre-wrap;word-break:break-word;"></div>
         `;
         forwardRightClickToNode(wrap, node);
         node._ezSunoHudDom = wrap;
+        const mvBarEl = wrap.querySelector(".ez-suno-mv-bar");
+        if (mvBarEl) {
+            for (const evName of ["pointerdown", "mousedown", "click"]) {
+                mvBarEl.addEventListener(evName, (ev) => ev.stopPropagation());
+            }
+        }
+        const mvBtnEl = wrap.querySelector(".ez-suno-mv-btn");
+        const mvCopyEl = wrap.querySelector(".ez-suno-mv-copy");
+        const mvStyleEl = wrap.querySelector(".ez-suno-mv-style");
+        if (mvCopyEl) {
+            mvCopyEl.addEventListener("click", async (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const wLyrCur = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "lyrics_or_prompt") : null;
+                const txtToCopy = String(node._ezLastCompiledMvPrompt || (node._ezLastSunoMeta && node._ezLastSunoMeta.music_video_prompt) || (wLyrCur && wLyrCur.value) || "").trim();
+                if (!txtToCopy) return;
+                try {
+                    await navigator.clipboard.writeText(txtToCopy);
+                    mvCopyEl.textContent = "✅";
+                    setTimeout(() => { mvCopyEl.textContent = "📋"; }, 1800);
+                } catch (e) {}
+            });
+        }
+        if (mvBtnEl) {
+            mvBtnEl.addEventListener("click", async (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (node._ezMvCompiling) return;
+                node._ezMvCompiling = true;
+                const origBtnTxt = ezTr("suno.build_mv_btn", "🎬 Build MV Prompt ➔ [02]");
+                mvBtnEl.textContent = ezUi("suno.mv_building", "⏳ Building MV Prompt...");
+                const getW = (target, nm) => (Array.isArray(target && target.widgets) ? target.widgets.find(w => w && w.name === nm) : null);
+                const setWidgetVal = (target, nm, val) => {
+                    const w = getW(target, nm);
+                    if (!w) return false;
+                    if (Array.isArray(w.options && w.options.values)) {
+                        const exact = w.options.values.find(c => String(c) === String(val));
+                        const pref = exact || w.options.values.find(c => String(c).toLowerCase().startsWith(String(val).split(" ")[0].toLowerCase()));
+                        if (!pref) return false;
+                        w.value = pref;
+                    } else {
+                        w.value = val;
+                    }
+                    if (w.inputEl) w.inputEl.value = w.value;
+                    if (typeof w.callback === "function") {
+                        try { w.callback(w.value); } catch (e) {}
+                    }
+                    return true;
+                };
+                try {
+                    const myEd = detectEzNodeEdition(node);
+                    const gNodes = (app && app.graph && Array.isArray(app.graph._nodes)) ? app.graph._nodes : [];
+                    const isActiveGraphNode = (gn) => Boolean(gn && gn.mode !== 2 && gn.mode !== 4);
+                    const isNonEmptyMediaVal = (v) => {
+                        const s = String(v || "").trim();
+                        return Boolean(s && !s.toLowerCase().startsWith("none") && !s.startsWith("("));
+                    };
+                    const resolveInputOriginNode = (targetN, inpName) => {
+                        if (!targetN || !Array.isArray(targetN.inputs) || !app || !app.graph) return null;
+                        const inp = targetN.inputs.find(i => i && i.name === inpName);
+                        if (!inp || inp.link == null) return null;
+                        const linksObj = app.graph.links;
+                        const lInfo = linksObj instanceof Map ? linksObj.get(inp.link) : (linksObj ? linksObj[inp.link] : null);
+                        if (!lInfo || lInfo.origin_id == null) return null;
+                        return typeof app.graph.getNodeById === "function"
+                            ? app.graph.getNodeById(lInfo.origin_id)
+                            : gNodes.find(x => x && x.id === lInfo.origin_id);
+                    };
+                    const isCanvasIngestType = (t) => {
+                        const b = stripEzEditionSuffix(String(t || ""));
+                        return b === "EZCinematrixCanvasIngest" || b === "EZCinematrixStudioIngestAndCanvas";
+                    };
+                    const isOmniLoaderType = (t) => {
+                        const b = stripEzEditionSuffix(String(t || ""));
+                        return b === "EZCinematrixOmniReferenceLoader" || b === "EZ_13_Cinematrix_Omni_Reference_Loader";
+                    };
+                    const qwenNode = gNodes.find(n => n && stripEzEditionSuffix(n.type) === "EZCinematrixQwenVLTimelineCompiler" && detectEzNodeEdition(n) === myEd)
+                        || gNodes.find(n => n && stripEzEditionSuffix(n.type) === "EZCinematrixQwenVLTimelineCompiler");
+                    const ingestNode = gNodes.find(n => n && isCanvasIngestType(n.type) && detectEzNodeEdition(n) === myEd)
+                        || gNodes.find(n => n && isCanvasIngestType(n.type));
+                    const omniNode = gNodes.find(n => n && isOmniLoaderType(n.type) && detectEzNodeEdition(n) === myEd)
+                        || gNodes.find(n => n && isOmniLoaderType(n.type));
+                    const swNode = gNodes.find(n => n && stripEzEditionSuffix(n.type) === "EZCinematrixPipelineSwitchboard" && detectEzNodeEdition(n) === myEd)
+                        || gNodes.find(n => n && stripEzEditionSuffix(n.type) === "EZCinematrixPipelineSwitchboard");
+                    const swDisablesOmni = Boolean(isActiveGraphNode(swNode) && (getW(swNode, "enable_omni_reference_13") || {}).value === false);
+                    let omniHasActiveMedia = false;
+                    if (isActiveGraphNode(omniNode) && !swDisablesOmni) {
+                        for (const sName of ["slot1_master_image", "slot2_person_image", "slot3_clothing_image", "slot4_background_image", "slot5_reference_video", "slot1_image"]) {
+                            if (isNonEmptyMediaVal((getW(omniNode, sName) || {}).value)) {
+                                omniHasActiveMedia = true;
+                                break;
+                            }
+                        }
+                        if (!omniHasActiveMedia && Array.isArray(omniNode.inputs)) {
+                            for (const optIn of ["opt_slot1_image", "opt_slot2_person", "opt_slot3_clothing", "opt_slot4_background", "opt_slot5_video"]) {
+                                const origOpt = resolveInputOriginNode(omniNode, optIn);
+                                if (isActiveGraphNode(origOpt)) {
+                                    omniHasActiveMedia = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let hasRefSubj = false;
+                    let explicit01T2I = false;
+                    if (isActiveGraphNode(ingestNode)) {
+                        const gMode = String((getW(ingestNode, "generation_mode") || {}).value || "").trim();
+                        if (gMode.toUpperCase().startsWith("T2I")) {
+                            explicit01T2I = true;
+                            hasRefSubj = false;
+                        } else {
+                            const srcImgVal = (getW(ingestNode, "source_image") || getW(ingestNode, "image") || {}).value;
+                            if (isNonEmptyMediaVal(srcImgVal)) {
+                                hasRefSubj = true;
+                            }
+                            if (!hasRefSubj) {
+                                for (const inPin of ["optional_image", "ref_image_2_person", "ref_image_3_clothing", "ref_image_4_background"]) {
+                                    const origN = resolveInputOriginNode(ingestNode, inPin);
+                                    if (!isActiveGraphNode(origN)) continue;
+                                    if (isOmniLoaderType(origN.type)) {
+                                        if (omniHasActiveMedia) { hasRefSubj = true; break; }
+                                    } else {
+                                        hasRefSubj = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!hasRefSubj && omniHasActiveMedia) {
+                                hasRefSubj = true;
+                            }
+                        }
+                    } else if (omniHasActiveMedia) {
+                        hasRefSubj = true;
+                    }
+                    if (!hasRefSubj && !explicit01T2I && isActiveGraphNode(qwenNode)) {
+                        const refOrig = resolveInputOriginNode(qwenNode, "reference_image");
+                        if (isActiveGraphNode(refOrig) && !isCanvasIngestType(refOrig.type) && !isOmniLoaderType(refOrig.type)) {
+                            hasRefSubj = true;
+                        }
+                    }
+                    let targetDur = Number((getW(node, "custom_duration_sec") || {}).value || 20);
+                    if (qwenNode) {
+                        const mdStr = String((getW(qwenNode, "master_duration") || {}).value || "");
+                        const mDur = mdStr.match(/(\d+)/);
+                        if (mDur) targetDur = Number(mDur[1]);
+                    }
+                    const chosenMvStyle = mvStyleEl ? String(mvStyleEl.value || "auto") : "auto";
+                    const payload = {
+                        suno_song_url_or_id: String((getW(node, "suno_song_url_or_id") || {}).value || "").trim(),
+                        lyrics_or_prompt: String((getW(node, "lyrics_or_prompt") || {}).value || "").trim(),
+                        song_style_tags: String((getW(node, "song_style_tags") || {}).value || "").trim(),
+                        performance_mode: String((getW(node, "performance_mode") || {}).value || ""),
+                        custom_duration_sec: targetDur,
+                        start_offset_sec: Number((getW(node, "start_offset_sec") || {}).value || 0),
+                        mv_visual_style: chosenMvStyle,
+                        lm_studio_endpoint: qwenNode ? String((getW(qwenNode, "lm_studio_endpoint") || {}).value || "") : "",
+                        vlm_model_name: qwenNode ? String((getW(qwenNode, "vlm_model_name") || {}).value || "") : "",
+                        has_reference_subject: hasRefSubj,
+                        use_llm: true,
+                    };
+                    const resp = await api.fetchApi("/ez_cinematrix/suno/compile_mv_prompt", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                    });
+                    const d = await resp.json();
+                    if (d && d.status === "ok" && d.mv_prompt) {
+                        node._ezLastCompiledMvPrompt = d.mv_prompt;
+                        const wLyrCur = getW(node, "lyrics_or_prompt");
+                        const wTagCur = getW(node, "song_style_tags");
+                        if (wLyrCur && !String(wLyrCur.value || "").trim() && d.lyrics) {
+                            wLyrCur.value = d.lyrics;
+                            if (wLyrCur.inputEl) wLyrCur.inputEl.value = d.lyrics;
+                        }
+                        if (wTagCur && d.tags && (!String(wTagCur.value || "").trim() || String(wTagCur.value).startsWith("dark cyberpunk"))) {
+                            wTagCur.value = d.tags;
+                            if (wTagCur.inputEl) wTagCur.inputEl.value = d.tags;
+                        }
+                        if (node.mode === 4 || node.mode === 2) node.mode = 0;
+                        const wSrcM = getW(node, "source_mode");
+                        if (wSrcM && String(wSrcM.value || "").toLowerCase().startsWith("bypass")) {
+                            if (payload.suno_song_url_or_id) setWidgetVal(node, "source_mode", "Suno Song URL");
+                            else setWidgetVal(node, "source_mode", "Local Audio File");
+                        }
+                        if (swNode) setWidgetVal(swNode, "enable_suno_music_12", true);
+                        if (qwenNode) {
+                            if (qwenNode.mode === 4 || qwenNode.mode === 2) qwenNode.mode = 0;
+                            setWidgetVal(qwenNode, "user_input", d.mv_prompt);
+                            if (d.recommended_continuity_mode) {
+                                const curContVal = String((getW(qwenNode, "scene_continuity_mode") || {}).value || "").toLowerCase();
+                                if (chosenMvStyle !== "auto" || !curContVal || curContVal.startsWith("auto_from_prompt") || (hasRefSubj && curContVal.startsWith("hollywood_multi_scene"))) {
+                                    setWidgetVal(qwenNode, "scene_continuity_mode", d.recommended_continuity_mode);
+                                }
+                            }
+                            if (d.recommended_audio_mode) setWidgetVal(qwenNode, "audio_soundtrack_mode", d.recommended_audio_mode);
+                            mvBtnEl.textContent = d.used_llm ? ezUi("suno.mv_ok_llm", "✅ AI MV-Prompt ➔ [02]!") : ezUi("suno.mv_ok", "✅ MV-Prompt ➔ [02]!");
+                        } else {
+                            try { await navigator.clipboard.writeText(d.mv_prompt); } catch (e) {}
+                            mvBtnEl.textContent = ezUi("suno.mv_copied_no02", "✅ Copied (No [02])!");
+                        }
+                        mountEzSunoStudioHudWidget(node, Object.assign({}, node._ezLastSunoMeta || {}, {
+                            active: true,
+                            suno_bypassed: false,
+                            source_name: d.title || (node._ezLastSunoMeta && node._ezLastSunoMeta.source_name) || payload.suno_song_url_or_id || "Suno MV Storyboard",
+                            lyrics: d.lyrics || payload.lyrics_or_prompt,
+                            tags: d.tags || payload.song_style_tags,
+                            music_video_prompt: d.mv_prompt,
+                        }));
+                        if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+                    } else {
+                        mvBtnEl.textContent = ezUi("suno.mv_missing", "⚠️ Missing Lyrics/URL");
+                    }
+                } catch (err) {
+                    mvBtnEl.textContent = ezUi("suno.mv_err", "⚠️ MV-Prompt Error");
+                } finally {
+                    node._ezMvCompiling = false;
+                    setTimeout(() => { mvBtnEl.textContent = ezTr("suno.build_mv_btn", origBtnTxt); }, 2600);
+                }
+            });
+        }
         const splitterEl = wrap.querySelector(".ez-suno-splitter");
         if (splitterEl) {
             splitterEl.addEventListener("pointerdown", (ev) => {
@@ -5336,13 +7379,13 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
                 ev.stopPropagation();
                 const startY = ev.clientY;
                 const startHudH = computeSunoHudHeight();
-                const nodeH = Array.isArray(node.size) ? Number(node.size[1] || 680) : 680;
-                const flexArea = Math.max(300, nodeH - 340);
+                const nodeH = Array.isArray(node.size) ? Number(node.size[1] || 700) : 700;
+                const flexArea = Math.max(320, nodeH - 340);
                 const scale = (app && app.canvas && app.canvas.ds && Number(app.canvas.ds.scale) > 0) ? Number(app.canvas.ds.scale) : 1.0;
                 const onMove = (mEv) => {
                     const dy = (mEv.clientY - startY) / scale;
-                    const nextH = Math.max(195, Math.min(flexArea - 85, startHudH - dy));
-                    node._ezSunoSplitRatio = Math.max(0.20, Math.min(0.78, nextH / flexArea));
+                    const nextH = Math.max(225, Math.min(flexArea - 80, startHudH - dy));
+                    node._ezSunoSplitRatio = Math.max(0.22, Math.min(0.78, nextH / flexArea));
                     try { localStorage.setItem("ez_suno_split_ratio", String(node._ezSunoSplitRatio)); } catch (e) {}
                     node.setSize([node.size[0], node.size[1]]);
                     if (app && app.graph) app.graph.setDirtyCanvas(true, true);
@@ -5378,6 +7421,21 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
         }
     }
     const wrap = node._ezSunoHudDom;
+    node._ezRefreshSunoLocale = () => mountEzSunoStudioHudWidget(node, null);
+    const splitEl = wrap.querySelector(".ez-suno-splitter");
+    const splitLblEl = wrap.querySelector(".ez-suno-splitter-lbl");
+    if (splitEl) splitEl.title = ezUi("suno.splitter_tip", "Drag up or down to resize Lyrics vs Suno Studio");
+    if (splitLblEl) splitLblEl.textContent = `↕ ${ezUi("suno.splitter_tip", "DRAG TO RESIZE LYRICS / SUNO HUD").toUpperCase()}`;
+    const mvStyleSel = wrap.querySelector(".ez-suno-mv-style");
+    if (mvStyleSel && mvStyleSel.options && mvStyleSel.options.length >= 3) {
+        mvStyleSel.options[0].textContent = ezUi("suno.mv_style_auto", "✨ Auto (Ref ➔ Locked Stage / T2V ➔ Story)");
+        mvStyleSel.options[1].textContent = ezTr("suno.story_mv", ezUi("suno.mv_style_story", "🎬 Story-MV (Scene Cuts)"));
+        mvStyleSel.options[2].textContent = ezTr("suno.scene_mv", ezUi("suno.mv_style_stage", "🎤 Stage-MV (Locked Camera)"));
+    }
+    const mvBtnRef = wrap.querySelector(".ez-suno-mv-btn");
+    if (mvBtnRef && !node._ezMvCompiling) {
+        mvBtnRef.textContent = ezTr("suno.build_mv_btn", "🎬 Build MV Prompt ➔ [02]");
+    }
     const titleEl = wrap.querySelector(".ez-suno-title");
     const badgeEl = wrap.querySelector(".ez-suno-badge");
     const audEl = wrap.querySelector(".ez-suno-aud");
@@ -5387,31 +7445,68 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
     const wMode = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "source_mode") : null;
     const wUrl = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "suno_song_url_or_id") : null;
     const wLoc = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "local_audio_file") : null;
+    const wFolder = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "local_audio_folder") : null;
     const wCus = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "custom_audio_path") : null;
     const wLyr = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "lyrics_or_prompt") : null;
     const wTag = Array.isArray(node.widgets) ? node.widgets.find(w => w && w.name === "song_style_tags") : null;
 
     const modeStr = wMode ? String(wMode.value || "") : "";
-    const isBypassWidget = modeStr.toLowerCase().startsWith("bypass");
+    const modeLow = modeStr.toLowerCase();
+    const isBypassWidget = modeLow.startsWith("bypass");
+    const isGraphNodeBypassed = Boolean(node && (node.mode === 4 || node.mode === 2));
+    const isApiWidget = modeLow.startsWith("suno api");
     const urlStr = wUrl ? String(wUrl.value || "").trim() : "";
     const locStr = wLoc ? String(wLoc.value || "").trim() : "";
+    const folderStr = wFolder ? String(wFolder.value || "").trim() : "";
     const cusStr = wCus ? String(wCus.value || "").trim() : "";
-    const hasLocalFile = (locStr && !locStr.startsWith("(") && locStr.toLowerCase() !== "none") || Boolean(cusStr);
+    const hasLocalFolder = Boolean(folderStr && !folderStr.startsWith("(") && !folderStr.toLowerCase().startsWith("none"));
+    const hasLocalFile = Boolean((locStr && !locStr.startsWith("(") && !locStr.toLowerCase().startsWith("none")) || hasLocalFolder || cusStr);
     const hasSunoUrl = Boolean(urlStr);
+    const isFetchBlocked = Boolean((sm && sm.suno_fetch_blocked === true) || (meta && meta.suno_fetch_blocked === true)) && !hasLocalFile;
+    const explicitBypassMeta = Boolean(sm && sm.suno_bypassed === true && !sm.suno_fetch_blocked) || Boolean(!hasSunoUrl && !hasLocalFile && !isApiWidget && meta && meta.suno_bypassed === true && !meta.suno_fetch_blocked);
 
-    const isBypassed = isBypassWidget || (meta && meta.suno_bypassed === true) || (!hasSunoUrl && !hasLocalFile && !(meta && meta.active && meta.filename));
+    const isBypassed = !isFetchBlocked && (isGraphNodeBypassed || isBypassWidget || explicitBypassMeta || (!hasSunoUrl && !hasLocalFile && !isApiWidget && !(meta && meta.active && (meta.filename || meta.music_video_prompt))));
 
-    if (isBypassed) {
+    if (isFetchBlocked) {
+        wrap.style.borderColor = "#f59e0b";
+        const srcTitle = (meta && meta.source_name) || urlStr || "Suno Link";
+        if (titleEl) {
+            titleEl.style.color = "#fbbf24";
+            titleEl.textContent = `⚠️ SUNO CDN 403 BLOCKED // ${String(srcTitle).slice(0, 42)}`;
+        }
+        if (badgeEl) {
+            badgeEl.style.background = "#451a03";
+            badgeEl.style.color = "#fde68a";
+            badgeEl.style.borderColor = "#f59e0b";
+            badgeEl.textContent = "USE LOCAL MP3/WAV";
+        }
+        if (audEl) {
+            try { audEl.pause(); } catch (e) {}
+            audEl.removeAttribute("src");
+            audEl.style.opacity = "0.5";
+        }
+        if (metaBar) {
+            const tagsTxt = (meta && meta.tags) || (wTag ? String(wTag.value || "").trim() : "") || ezUi("suno.no_tags", "No style tags");
+            metaBar.innerHTML = `<span style="color:#fde68a;">🔒 <b>Suno blocked public audio download (HTTP 403).</b> Download MP3/WAV from Suno & pick it in <b>local_audio_file</b> (lyrics + style tags stay synced!).</span><span>•</span><span>🎼 ${tagsTxt.slice(0, 48).replace(/</g, "&lt;")}</span>`;
+        }
+        if (lyrBox) {
+            const lyrTxt = (meta && meta.lyrics) || (wLyr ? String(wLyr.value || "").trim() : "");
+            const reasonTxt = (meta && meta.suno_fetch_reason) || "Suno public CDN returned HTTP 403 Forbidden. Download the MP3/WAV on Suno.com and select it in local_audio_file or custom_audio_path — EZ [12] will combine your local audio with the fetched Suno lyrics & style tags automatically.";
+            lyrBox.textContent = lyrTxt ? `⚠️ ${reasonTxt}\n\n────────────────────────\n🎤 LYRICS:\n${lyrTxt}` : `⚠️ ${reasonTxt}`;
+        }
+    } else if (isBypassed) {
         wrap.style.borderColor = "#475569";
         if (titleEl) {
             titleEl.style.color = "#94a3b8";
-            titleEl.textContent = "🔇 SUNO STUDIO // BYPASS / AVSTÄNGD (H3 32 kHz INBYGGT LJUD AKTIVT)";
+            titleEl.textContent = `🔇 ${ezTr("suno.title", "SUNO STUDIO")} // ${ezTr("suno.bypass_badge", "BYPASS ACTIVE (0% AUDIO)")}`;
         }
         if (badgeEl) {
             badgeEl.style.background = "#1e293b";
             badgeEl.style.color = "#cbd5e1";
             badgeEl.style.borderColor = "#334155";
-            badgeEl.textContent = isBypassWidget ? "BYPASS PÅ" : "INGEN LÄNK -> AUTO-BYPASS";
+            badgeEl.textContent = isGraphNodeBypassed
+                ? (node.mode === 2 ? ezUi("suno.bypass_badge_mute", "MUTE ON (CTRL+M)") : ezUi("suno.bypass_badge_byp", "BYPASS ON (CTRL+B)"))
+                : (isBypassWidget ? ezUi("suno.bypass_badge_off", "BYPASS ON") : ezUi("suno.bypass_badge_auto", "NO LINK -> AUTO-BYPASS"));
         }
         if (audEl) {
             try { audEl.pause(); } catch (e) {}
@@ -5419,14 +7514,14 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
             audEl.style.opacity = "0.45";
         }
         if (metaBar) {
-            metaBar.innerHTML = `<span>🔈 <b>Ljudkälla:</b> MiniMax H3 / Wan Inbyggt Ljud (32 kHz)</span><span>•</span><span>Suno-ljud spelas inte in i videon när Bypass är aktivt eller länken är tom.</span>`;
+            metaBar.innerHTML = `<span>${ezUi("suno.bypass_src", "🔈 <b>Audio Source:</b> MiniMax H3 / Wan Native Audio (32 kHz)")}</span><span>•</span><span>${ezUi("suno.bypass_tip", "Tip: You can still click <b>🎬 Build MV-Prompt ➔ [02]</b> with lyrics/URL!")}</span>`;
         }
         if (lyrBox) {
-            lyrBox.textContent = "Suno [12] är i Bypass-läge. Nedströms noder ([02] Timeline, [06] Director, [07] Joint AV Sampler & [08] Cinema Vault) använder videomodellens eget ljud utan tyst WAV-överskrivning.";
+            lyrBox.textContent = ezUi("suno.bypass_body", "Suno [12] is bypassed. Downstream nodes ([02], [06], [07] & [08]) use native video-model audio without silent WAV override.");
         }
     } else {
         wrap.style.borderColor = "#e879f9";
-        const srcTitle = (meta && meta.source_name) || urlStr || cusStr || locStr || "Suno / Lokal Ljudkälla";
+        const srcTitle = (meta && meta.source_name) || urlStr || cusStr || (hasLocalFolder ? folderStr : locStr) || "Suno Audio";
         if (titleEl) {
             titleEl.style.color = "#f0abfc";
             titleEl.textContent = `🎵 SUNO MASTER: ${String(srcTitle).slice(0, 54)}`;
@@ -5435,7 +7530,7 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
             badgeEl.style.background = "#3b0764";
             badgeEl.style.color = "#f0abfc";
             badgeEl.style.borderColor = "#a855f7";
-            badgeEl.textContent = (meta && meta.filename) ? `${meta.bpm || 120} BPM // ${meta.duration_sec || 0}s` : "REDO ATT SYNKAS";
+            badgeEl.textContent = (meta && meta.filename) ? `${meta.bpm || 120} BPM // ${meta.duration_sec || 0}s` : ((meta && meta.music_video_prompt) ? ezUi("suno.mv_ready", "MV-PROMPT READY") : ezUi("suno.ready_sync", "READY TO SYNC"));
         }
         if (audEl) {
             audEl.style.opacity = "1";
@@ -5448,28 +7543,90 @@ function mountEzSunoStudioHudWidget(node, sm = null) {
             }
         }
         if (metaBar) {
-            const tagsTxt = (meta && meta.tags) || (wTag ? String(wTag.value || "").trim() : "") || "Ingen stiltagg";
-            metaBar.innerHTML = `<span>🎼 <b>Stil:</b> ${tagsTxt.slice(0, 68).replace(/</g, "&lt;")}</span><span>•</span><span>🔊 <b>Format:</b> 48 kHz Stereo WAV</span>`;
+            const tagsTxt = (meta && meta.tags) || (wTag ? String(wTag.value || "").trim() : "") || ezUi("suno.no_tags", "No style tags");
+            metaBar.innerHTML = `<span>🎼 <b>${ezUi("suno.style_lbl", "Style:")}</b> ${tagsTxt.slice(0, 68).replace(/</g, "&lt;")}</span><span>•</span><span>🔊 <b>${ezUi("suno.format_lbl", "Format:")}</b> 48 kHz Stereo WAV</span>`;
         }
         if (lyrBox) {
             const lyrTxt = (meta && meta.lyrics) || (wLyr ? String(wLyr.value || "").trim() : "");
-            lyrBox.textContent = lyrTxt || "Klistra in en Suno-länk eller välj en lokal ljudfil och kör flödet för att spela upp 48 kHz-mastern och synka lyrics/beats här.";
+            const mvPreview = (meta && meta.music_video_prompt) || node._ezLastCompiledMvPrompt || "";
+            if (mvPreview && lyrTxt && mvPreview !== lyrTxt) {
+                lyrBox.textContent = `${ezUi("suno.mv_hdr", "🎬 MUSIC VIDEO PROMPT:")}\n${mvPreview}\n\n────────────────────────\n${ezUi("suno.lyr_hdr", "🎤 LYRICS:")}\n${lyrTxt}`;
+            } else {
+                lyrBox.textContent = mvPreview || lyrTxt || ezUi("suno.empty_hint", "Paste a Suno link or lyrics and click Build MV-Prompt ➔ [02] to build your music video!");
+            }
         }
     }
-    if (node.size[0] < 460 || node.size[1] < 650) {
-        node.setSize([Math.max(node.size[0], 460), Math.max(node.size[1], 650)]);
+    if (node.size[0] < 460 || node.size[1] < 685) {
+        node.setSize([Math.max(node.size[0], 460), Math.max(node.size[1], 685)]);
     }
     if (app.graph) app.graph.setDirtyCanvas(true, true);
 }
 
+let EZ_PITCH_SAFE_MODE = (typeof localStorage !== "undefined" && localStorage.getItem("ez_cinematrix_pitch_safe") === "1");
+const EZ_PITCH_EXPLICIT_RE = /\b(?:nsfw|erotic|explicit|intimate|vulva|labia|genital|penetration|orgy|threesome|masturbat\w*|nude|nudity)\b/i;
+
+function applyEzPitchSafeFilterToNode(node) {
+    if (!node || !Array.isArray(node.widgets)) return;
+    for (const w of node.widgets) {
+        if (!w || !w.options || !Array.isArray(w.options.values) || w.options.values.length < 2) continue;
+        if (!Array.isArray(w._ezFullComboValues)) {
+            w._ezFullComboValues = [...w.options.values];
+        }
+        const fullVals = w._ezFullComboValues;
+        const hasExplicit = fullVals.some(v => EZ_PITCH_EXPLICIT_RE.test(String(v || "")));
+        if (!hasExplicit) continue;
+        if (EZ_PITCH_SAFE_MODE) {
+            const safeVals = fullVals.filter(v => !EZ_PITCH_EXPLICIT_RE.test(String(v || "")));
+            if (safeVals.length > 0) {
+                w.options.values = safeVals;
+                if (EZ_PITCH_EXPLICIT_RE.test(String(w.value || ""))) {
+                    w._ezPrePitchValue = w.value;
+                    w.value = safeVals[0];
+                }
+            }
+        } else {
+            w.options.values = [...fullVals];
+            if (w._ezPrePitchValue && fullVals.includes(w._ezPrePitchValue)) {
+                w.value = w._ezPrePitchValue;
+                w._ezPrePitchValue = null;
+            }
+        }
+    }
+}
+
+function setEzPitchSafeMode(enabled) {
+    EZ_PITCH_SAFE_MODE = Boolean(enabled);
+    try { localStorage.setItem("ez_cinematrix_pitch_safe", EZ_PITCH_SAFE_MODE ? "1" : "0"); } catch (e) {}
+    if (app && app.graph && Array.isArray(app.graph._nodes)) {
+        for (const n of app.graph._nodes) {
+            applyEzPitchSafeFilterToNode(n);
+        }
+        app.graph.setDirtyCanvas(true, true);
+    }
+}
+
 function setEzActiveLocale(nextLoc) {
-    if (!EZ_SUPPORTED_LOCALES.includes(nextLoc)) return;
-    EZ_ACTIVE_LOCALE = nextLoc;
+    const cleanLoc = String(nextLoc || "").trim().toUpperCase();
+    if (!cleanLoc) return;
+    if (!EZ_SUPPORTED_LOCALES.includes(cleanLoc)) EZ_SUPPORTED_LOCALES.push(cleanLoc);
+    EZ_ACTIVE_LOCALE = cleanLoc;
     try { localStorage.setItem("ez_cinematrix_locale", EZ_ACTIVE_LOCALE); } catch (e) {}
+    try {
+        if (api && typeof api.fetchApi === "function") {
+            api.fetchApi("/ez_cinematrix/civitai/locales", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ active_locale: EZ_ACTIVE_LOCALE })
+            }).catch(() => {});
+        }
+    } catch (e) {}
     if (app && app.graph && Array.isArray(app.graph._nodes)) {
         for (const n of app.graph._nodes) {
             applyEzLocaleToNode(n);
             if (typeof n._ezRenderStudioNote === "function") n._ezRenderStudioNote();
+            if (typeof n._ezSyncCivitaiHubViews === "function") n._ezSyncCivitaiHubViews();
+            if (typeof n._ezRefreshLoraExtender === "function") n._ezRefreshLoraExtender(false);
+            if (typeof n._ezRefreshNegDrawer === "function") n._ezRefreshNegDrawer();
         }
         app.graph.setDirtyCanvas(true, true);
     }
@@ -5523,9 +7680,8 @@ function styleEzSectionHeaderWidget(node, w) {
     if (!w || typeof w.name !== "string") return;
     if (!(w.name.startsWith("SECTION_HEADER_") || w.name.startsWith("rubrik_slot_")) || w._ezHeaderStyled) return;
     w._ezHeaderStyled = true;
-    const initDefs = (node && node._ezInitialWidgetDefaults) || {};
-    const headerTitle = String(initDefs[w.name] || w.value || w.name);
-    w.draw = function (ctx, _n, widgetWidth, y, H) {
+    w.draw = function (ctx, n, widgetWidth, y, H) {
+        const headerTitle = resolveLocalizedSectionHeaderText(n || node, w);
         ctx.save();
         ctx.fillStyle = "rgba(18, 22, 34, 0.96)";
         ctx.strokeStyle = "#f59e0b";
@@ -5598,6 +7754,7 @@ const EZ_INSERTED_WIDGET_NAMES = new Set([
     "subject_stance_posture",
     "body_choreography_preset",
     "camera_trajectory_arc",
+    "scene_continuity_mode",
     "temporal_window_horizon",
     "rubrik_slot_5",
     "slot5_reference_video",
@@ -5607,30 +7764,274 @@ const EZ_INSERTED_WIDGET_NAMES = new Set([
     "slot5_focus_mode",
     "slot5_motion_strength",
     "slot5_max_frames",
-    "custom_negative_prompt"
+    "slot5_timeline_entry_sec",
+    "custom_negative_prompt",
+    "custom_image_negative_prompt",
+    "custom_video_negative_prompt",
+    "metadata_storage",
+    "enable_nag",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    ...Array.from({ length: 8 }, (_, idx) => {
+        const s = idx + 5;
+        return [
+            `enable_style_lora_${s}`,
+            `style_lora_${s}`,
+            `style_strength_${s}`,
+            `style_clip_strength_${s}`,
+            `enable_video_lora_${s}`,
+            `video_lora_${s}`,
+            `lora_${s}_video_strength`,
+            `lora_${s}_vis_strength`,
+            `lora_${s}_audio_strength`,
+            `lora_${s}_clip_strength`
+        ];
+    }).flat()
 ]);
 
-function hideRawCustomNegativeWidget(node) {
-    if (!node || !Array.isArray(node.widgets)) return null;
-    const wNeg = node.widgets.find(w => w && w.name === "custom_negative_prompt");
-    if (wNeg && !wNeg._ezHiddenRaw) {
-        wNeg._ezHiddenRaw = true;
-        wNeg.computeSize = () => [0, -4];
-        wNeg.draw = () => {};
-        wNeg.mouse = () => false;
-        if (wNeg.inputEl && wNeg.inputEl.style) {
-            wNeg.inputEl.style.display = "none";
+function setEzLoraWidgetCollapsed(w, collapsed) {
+    if (!w) return;
+    if (!w._ezCollapseOrigSaved) {
+        w._ezCollapseOrigSaved = true;
+        w._ezOrigComputeSize = Object.prototype.hasOwnProperty.call(w, "computeSize") ? w.computeSize : undefined;
+        w._ezOrigDraw = Object.prototype.hasOwnProperty.call(w, "draw") ? w.draw : undefined;
+        w._ezOrigMouse = Object.prototype.hasOwnProperty.call(w, "mouse") ? w.mouse : undefined;
+    }
+    if (collapsed) {
+        w.hidden = true;
+        w.computeSize = () => [0, -4];
+        w.draw = () => {};
+        w.mouse = () => false;
+        if (w.inputEl && w.inputEl.style) {
+            w.inputEl.style.display = "none";
+        }
+    } else {
+        w.hidden = false;
+        if (w._ezOrigComputeSize !== undefined) w.computeSize = w._ezOrigComputeSize;
+        else delete w.computeSize;
+        if (w._ezOrigDraw !== undefined) w.draw = w._ezOrigDraw;
+        else delete w.draw;
+        if (w._ezOrigMouse !== undefined) w.mouse = w._ezOrigMouse;
+        else delete w.mouse;
+        if (w.inputEl && w.inputEl.style) {
+            w.inputEl.style.display = "";
         }
     }
-    return wNeg;
+}
+
+function getEzExtraLoraSlotWidgetNames(isVideo, slotIdx) {
+    if (isVideo) {
+        return [
+            `enable_video_lora_${slotIdx}`,
+            `video_lora_${slotIdx}`,
+            `lora_${slotIdx}_video_strength`,
+            `lora_${slotIdx}_vis_strength`,
+            `lora_${slotIdx}_audio_strength`,
+            `lora_${slotIdx}_clip_strength`
+        ];
+    }
+    return [
+        `enable_style_lora_${slotIdx}`,
+        `style_lora_${slotIdx}`,
+        `style_strength_${slotIdx}`,
+        `style_clip_strength_${slotIdx}`
+    ];
+}
+
+function mountEzLoraExtenderWidget(node, baseTypeName) {
+    if (!node || !Array.isArray(node.widgets)) return;
+    const isImgLoader = baseTypeName === "EZCinematrixImageModelAndLoraSplitter" || String(baseTypeName || "").includes("03_Cinematrix");
+    const isVidLoader = baseTypeName === "EZCinematrixVideoEngineAndLoraStack" || String(baseTypeName || "").includes("05_Cinematrix");
+    if (!isImgLoader && !isVidLoader) return;
+
+    const isVideo = isVidLoader;
+    const loraKeyPrefix = isVideo ? "video_lora_" : "style_lora_";
+    const enableKeyPrefix = isVideo ? "enable_video_lora_" : "enable_style_lora_";
+    const MAX_EXTRA_SLOTS = 8; // Slots 5..12
+
+    const countActiveExtraSlots = () => {
+        let activeCount = 0;
+        let highestActiveIdx = 0;
+        for (let slot = 5; slot <= 12; slot++) {
+            const wLora = node.widgets.find(w => w && w.name === `${loraKeyPrefix}${slot}`);
+            const wEn = node.widgets.find(w => w && w.name === `${enableKeyPrefix}${slot}`);
+            const val = wLora ? String(wLora.value || "None").trim() : "None";
+            const isSet = Boolean(val && val !== "None");
+            if (isSet) {
+                if (!wEn || Boolean(wEn.value)) activeCount++;
+                highestActiveIdx = slot;
+            }
+        }
+        return { activeCount, highestActiveIdx };
+    };
+
+    node.properties = node.properties || {};
+    const { highestActiveIdx } = countActiveExtraSlots();
+    const minNeededForActive = highestActiveIdx >= 5 ? (highestActiveIdx - 4) : 0;
+    const savedVis = Number(node.properties._ez_extra_lora_slots);
+    const initialVis = Number.isFinite(savedVis)
+        ? Math.max(0, Math.min(MAX_EXTRA_SLOTS, Math.max(savedVis, minNeededForActive)))
+        : minNeededForActive;
+    node.properties._ez_extra_lora_slots = initialVis;
+
+    if (!node._ezLoraExtenderDom) {
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "background:#090b12;border:1px solid rgba(56,189,248,0.42);border-radius:6px;padding:5px 6px;margin-top:4px;font-family:monospace;color:#e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:5px;box-sizing:border-box;width:100%;";
+        wrap.innerHTML = `
+          <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
+            <span class="ez-lora-ext-title" style="font-size:9.5px;font-weight:bold;color:#7dd3fc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+            <span class="ez-lora-ext-badge" style="display:none;background:#451a03;color:#fbbf24;border:1px solid #f59e0b;border-radius:3px;padding:1px 4px;font-size:8.5px;font-weight:bold;white-space:nowrap;"></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" class="ez-lora-ext-add1" style="background:linear-gradient(90deg,#0c4a6e,#155e75);color:#e0f2fe;border:1px solid #38bdf8;border-radius:4px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;"></button>
+            <button type="button" class="ez-lora-ext-sub1" style="display:none;background:#1e293b;color:#cbd5e1;border:1px solid #475569;border-radius:4px;padding:3px 6px;font-size:9.5px;font-weight:bold;cursor:pointer;"></button>
+            <button type="button" class="ez-lora-ext-toggle-all" style="background:#172033;color:#93c5fd;border:1px solid #3b82f6;border-radius:4px;padding:3px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;"></button>
+          </div>
+        `;
+        forwardRightClickToNode(wrap, node);
+        node._ezLoraExtenderDom = wrap;
+        if (typeof node.addDOMWidget === "function") {
+            const domW = node.addDOMWidget("ez_lora_extender_bar", "div", wrap, { serialize: false, hideOnZoom: false });
+            if (domW) {
+                domW.computeSize = (w) => [w, 34];
+            }
+            node._ezLoraExtenderWidget = domW;
+        }
+        const titleEl = wrap.querySelector(".ez-lora-ext-title");
+        const badgeEl = wrap.querySelector(".ez-lora-ext-badge");
+        const btnAdd1 = wrap.querySelector(".ez-lora-ext-add1");
+        const btnSub1 = wrap.querySelector(".ez-lora-ext-sub1");
+        const btnToggleAll = wrap.querySelector(".ez-lora-ext-toggle-all");
+
+        const applyExtraLoraVisibility = (nextVisibleCount, resizeNode = true) => {
+            const visCount = Math.max(0, Math.min(MAX_EXTRA_SLOTS, Math.round(Number(nextVisibleCount) || 0)));
+            node.properties = node.properties || {};
+            node.properties._ez_extra_lora_slots = visCount;
+
+            for (let slot = 5; slot <= 12; slot++) {
+                const isCollapsed = slot > (4 + visCount);
+                const wNames = getEzExtraLoraSlotWidgetNames(isVideo, slot);
+                for (const wn of wNames) {
+                    const wObj = node.widgets.find(x => x && x.name === wn);
+                    if (wObj) setEzLoraWidgetCollapsed(wObj, isCollapsed);
+                }
+            }
+
+            const totalShown = 4 + visCount;
+            const stats = countActiveExtraSlots();
+            let hiddenActive = 0;
+            for (let slot = 4 + visCount + 1; slot <= 12; slot++) {
+                const wLora = node.widgets.find(w => w && w.name === `${loraKeyPrefix}${slot}`);
+                const wEn = node.widgets.find(w => w && w.name === `${enableKeyPrefix}${slot}`);
+                const val = wLora ? String(wLora.value || "None").trim() : "None";
+                if (val && val !== "None" && (!wEn || Boolean(wEn.value))) hiddenActive++;
+            }
+
+            if (titleEl) {
+                titleEl.textContent = `🧬 LoRA Extender (${totalShown}/12)`;
+            }
+            if (badgeEl) {
+                if (hiddenActive > 0) {
+                    badgeEl.style.display = "inline-block";
+                    badgeEl.textContent = `⚡ ${hiddenActive} aktiv(a) dolda`;
+                } else if (stats.activeCount > 0) {
+                    badgeEl.style.display = "inline-block";
+                    badgeEl.textContent = `✓ +${stats.activeCount} extra`;
+                    badgeEl.style.background = "#064e3b";
+                    badgeEl.style.color = "#34d399";
+                    badgeEl.style.borderColor = "#10b981";
+                } else {
+                    badgeEl.style.display = "none";
+                }
+                if (hiddenActive > 0) {
+                    badgeEl.style.background = "#451a03";
+                    badgeEl.style.color = "#fbbf24";
+                    badgeEl.style.borderColor = "#f59e0b";
+                }
+            }
+            if (btnAdd1) {
+                btnAdd1.textContent = visCount >= MAX_EXTRA_SLOTS ? "✓ 12/12" : "➕ +1 LoRA";
+                btnAdd1.disabled = visCount >= MAX_EXTRA_SLOTS;
+                btnAdd1.style.opacity = visCount >= MAX_EXTRA_SLOTS ? "0.45" : "1";
+                btnAdd1.style.cursor = visCount >= MAX_EXTRA_SLOTS ? "default" : "pointer";
+            }
+            if (btnSub1) {
+                btnSub1.style.display = visCount > 0 ? "inline-block" : "none";
+                btnSub1.textContent = "➖ -1";
+            }
+            if (btnToggleAll) {
+                btnToggleAll.textContent = visCount > 0 ? ezUi("lora.fold", "▲ Collapse") : ezUi("lora.unfold", "▼ Expand (12)");
+            }
+            if (resizeNode && typeof node.computeSize === "function" && typeof node.setSize === "function") {
+                const targetSize = node.computeSize();
+                const curW = Array.isArray(node.size) ? Math.max(node.size[0], targetSize[0]) : targetSize[0];
+                node.setSize([curW, Math.max(260, targetSize[1])]);
+            }
+            if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+        };
+
+        if (btnAdd1) {
+            btnAdd1.onclick = () => {
+                const cur = Number((node.properties && node.properties._ez_extra_lora_slots) || 0);
+                if (cur < MAX_EXTRA_SLOTS) applyExtraLoraVisibility(cur + 1, true);
+            };
+        }
+        if (btnSub1) {
+            btnSub1.onclick = () => {
+                const cur = Number((node.properties && node.properties._ez_extra_lora_slots) || 0);
+                if (cur > 0) applyExtraLoraVisibility(cur - 1, true);
+            };
+        }
+        if (btnToggleAll) {
+            btnToggleAll.onclick = () => {
+                const cur = Number((node.properties && node.properties._ez_extra_lora_slots) || 0);
+                applyExtraLoraVisibility(cur > 0 ? 0 : MAX_EXTRA_SLOTS, true);
+            };
+        }
+        node._ezRefreshLoraExtender = (resizeNode = false) => {
+            const cur = Number((node.properties && node.properties._ez_extra_lora_slots) || 0);
+            applyExtraLoraVisibility(cur, resizeNode);
+        };
+    }
+
+    if (typeof node._ezRefreshLoraExtender === "function") {
+        node._ezRefreshLoraExtender(true);
+    }
+}
+
+function hideRawCustomNegativeWidget(node, targetName = "custom_negative_prompt") {
+    if (!node || !Array.isArray(node.widgets)) return null;
+    const rawNames = ["custom_negative_prompt", "custom_image_negative_prompt", "custom_video_negative_prompt"];
+    let foundTarget = null;
+    for (const rName of rawNames) {
+        const wRaw = node.widgets.find(w => w && w.name === rName);
+        if (wRaw) {
+            if (!wRaw._ezHiddenRaw) {
+                wRaw._ezHiddenRaw = true;
+                wRaw.computeSize = () => [0, -4];
+                wRaw.draw = () => {};
+                wRaw.mouse = () => false;
+                if (wRaw.inputEl && wRaw.inputEl.style) {
+                    wRaw.inputEl.style.display = "none";
+                }
+            }
+            if (rName === targetName) foundTarget = wRaw;
+        }
+    }
+    return foundTarget;
 }
 
 function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
     if (!node) return;
-    const wCustomNeg = hideRawCustomNegativeWidget(node);
+    hideRawCustomNegativeWidget(node);
     if (promptData && typeof promptData === "object") {
         if (promptData.auto_neg) node._ezLastAutoNegPrompt = String(promptData.auto_neg);
         if (promptData.neg) node._ezLastCompiledNegPrompt = String(promptData.neg);
+        if (promptData.auto_img_neg) node._ezLastAutoImgNegPrompt = String(promptData.auto_img_neg);
+        if (promptData.img_neg) node._ezLastCompiledImgNegPrompt = String(promptData.img_neg);
+        if (promptData.auto_vid_neg) node._ezLastAutoVidNegPrompt = String(promptData.auto_vid_neg);
+        if (promptData.vid_neg) node._ezLastCompiledVidNegPrompt = String(promptData.vid_neg);
     }
     if (!node._ezNegDrawerDom) {
         const wrap = document.createElement("div");
@@ -5638,29 +8039,34 @@ function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
         wrap.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <button type="button" class="ez-neg-toggle-btn" style="flex:1;background:linear-gradient(90deg,#131622,#1e1b2e);color:#e9d5ff;border:1px solid #a855f7;border-radius:4px;padding:4px 8px;font-size:10px;font-weight:bold;cursor:pointer;text-align:left;display:flex;justify-content:space-between;align-items:center;">
-              <span class="ez-neg-toggle-label">🛡️ NEGATIVE PROMPT [DOLD — KLICKA FÖR ATT VISA / REDIGERA]</span>
+              <span class="ez-neg-toggle-label"></span>
               <span class="ez-neg-mode-badge" style="background:#064e3b;color:#34d399;border:1px solid #10b981;border-radius:3px;padding:1px 5px;font-size:8.5px;">⚡ AUTO</span>
             </button>
           </div>
           <div class="ez-neg-drawer-body" style="display:none;flex-direction:column;gap:5px;padding-top:3px;border-top:1px solid #1e293b;">
+            <div style="display:flex;gap:4px;align-items:center;">
+              <button type="button" class="ez-neg-tab-btn ez-neg-tab-image" data-tab="image" style="flex:1;background:#1e1b4b;color:#c7d2fe;border:1px solid #818cf8;border-radius:4px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;"></button>
+              <button type="button" class="ez-neg-tab-btn ez-neg-tab-video" data-tab="video" style="flex:1;background:#0f172a;color:#94a3b8;border:1px solid #334155;border-radius:4px;padding:3px 6px;font-size:9px;font-weight:bold;cursor:pointer;"></button>
+            </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
-              <span class="ez-neg-hint" style="font-size:8.5px;color:#94a3b8;">Visar aktiv Negative Prompt för [04] Krea 2 & [06] Video Director. Skriv i rutan för manuell override:</span>
+              <span class="ez-neg-hint" style="font-size:8.5px;color:#94a3b8;"></span>
               <div style="display:flex;gap:4px;">
-                <button type="button" class="ez-neg-lock-btn" title="Kopiera auto-genererad negative prompt till redigerbar override" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🔒 Lås för Redigering</button>
-                <button type="button" class="ez-neg-reset-btn" title="Rensa manuell override och återgå till dynamisk Auto-Negative Prompt" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;">🔄 Återställ till Auto</button>
+                <button type="button" class="ez-neg-lock-btn" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;"></button>
+                <button type="button" class="ez-neg-reset-btn" style="background:#1e293b;color:#f87171;border:1px solid #334155;border-radius:3px;padding:2px 6px;font-size:8.5px;cursor:pointer;font-weight:bold;"></button>
               </div>
             </div>
-            <textarea class="ez-neg-textarea" data-ez-scrollable="1" rows="5" placeholder="Auto-Negative Prompt genereras dynamiskt vid körning (eller skriv din egen negative prompt här för att överstyra)..." style="width:100%;min-height:92px;max-height:220px;resize:vertical;background:#05060a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:6px;font-family:monospace;font-size:10px;line-height:1.4;box-sizing:border-box;"></textarea>
+            <textarea class="ez-neg-textarea" data-ez-scrollable="1" rows="5" style="width:100%;min-height:92px;max-height:220px;resize:vertical;background:#05060a;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:6px;font-family:monospace;font-size:10px;line-height:1.4;box-sizing:border-box;"></textarea>
           </div>
         `;
         forwardRightClickToNode(wrap, node);
         node._ezNegDrawerDom = wrap;
         node._ezNegDrawerOpen = false;
+        node._ezNegActiveTab = "image";
         let domW = null;
         if (typeof node.addDOMWidget === "function") {
             domW = node.addDOMWidget("ez_qwen_negative_prompt_drawer", "div", wrap, { serialize: false, hideOnZoom: false });
             if (domW) {
-                domW.computeSize = (w) => [w, node._ezNegDrawerOpen ? 168 : 34];
+                domW.computeSize = (w) => [w, node._ezNegDrawerOpen ? 202 : 34];
             }
         }
         node._ezNegDrawerWidget = domW;
@@ -5668,12 +8074,18 @@ function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
         const toggleLbl = wrap.querySelector(".ez-neg-toggle-label");
         const modeBadge = wrap.querySelector(".ez-neg-mode-badge");
         const bodyEl = wrap.querySelector(".ez-neg-drawer-body");
+        const tabImgBtn = wrap.querySelector(".ez-neg-tab-image");
+        const tabVidBtn = wrap.querySelector(".ez-neg-tab-video");
+        const hintEl = wrap.querySelector(".ez-neg-hint");
         const lockBtn = wrap.querySelector(".ez-neg-lock-btn");
         const resetBtn = wrap.querySelector(".ez-neg-reset-btn");
         const txtArea = wrap.querySelector(".ez-neg-textarea");
 
-        const syncNegStateToWidget = (newVal) => {
-            const wN = hideRawCustomNegativeWidget(node);
+        const getActiveWidgetName = () => (node._ezNegActiveTab === "video" ? "custom_video_negative_prompt" : "custom_image_negative_prompt");
+
+        const syncNegStateToWidget = (newVal, explicitWidgetName = null) => {
+            const wName = explicitWidgetName || getActiveWidgetName();
+            const wN = hideRawCustomNegativeWidget(node, wName) || hideRawCustomNegativeWidget(node, "custom_negative_prompt");
             const cleanV = String(newVal || "");
             if (wN) {
                 wN.value = cleanV;
@@ -5683,7 +8095,7 @@ function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
             }
             node.properties = node.properties || {};
             node.properties._ez_widget_map = node.properties._ez_widget_map || {};
-            node.properties._ez_widget_map.custom_negative_prompt = cleanV;
+            node.properties._ez_widget_map[wName] = cleanV;
             if (Array.isArray(node.widgets)) {
                 const serW = node.widgets.filter(x => !(x.options && x.options.serialize === false));
                 node.widgets_values = serW.map(x => x.value);
@@ -5692,49 +8104,105 @@ function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
         };
 
         const refreshDrawerUi = () => {
-            const wN = hideRawCustomNegativeWidget(node);
-            const customVal = wN ? String(wN.value || "").trim() : "";
-            const isManual = customVal.length > 0;
+            const wImg = hideRawCustomNegativeWidget(node, "custom_image_negative_prompt");
+            const wVid = hideRawCustomNegativeWidget(node, "custom_video_negative_prompt");
+            const wLeg = hideRawCustomNegativeWidget(node, "custom_negative_prompt");
+            const imgManualVal = wImg ? String(wImg.value || "").trim() : "";
+            const vidManualVal = wVid ? String(wVid.value || "").trim() : "";
+            const legManualVal = wLeg ? String(wLeg.value || "").trim() : "";
+            const isImgManual = imgManualVal.length > 0;
+            const isVidManual = vidManualVal.length > 0;
+            const activeTab = node._ezNegActiveTab === "video" ? "video" : "image";
+            const activeManualVal = activeTab === "video" ? (vidManualVal || legManualVal) : (imgManualVal || legManualVal);
+            const isActiveManual = activeTab === "video" ? (isVidManual || legManualVal.length > 0) : (isImgManual || legManualVal.length > 0);
             const isOpen = Boolean(node._ezNegDrawerOpen);
             bodyEl.style.display = isOpen ? "flex" : "none";
+            const hdrTitle = ezTr("qwen.neg_drawer_title", "🛡️ NEGATIVE PROMPTS (IMG / VID)");
             toggleLbl.textContent = isOpen
-                ? "🛡️ NEGATIVE PROMPT [ÖPPEN — KLICKA FÖR ATT DÖLJA]"
-                : "🛡️ NEGATIVE PROMPT [DOLD — KLICKA FÖR ATT VISA / REDIGERA]";
-            if (isManual) {
-                modeBadge.textContent = "✍️ MANUELL OVERRIDE";
+                ? `${hdrTitle} [${ezTr("qwen.neg_open", "OPEN")}]`
+                : `${hdrTitle} [${ezTr("qwen.neg_hidden", "HIDDEN — CLICK TO VIEW / EDIT")}]`;
+            if (tabImgBtn) {
+                tabImgBtn.textContent = `🖼️ ${ezUi("neg.tab_img", "Image [04]")} ${isImgManual ? "🔒" : "⚡"}`;
+                tabImgBtn.style.background = activeTab === "image" ? "#1e1b4b" : "#0f172a";
+                tabImgBtn.style.color = activeTab === "image" ? "#e0e7ff" : "#94a3b8";
+                tabImgBtn.style.borderColor = activeTab === "image" ? "#818cf8" : "#334155";
+            }
+            if (tabVidBtn) {
+                tabVidBtn.textContent = `🎬 ${ezUi("neg.tab_vid", "Video [06]/[07]")} ${isVidManual ? "🔒" : "⚡"}`;
+                tabVidBtn.style.background = activeTab === "video" ? "#1e1b4b" : "#0f172a";
+                tabVidBtn.style.color = activeTab === "video" ? "#e0e7ff" : "#94a3b8";
+                tabVidBtn.style.borderColor = activeTab === "video" ? "#c084fc" : "#334155";
+            }
+            if (hintEl) {
+                hintEl.textContent = activeTab === "video"
+                    ? ezUi("neg.hint_vid", "Video Negative for [06]/[07] (MiniMax H3 / Wan + NAG). Clean, weight-free & zero CJK spam:")
+                    : ezUi("neg.hint_img", "Image Negative for [04] (Krea 2 / Flux / MOSS + NAG). Still-image terms only, weight-free:");
+            }
+            if (lockBtn) lockBtn.textContent = ezTr("qwen.neg_lock_edit", "🔒 Lock for Editing");
+            if (resetBtn) resetBtn.textContent = ezTr("qwen.neg_reset_auto", "↺ Reset to Auto");
+            if (txtArea) txtArea.placeholder = ezUi("neg.placeholder", "Auto-Negative Prompt is compiled dynamically at runtime...");
+            const anyManual = isImgManual || isVidManual || legManualVal.length > 0;
+            if (anyManual) {
+                const tagParts = [];
+                if (isImgManual) tagParts.push("IMG");
+                if (isVidManual) tagParts.push("VID");
+                if (!tagParts.length && legManualVal) tagParts.push("ALL");
+                modeBadge.textContent = `🔒 MANUAL (${tagParts.join("+")})`;
                 modeBadge.style.background = "#451a03";
                 modeBadge.style.color = "#fbbf24";
                 modeBadge.style.borderColor = "#f59e0b";
-                txtArea.style.borderColor = "#f59e0b";
-                if (document.activeElement !== txtArea && txtArea.value !== customVal) {
-                    txtArea.value = customVal;
-                }
             } else {
-                modeBadge.textContent = "⚡ AUTO";
+                modeBadge.textContent = ezTr("qwen.neg_auto", "⚡ AUTO");
                 modeBadge.style.background = "#064e3b";
                 modeBadge.style.color = "#34d399";
                 modeBadge.style.borderColor = "#10b981";
+            }
+            if (isActiveManual) {
+                txtArea.style.borderColor = "#f59e0b";
+                if (document.activeElement !== txtArea && txtArea.value !== activeManualVal) {
+                    txtArea.value = activeManualVal;
+                }
+            } else {
                 txtArea.style.borderColor = "#334155";
-                const autoTxt = node._ezLastAutoNegPrompt || node._ezLastCompiledNegPrompt || "(Auto-genereras vid körning: anti-twin guard, åldersskydd, stil-negativ, ljud-/läppsynk-filter, chroma-skydd & Wan 2.2 kvalitetsankare)";
+                const autoTxt = activeTab === "video"
+                    ? (node._ezLastAutoVidNegPrompt || node._ezLastCompiledVidNegPrompt || node._ezLastAutoNegPrompt || node._ezLastCompiledNegPrompt || ezUi("neg.auto_preview", "(Auto-compiled at runtime)"))
+                    : (node._ezLastAutoImgNegPrompt || node._ezLastCompiledImgNegPrompt || ezUi("neg.auto_preview", "(Auto-compiled at runtime)"));
                 if (document.activeElement !== txtArea) {
                     txtArea.value = autoTxt;
                 }
             }
             if (app && app.graph) app.graph.setDirtyCanvas(true, true);
         };
+        node._ezRefreshNegDrawer = refreshDrawerUi;
 
         toggleBtn.onclick = () => {
             node._ezNegDrawerOpen = !node._ezNegDrawerOpen;
-            const deltaH = node._ezNegDrawerOpen ? 134 : -134;
+            const deltaH = node._ezNegDrawerOpen ? 168 : -168;
             if (Array.isArray(node.size)) {
                 node.setSize([node.size[0], Math.max(420, node.size[1] + deltaH)]);
             }
             refreshDrawerUi();
         };
 
+        if (tabImgBtn) {
+            tabImgBtn.onclick = () => {
+                node._ezNegActiveTab = "image";
+                refreshDrawerUi();
+            };
+        }
+        if (tabVidBtn) {
+            tabVidBtn.onclick = () => {
+                node._ezNegActiveTab = "video";
+                refreshDrawerUi();
+            };
+        }
+
         lockBtn.onclick = () => {
-            const seedTxt = node._ezLastAutoNegPrompt || node._ezLastCompiledNegPrompt || txtArea.value || "";
-            if (seedTxt && !seedTxt.startsWith("(Auto-genereras")) {
+            const activeTab = node._ezNegActiveTab === "video" ? "video" : "image";
+            const seedTxt = activeTab === "video"
+                ? (node._ezLastAutoVidNegPrompt || node._ezLastCompiledVidNegPrompt || node._ezLastAutoNegPrompt || txtArea.value || "")
+                : (node._ezLastAutoImgNegPrompt || node._ezLastCompiledImgNegPrompt || txtArea.value || "");
+            if (seedTxt && seedTxt !== ezUi("neg.auto_preview", "") && !seedTxt.startsWith("(") && !seedTxt.startsWith("（")) {
                 txtArea.value = seedTxt;
                 syncNegStateToWidget(seedTxt);
             }
@@ -5743,6 +8211,9 @@ function mountEzQwenNegativePromptToggleWidget(node, promptData = null) {
 
         resetBtn.onclick = () => {
             syncNegStateToWidget("");
+            if (hideRawCustomNegativeWidget(node, "custom_negative_prompt")) {
+                syncNegStateToWidget("", "custom_negative_prompt");
+            }
         };
 
         txtArea.addEventListener("input", () => {
@@ -5792,7 +8263,7 @@ function isValueValidForEzWidget(val, w, spec) {
 function resolveDefaultForEzWidget(w, spec, fallbackMap) {
     if (w && typeof w.name === "string") {
         if (w.name.startsWith("enable_")) return true;
-        if (w.name === "style_lora_4" || w.name === "video_lora_4" || w.name === "image_style_lora_4") return "None";
+        if (/^(style_lora_|video_lora_|image_style_lora_)\d+$/.test(w.name)) return "None";
     }
     if (spec && spec.defaultVal !== undefined) return spec.defaultVal;
     if (fallbackMap && w && fallbackMap[w.name] !== undefined) return fallbackMap[w.name];
@@ -5981,7 +8452,7 @@ function healAndSyncEzNodeWidgets(node, nodeData, savedInfo, resetToDefaults = f
             wDenoise.value = 1.0;
         }
     } else if (baseNodeType === "EZCinematrixVideoEngineAndLoraStack") {
-        for (const idx of [1, 2, 3, 4]) {
+        for (let idx = 1; idx <= 12; idx++) {
             const wLora = byName[`video_lora_${idx}`];
             const wStr = byName[`lora_${idx}_video_strength`];
             const wVis = byName[`lora_${idx}_vis_strength`];
@@ -6085,6 +8556,7 @@ async function syncAllEzNodesWidgetsWithSchema(resetDefaults = false) {
 app.registerExtension({
     name: "EZStudio.CinematrixCore.Theme",
     async setup() {
+        hydrateEzProjectLocalesFromBackend();
         installEzGlobalMediaSyncAndThumbnailMenu();
         api.addEventListener("ez_cinematrix_live_preview", (ev) => {
             const d = ev && ev.detail;
@@ -6144,6 +8616,9 @@ app.registerExtension({
                 if (baseTypeName === "EZCinematrixOmniReferenceLoader" || baseTypeName === "EZ_13_Cinematrix_Omni_Reference_Loader") {
                     mountEzOmniReferencePreviewStrip(selfNode);
                 }
+                if (baseTypeName === "EZCinematrixCanvasIngest") {
+                    mountEzCanvasIngestPreviewCard(selfNode);
+                }
                 healAndSyncEzNodeWidgets(selfNode, nodeData, null, false);
                 if (baseTypeName === "EZCinematrixQwenVLTimelineCompiler") {
                     mountEzQwenNegativePromptToggleWidget(selfNode, null);
@@ -6152,27 +8627,12 @@ app.registerExtension({
                 if (typeof selfNode._ezRefreshOmniPreviews === "function") {
                     selfNode._ezRefreshOmniPreviews();
                 }
+                if (typeof selfNode._ezRefreshCanvasIngestPreview === "function") {
+                    selfNode._ezRefreshCanvasIngestPreview();
+                }
                 if (Array.isArray(selfNode.widgets)) {
                     for (const w of selfNode.widgets) {
-                        if (w && typeof w.name === "string" && (w.name.startsWith("SECTION_HEADER_") || w.name.startsWith("rubrik_slot_")) && !w._ezHeaderStyled) {
-                            w._ezHeaderStyled = true;
-                            const headerTitle = String(selfNode._ezInitialWidgetDefaults[w.name] || w.value || w.name);
-                            w.draw = function (ctx, node, widgetWidth, y, H) {
-                                ctx.save();
-                                ctx.fillStyle = "rgba(18, 22, 34, 0.96)";
-                                ctx.strokeStyle = "#f59e0b";
-                                ctx.lineWidth = 1.2;
-                                const bx = 12;
-                                const bw = Math.max(120, widgetWidth - 24);
-                                ctx.fillRect(bx, y + 1, bw, H - 2);
-                                ctx.strokeRect(bx, y + 1, bw, H - 2);
-                                ctx.font = "bold 9.5px monospace";
-                                ctx.fillStyle = "#fbbf24";
-                                ctx.fillText(headerTitle.slice(0, 74), bx + 8, y + H * 0.68);
-                                ctx.restore();
-                            };
-                            w.mouse = function () { return false; };
-                        }
+                        styleEzSectionHeaderWidget(selfNode, w);
                     }
                     const wFps = selfNode.widgets.find(w => w.name === "frame_rate");
                     const wCustomFps = selfNode.widgets.find(w => w.name === "custom_frame_rate");
@@ -6284,9 +8744,49 @@ app.registerExtension({
                                 selfNode.properties._ez_widget_map[w.name] = val;
                                 const serList = selfNode.widgets.filter(x => !(x.options && x.options.serialize === false));
                                 selfNode.widgets_values = serList.map(x => x.value);
+                                if (typeof selfNode._ezRefreshLoraExtender === "function" && /(style_lora_|video_lora_)/.test(w.name)) {
+                                    selfNode._ezRefreshLoraExtender(false);
+                                }
                                 if (origWCb) return origWCb.apply(this, arguments);
                             };
                         }
+                    }
+                    if (baseTypeName === "EZCinematrixImageModelAndLoraSplitter" || baseTypeName.includes("03_Cinematrix")) {
+                        const wUnet03 = selfNode.widgets.find(w => w && w.name === "unet_name");
+                        const wClipType03 = selfNode.widgets.find(w => w && w.name === "clip_type");
+                        const wClipSkip03 = selfNode.widgets.find(w => w && w.name === "stop_at_clip_layer");
+                        if (wUnet03 && !wUnet03._ezMultiArchSyncBound) {
+                            wUnet03._ezMultiArchSyncBound = true;
+                            const origUnetCb03 = wUnet03.callback;
+                            wUnet03.callback = function (val) {
+                                if (val && val !== "None") {
+                                    const inf03 = inferEzImageArchFromUnetName(val);
+                                    if (wClipType03 && (!wClipType03.options || !Array.isArray(wClipType03.options.values) || wClipType03.options.values.includes(inf03.clipType))) {
+                                        wClipType03.value = inf03.clipType;
+                                    }
+                                    if (wClipSkip03) {
+                                        wClipSkip03.value = inf03.clipSkip;
+                                    }
+                                    const wHub03 = selfNode.widgets.find(w => w && w.name === "remote_hub_mode");
+                                    const isLocalPri03 = !wHub03 || !String(wHub03.value || "").toLowerCase().includes("civitai_hub_override");
+                                    if (isLocalPri03 && app && app.graph && Array.isArray(app.graph._nodes)) {
+                                        const myEd03 = detectEzNodeEdition(selfNode);
+                                        for (const gn10 of app.graph._nodes) {
+                                            if (!gn10 || detectEzNodeEdition(gn10) !== myEd03) continue;
+                                            if (stripEzEditionSuffix(gn10.type) === "EZCinematrixCivitaiController" && typeof gn10._ezSyncFromImageLoader === "function") {
+                                                gn10._ezSyncFromImageLoader(val, inf03);
+                                            }
+                                        }
+                                    }
+                                    if (app && app.graph) app.graph.setDirtyCanvas(true, true);
+                                }
+                                if (origUnetCb03) return origUnetCb03.apply(this, arguments);
+                            };
+                        }
+                        mountEzLoraExtenderWidget(selfNode, baseTypeName);
+                    }
+                    if (baseTypeName === "EZCinematrixVideoEngineAndLoraStack" || baseTypeName.includes("05_Cinematrix")) {
+                        mountEzLoraExtenderWidget(selfNode, baseTypeName);
                     }
                     if (baseTypeName === "EZCinematrixQwenVLTimelineCompiler") {
                         const wAudMode = selfNode.widgets.find(w => w && w.name === "audio_soundtrack_mode");
@@ -6296,34 +8796,77 @@ app.registerExtension({
                             const syncSunoNodeFromAudioDropdown = (rawAudVal) => {
                                 if (!app || !app.graph || !Array.isArray(app.graph._nodes)) return;
                                 const audLow = String(rawAudVal || "").trim().toLowerCase();
-                                const isNoMusic = audLow.startsWith("sfx_only") || audLow.startsWith("sfx_and_speech") || audLow.includes("no_music");
+                                const isPureSfxOnly = audLow.startsWith("sfx_only");
+                                const isSpeechMode = audLow.startsWith("sfx_and_speech");
                                 const myEdition = detectEzNodeEdition(selfNode);
+                                let shouldBypassSuno = isPureSfxOnly;
+                                if (isSpeechMode) {
+                                    let sunoHasSpeechMedia = false;
+                                    for (const gnCheck of app.graph._nodes) {
+                                        if (!gnCheck || detectEzNodeEdition(gnCheck) !== myEdition || stripEzEditionSuffix(gnCheck.type) !== "EZCinematrixSunoMusicVideoStudio" || !Array.isArray(gnCheck.widgets)) continue;
+                                        const wPerf = gnCheck.widgets.find(x => x && x.name === "performance_mode");
+                                        const wLoc = gnCheck.widgets.find(x => x && x.name === "local_audio_file");
+                                        const wFolder = gnCheck.widgets.find(x => x && x.name === "local_audio_folder");
+                                        const wCust = gnCheck.widgets.find(x => x && x.name === "custom_audio_path");
+                                        const perfLow = wPerf ? String(wPerf.value || "").toLowerCase() : "";
+                                        const locStr = wLoc ? String(wLoc.value || "").trim() : "";
+                                        const folderStr = wFolder ? String(wFolder.value || "").trim() : "";
+                                        const custStr = wCust ? String(wCust.value || "").trim() : "";
+                                        const hasFolderSpeech = Boolean(folderStr && !folderStr.startsWith("(") && !folderStr.toLowerCase().startsWith("none"));
+                                        const hasLocalSpeech = Boolean(custStr || hasFolderSpeech || (locStr && !locStr.startsWith("(") && !locStr.toLowerCase().startsWith("none")));
+                                        if (perfLow.startsWith("spoken_word") || hasLocalSpeech) {
+                                            sunoHasSpeechMedia = true;
+                                            break;
+                                        }
+                                    }
+                                    shouldBypassSuno = !sunoHasSpeechMedia;
+                                }
                                 for (const gn of app.graph._nodes) {
                                     if (!gn || detectEzNodeEdition(gn) !== myEdition || !Array.isArray(gn.widgets)) continue;
                                     const gBase = stripEzEditionSuffix(gn.type);
                                     if (gBase === "EZCinematrixSunoMusicVideoStudio") {
                                         const wSunoMode = gn.widgets.find(x => x && x.name === "source_mode");
-                                        if (wSunoMode) {
-                                            const targetMode = isNoMusic
-                                                ? "Bypass / Off (Standard Video)"
-                                                : "Suno Song URL or ID (Auto-Fetch Audio + Lyrics)";
-                                            wSunoMode.value = targetMode;
-                                            gn.properties = gn.properties || {};
-                                            gn.properties._ez_widget_map = gn.properties._ez_widget_map || {};
-                                            gn.properties._ez_widget_map.source_mode = targetMode;
-                                            const serSuno = gn.widgets.filter(x => !(x.options && x.options.serialize === false));
-                                            gn.widgets_values = serSuno.map(x => x.value);
+                                        if (wSunoMode && !shouldBypassSuno) {
+                                            const curModeLow = String(wSunoMode.value || "").trim().toLowerCase();
+                                            if (!curModeLow || curModeLow.startsWith("bypass")) {
+                                                const wLoc = gn.widgets.find(x => x && x.name === "local_audio_file");
+                                                const wFolder = gn.widgets.find(x => x && x.name === "local_audio_folder");
+                                                const wCust = gn.widgets.find(x => x && x.name === "custom_audio_path");
+                                                const wUrl = gn.widgets.find(x => x && x.name === "suno_song_url_or_id");
+                                                const locStr = wLoc ? String(wLoc.value || "").trim() : "";
+                                                const folderStr = wFolder ? String(wFolder.value || "").trim() : "";
+                                                const custStr = wCust ? String(wCust.value || "").trim() : "";
+                                                const urlStr = wUrl ? String(wUrl.value || "").trim() : "";
+                                                const preferFolder = Boolean(folderStr && !folderStr.startsWith("(") && !folderStr.toLowerCase().startsWith("none") && !urlStr);
+                                                const preferLocal = Boolean((custStr || (locStr && !locStr.startsWith("(") && !locStr.toLowerCase().startsWith("none"))) && !urlStr);
+                                                const targetMode = preferFolder
+                                                    ? "Local Audio Folder (Batch / Speech Clips Directory)"
+                                                    : (preferLocal
+                                                        ? "Local Audio File (.mp3 / .wav / .flac)"
+                                                        : "Suno Song URL or ID (Auto-Fetch Audio + Lyrics)");
+                                                wSunoMode.value = targetMode;
+                                                gn.properties = gn.properties || {};
+                                                gn.properties._ez_widget_map = gn.properties._ez_widget_map || {};
+                                                gn.properties._ez_widget_map.source_mode = targetMode;
+                                                const serSuno = gn.widgets.filter(x => !(x.options && x.options.serialize === false));
+                                                gn.widgets_values = serSuno.map(x => x.value);
+                                            }
                                         }
-                                        gn.mode = isNoMusic ? 4 : 0;
+                                        if (shouldBypassSuno) {
+                                            gn._ezLastSunoMeta = { suno_bypassed: true };
+                                        } else if (gn._ezLastSunoMeta && gn._ezLastSunoMeta.suno_bypassed) {
+                                            gn._ezLastSunoMeta = null;
+                                        }
+                                        gn.mode = shouldBypassSuno ? 4 : 0;
                                         mountEzSunoStudioHudWidget(gn, null);
                                         if (typeof gn.setDirtyCanvas === "function") gn.setDirtyCanvas(true, true);
                                     } else if (gBase === "EZCinematrixPipelineSwitchboard") {
                                         const wSwSuno = gn.widgets.find(x => x && x.name === "enable_suno_music_12");
-                                        if (wSwSuno && Boolean(wSwSuno.value) !== !isNoMusic) {
-                                            wSwSuno.value = !isNoMusic;
+                                        if (wSwSuno && Boolean(wSwSuno.value) !== !shouldBypassSuno) {
+                                            wSwSuno.value = !shouldBypassSuno;
                                             gn.properties = gn.properties || {};
                                             gn.properties._ez_widget_map = gn.properties._ez_widget_map || {};
-                                            gn.properties._ez_widget_map.enable_suno_music_12 = !isNoMusic;
+                                            gn.properties._ez_widget_map.enable_suno_music_12 = !shouldBypassSuno;
                                             syncEzSwitchboardToGraph(gn);
                                         }
                                     }
@@ -6340,6 +8883,7 @@ app.registerExtension({
                         const wMode = selfNode.widgets.find(w => w.name === "source_mode");
                         const wSunoUrl = selfNode.widgets.find(w => w.name === "suno_song_url_or_id");
                         const wLocalAud = selfNode.widgets.find(w => w.name === "local_audio_file");
+                        const wLocalFolder = selfNode.widgets.find(w => w.name === "local_audio_folder");
                         const wCustomAud = selfNode.widgets.find(w => w.name === "custom_audio_path");
                         const wTag = selfNode.widgets.find(w => w.name === "song_style_tags");
                         const wLyr = selfNode.widgets.find(w => w.name === "lyrics_or_prompt");
@@ -6347,25 +8891,71 @@ app.registerExtension({
                             if (!app || !app.graph || !Array.isArray(app.graph._nodes)) return;
                             const isBypassed = wMode && String(wMode.value || "").toLowerCase().startsWith("bypass");
                             if (isBypassed) return;
+                            const wPerfSelf = selfNode.widgets.find(w => w && w.name === "performance_mode");
+                            const isSpokenPerf = wPerfSelf && String(wPerfSelf.value || "").toLowerCase().startsWith("spoken_word");
                             const myEdition = detectEzNodeEdition(selfNode);
                             for (const gn of app.graph._nodes) {
                                 if (!gn || stripEzEditionSuffix(gn.type) !== "EZCinematrixQwenVLTimelineCompiler" || detectEzNodeEdition(gn) !== myEdition || !Array.isArray(gn.widgets)) continue;
                                 const wAud = gn.widgets.find(w => w && w.name === "audio_soundtrack_mode");
-                                if (wAud && (String(wAud.value || "").toLowerCase().startsWith("sfx_only") || String(wAud.value || "").toLowerCase().startsWith("sfx_and_speech"))) {
+                                const curAudLow = wAud ? String(wAud.value || "").toLowerCase() : "";
+                                if (wAud && (curAudLow.startsWith("sfx_only") || (!isSpokenPerf && curAudLow.startsWith("sfx_and_speech")))) {
                                     const autoOpt = (wAud.options && Array.isArray(wAud.options.values))
                                         ? wAud.options.values.find(x => String(x).toLowerCase().startsWith("auto_from_prompt_or_suno"))
                                         : null;
-                                    wAud.value = autoOpt || "auto_from_prompt_or_suno (Auto: Följ Prompt / Suno [12])";
+                                    wAud.value = autoOpt || "auto_from_prompt_or_suno (Auto from Prompt / Suno [12])";
                                     if (gn.properties && gn.properties._ez_widget_map) {
                                         gn.properties._ez_widget_map.audio_soundtrack_mode = wAud.value;
                                     }
                                 }
                             }
                         };
+                        const activateSunoNodeInGraph = (preferredModePrefix = null) => {
+                            if (selfNode._ezLastSunoMeta && selfNode._ezLastSunoMeta.suno_bypassed) {
+                                selfNode._ezLastSunoMeta = null;
+                            }
+                            if (preferredModePrefix && wMode && String(wMode.value || "").toLowerCase().startsWith("bypass")) {
+                                const opts = (wMode.options && Array.isArray(wMode.options.values)) ? wMode.options.values : [];
+                                const matchedOpt = opts.find(x => String(x || "").toLowerCase().startsWith(preferredModePrefix.toLowerCase()));
+                                const nextModeVal = matchedOpt || (preferredModePrefix.toLowerCase().startsWith("local")
+                                    ? "Local Audio File (.mp3 / .wav / .flac)"
+                                    : "Suno Song URL or ID (Auto-Fetch Audio + Lyrics)");
+                                wMode.value = nextModeVal;
+                                selfNode.properties = selfNode.properties || {};
+                                selfNode.properties._ez_widget_map = selfNode.properties._ez_widget_map || {};
+                                selfNode.properties._ez_widget_map.source_mode = nextModeVal;
+                                const serSuno = selfNode.widgets.filter(x => !(x.options && x.options.serialize === false));
+                                selfNode.widgets_values = serSuno.map(x => x.value);
+                            }
+                            if (selfNode.mode === 4 || selfNode.mode === 2) {
+                                selfNode.mode = 0;
+                            }
+                            if (app && app.graph && Array.isArray(app.graph._nodes)) {
+                                const myEdition = detectEzNodeEdition(selfNode);
+                                for (const gn of app.graph._nodes) {
+                                    if (!gn || detectEzNodeEdition(gn) !== myEdition || !Array.isArray(gn.widgets)) continue;
+                                    if (stripEzEditionSuffix(gn.type) === "EZCinematrixPipelineSwitchboard") {
+                                        const wSwSuno = gn.widgets.find(x => x && x.name === "enable_suno_music_12");
+                                        if (wSwSuno && !Boolean(wSwSuno.value)) {
+                                            wSwSuno.value = true;
+                                            gn.properties = gn.properties || {};
+                                            gn.properties._ez_widget_map = gn.properties._ez_widget_map || {};
+                                            gn.properties._ez_widget_map.enable_suno_music_12 = true;
+                                            syncEzSwitchboardToGraph(gn);
+                                        }
+                                    }
+                                }
+                            }
+                            syncTimelineAudioModeForSuno();
+                        };
                         if (wMode && !wMode._ezSunoModeBound) {
                             wMode._ezSunoModeBound = true;
                             const origModeCb = wMode.callback;
                             wMode.callback = function (val) {
+                                if (String(val || "").toLowerCase().startsWith("bypass")) {
+                                    selfNode._ezLastSunoMeta = { suno_bypassed: true };
+                                } else {
+                                    activateSunoNodeInGraph(null);
+                                }
                                 mountEzSunoStudioHudWidget(selfNode, null);
                                 if (origModeCb) origModeCb.apply(this, arguments);
                             };
@@ -6379,11 +8969,8 @@ app.registerExtension({
                                     mountEzSunoStudioHudWidget(selfNode, null);
                                     return;
                                 }
-                                if (wMode && String(wMode.value || "").toLowerCase().startsWith("bypass")) {
-                                    mountEzSunoStudioHudWidget(selfNode, null);
-                                    return;
-                                }
-                                syncTimelineAudioModeForSuno();
+                                activateSunoNodeInGraph("suno song url");
+                                mountEzSunoStudioHudWidget(selfNode, null);
                                 if (v === selfNode._lastFetchedSunoUrl) return;
                                 selfNode._lastFetchedSunoUrl = v;
                                 try {
@@ -6397,11 +8984,15 @@ app.registerExtension({
                                         if (wTag && d.tags) wTag.value = d.tags;
                                         if (wLyr) wLyr.value = d.lyrics || "";
                                         mountEzSunoStudioHudWidget(selfNode, {
-                                            active: true,
+                                            active: !Boolean(d.suno_fetch_blocked),
+                                            suno_bypassed: false,
+                                            suno_fetch_blocked: Boolean(d.suno_fetch_blocked),
+                                            suno_fetch_reason: d.suno_fetch_reason || "",
                                             source_name: d.title || d.cached_file || v,
-                                            filename: "",
+                                            filename: d.filename || "",
+                                            type: d.type || "temp",
                                             bpm: 124,
-                                            duration_sec: 20,
+                                            duration_sec: d.duration_sec || 20,
                                             lyrics: d.lyrics || "",
                                             tags: d.tags || ""
                                         });
@@ -6415,16 +9006,37 @@ app.registerExtension({
                             };
                             const curLyr = wLyr ? String(wLyr.value || "").trim() : "";
                             const curTag = wTag ? String(wTag.value || "") : "";
-                            const isBypassNow = wMode && String(wMode.value || "").toLowerCase().startsWith("bypass");
+                            const isBypassNow = (wMode && String(wMode.value || "").toLowerCase().startsWith("bypass")) || selfNode.mode === 4 || selfNode.mode === 2;
                             if (!isBypassNow && wSunoUrl.value && (!curLyr || /^\$[0-9a-f]{1,8}$/i.test(curLyr) || curTag.includes("\\u"))) {
                                 triggerLiveSunoMetaFetch(wSunoUrl.value);
                             }
                         }
-                        for (const wLoc of [wLocalAud, wCustomAud]) {
+                        if (!selfNode._ezSunoModeChangeHooked) {
+                            selfNode._ezSunoModeChangeHooked = true;
+                            const origOnModeChange = selfNode.onModeChange;
+                            selfNode.onModeChange = function (newMode) {
+                                if (newMode === 4 || newMode === 2) {
+                                    selfNode._ezLastSunoMeta = { suno_bypassed: true };
+                                } else if (selfNode._ezLastSunoMeta && selfNode._ezLastSunoMeta.suno_bypassed) {
+                                    selfNode._ezLastSunoMeta = null;
+                                }
+                                mountEzSunoStudioHudWidget(selfNode, null);
+                                if (origOnModeChange) return origOnModeChange.apply(this, arguments);
+                            };
+                        }
+                        for (const wLoc of [wLocalAud, wLocalFolder, wCustomAud]) {
                             if (wLoc && !wLoc._ezLocalAudBound) {
                                 wLoc._ezLocalAudBound = true;
                                 const origLocCb = wLoc.callback;
                                 wLoc.callback = function (val) {
+                                    const sVal = String(val || "").trim();
+                                    if (sVal && !sVal.startsWith("(") && !sVal.toLowerCase().startsWith("none")) {
+                                        if (wLoc === wLocalFolder) {
+                                            activateSunoNodeInGraph("local audio folder");
+                                        } else if (wLoc === wLocalAud || wLoc === wCustomAud) {
+                                            activateSunoNodeInGraph("local audio file");
+                                        }
+                                    }
                                     mountEzSunoStudioHudWidget(selfNode, null);
                                     if (origLocCb) origLocCb.apply(this, arguments);
                                 };
@@ -6465,7 +9077,7 @@ app.registerExtension({
                             },
                             JA: {
                                 flow: "🗺️ EZ Cinematrix 配線ガイド & フローチャートを表示",
-                                wire: "⚡ EZ Cinematrix 全13ノードをワンクリック自動構築・配線",
+                                wire: "⚡ EZ Cinematrix 全14ノードをワンクリック自動構築・配線",
                                 heal: "🔄 全EZウィジェットを同期・自己修復 (再作成不要)",
                                 lang: `🌐 言語設定 / Locale (${EZ_ACTIVE_LOCALE})`
                             },
@@ -6501,15 +9113,22 @@ app.registerExtension({
                                     content: mLoc.lang,
                                     submenu: {
                                         options: EZ_SUPPORTED_LOCALES.map(loc => ({
-                                            content: `${loc === EZ_ACTIVE_LOCALE ? "✓ " : ""}${loc}`,
+                                            content: `${loc === EZ_ACTIVE_LOCALE ? "✓ " : ""}${EZ_LOCALE_LABELS[loc] || loc}`,
                                             callback: () => setEzActiveLocale(loc)
                                         }))
                                     }
+                                },
+                                {
+                                    content: EZ_PITCH_SAFE_MODE
+                                        ? ezUi("pitch.menu_on", "🎬 Pitch-Safe Screen UI: ON (Hide Adult Presets)")
+                                        : ezUi("pitch.menu_off", "🎬 Pitch-Safe Screen UI: OFF (Full Studio)"),
+                                    callback: () => setEzPitchSafeMode(!EZ_PITCH_SAFE_MODE)
                                 }
                             );
                         }
                     }
                 };
+                applyEzPitchSafeFilterToNode(selfNode);
             }, 0);
             return res;
         };
@@ -6522,9 +9141,16 @@ app.registerExtension({
                 if (baseTypeName === "EZCinematrixQwenVLTimelineCompiler") {
                     mountEzQwenNegativePromptToggleWidget(this, null);
                 }
+                if (baseTypeName === "EZCinematrixImageModelAndLoraSplitter" || baseTypeName === "EZCinematrixVideoEngineAndLoraStack") {
+                    mountEzLoraExtenderWidget(this, baseTypeName);
+                }
                 applyEzLocaleToNode(this);
+                applyEzPitchSafeFilterToNode(this);
                 if (typeof this._ezRefreshOmniPreviews === "function") {
                     setTimeout(() => this._ezRefreshOmniPreviews(), 20);
+                }
+                if (typeof this._ezRefreshCanvasIngestPreview === "function") {
+                    setTimeout(() => this._ezRefreshCanvasIngestPreview(), 20);
                 }
             } catch (e) {}
             return res;
@@ -6542,6 +9168,9 @@ app.registerExtension({
                 }
                 o.properties._ez_widget_map = wMap;
                 o.properties._ez_schema_sig = serW.map(w => w.name).join("|");
+                if (this.properties && typeof this.properties._ez_extra_lora_slots === "number") {
+                    o.properties._ez_extra_lora_slots = this.properties._ez_extra_lora_slots;
+                }
             }
         };
 
@@ -6599,6 +9228,68 @@ app.registerExtension({
             }
         };
 
+        const computeEzHubStatusPill = (nd, bType) => {
+            if (!nd) return null;
+            const getW = ( target, nm ) => (Array.isArray(target && target.widgets) ? target.widgets.find(w => w && w.name === nm) : null);
+            const isSet = (v) => Boolean(v && String(v).trim() && String(v).trim() !== "None");
+            const countHubActive = (hubNode) => {
+                if (!hubNode || !Array.isArray(hubNode.widgets)) return { img: 0, vid: 0, recipe: false };
+                let imgC = isSet((getW(hubNode, "image_unet_name") || {}).value) ? 1 : 0;
+                for (let i = 1; i <= 4; i++) {
+                    const en = getW(hubNode, `enable_image_lora_${i}`);
+                    const lw = getW(hubNode, `image_style_lora_${i}`);
+                    if ((!en || en.value !== false) && lw && isSet(lw.value)) imgC++;
+                }
+                const itEn = getW(hubNode, "enable_image_turbo_lora");
+                const itLw = getW(hubNode, "image_turbo_lora");
+                if ((!itEn || itEn.value !== false) && itLw && isSet(itLw.value)) imgC++;
+                let vidC = isSet((getW(hubNode, "video_unet_fl2va") || {}).value) ? 1 : 0;
+                for (let i = 1; i <= 4; i++) {
+                    const en = getW(hubNode, `enable_video_lora_${i}`);
+                    const lw = getW(hubNode, `video_lora_${i}`);
+                    if ((!en || en.value !== false) && lw && isSet(lw.value)) vidC++;
+                }
+                const vtEn = getW(hubNode, "enable_video_turbo_lora");
+                const vtLw = getW(hubNode, "video_turbo_lora");
+                if ((!vtEn || vtEn.value !== false) && vtLw && isSet(vtLw.value)) vidC++;
+                const rec = isSet((getW(hubNode, "active_recipe_name") || {}).value);
+                return { img: imgC, vid: vidC, recipe: rec };
+            };
+            if (bType === "EZCinematrixCivitaiController") {
+                const st = countHubActive(nd);
+                if (st.img > 0 || st.vid > 0 || st.recipe) {
+                    const recTag = st.recipe ? ` | ${ezUi("pill.recipe_tag", "RECIPE")}` : "";
+                    return { text: `${ezTr("pill.hub_sending", "⚡ HUB SENDING")} (IMG:${st.img} | VID:${st.vid}${recTag})`, color: "#facc15", bg: "rgba(66, 32, 6, 0.95)" };
+                }
+                return { text: `${ezTr("pill.hub_idle", "💤 HUB IDLE")} (${ezUi("pill.zero_loras", "0 LORAS")})`, color: "#94a3b8", bg: "rgba(15, 23, 42, 0.92)" };
+            }
+            if (bType === "EZCinematrixImageModelAndLoraSplitter" || bType === "EZCinematrixVideoEngineAndLoraStack") {
+                const isVid = bType === "EZCinematrixVideoEngineAndLoraStack";
+                const specPorts = isVid ? ["video_model_spec", "video_lora_spec"] : ["image_model_spec", "image_lora_spec"];
+                let upstreamHub = null;
+                if (Array.isArray(nd.inputs) && app && app.graph) {
+                    for (const pName of specPorts) {
+                        const inp = nd.inputs.find(x => x && x.name === pName && x.link != null);
+                        if (inp && app.graph.links && app.graph.links[inp.link]) {
+                            const lnk = app.graph.links[inp.link];
+                            const srcN = app.graph.getNodeById ? app.graph.getNodeById(lnk.origin_id) : null;
+                            if (srcN) { upstreamHub = srcN; break; }
+                        }
+                    }
+                }
+                if (!upstreamHub) return null;
+                const st = countHubActive(upstreamHub);
+                const activeCnt = isVid ? st.vid : st.img;
+                const modeW = getW(nd, "remote_hub_mode");
+                const isOverride = modeW && String(modeW.value || "").toLowerCase().startsWith("hub_override");
+                if (isOverride && (activeCnt > 0 || st.recipe)) {
+                    return { text: `${ezTr("pill.hub_override", "⚠️ [10] OVERRIDE ACTIVE")} (${activeCnt})`, color: "#fbbf24", bg: "rgba(120, 53, 15, 0.96)" };
+                }
+                return { text: ezTr("pill.local_wins", "🛡️ LOCAL CHOICES WIN"), color: "#34d399", bg: "rgba(6, 78, 59, 0.92)" };
+            }
+            return null;
+        };
+
         const origDrawForeground = nodeType.prototype.onDrawForeground;
         nodeType.prototype.onDrawForeground = function (ctx) {
             if (origDrawForeground) {
@@ -6606,7 +9297,7 @@ app.registerExtension({
             }
             if (this.flags && this.flags.collapsed) return;
             const pal = resolveEzPalette(typeName);
-            const guide = EZ_WIRING_GUIDE[baseTypeName] || EZ_WIRING_GUIDE[typeName];
+            const guide = getLocalizedWiringGuide(baseTypeName) || getLocalizedWiringGuide(typeName);
             ctx.save();
             ctx.font = "bold 9px monospace";
             const tagText = guide ? `${guide.step} // ${pal.badge}` : pal.badge;
@@ -6645,6 +9336,26 @@ app.registerExtension({
             ctx.stroke();
             ctx.fillStyle = "#38bdf8";
             ctx.fillText(locText, locX + 5, pillY + 10.5);
+
+            const hubPill = computeEzHubStatusPill(this, baseTypeName);
+            if (hubPill && this.size[0] > 320) {
+                const hpW = ctx.measureText(hubPill.text).width + 12;
+                const hpX = locX - hpW - 6;
+                if (hpX > 110) {
+                    ctx.fillStyle = hubPill.bg;
+                    ctx.strokeStyle = hubPill.color;
+                    ctx.beginPath();
+                    if (ctx.roundRect) {
+                        ctx.roundRect(hpX, pillY, hpW, pillH, 4);
+                    } else {
+                        ctx.rect(hpX, pillY, hpW, pillH);
+                    }
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = hubPill.color;
+                    ctx.fillText(hubPill.text, hpX + 6, pillY + 10.5);
+                }
+            }
 
             if (guide && this.size[0] > 180) {
                 ctx.font = "bold 9.5px monospace";

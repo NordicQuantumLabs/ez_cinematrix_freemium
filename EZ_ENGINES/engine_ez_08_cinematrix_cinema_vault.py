@@ -17,10 +17,148 @@ import torch
 import folder_paths
 import comfy.model_management
 import comfy.utils
-FRAME_RATE_PRESETS = ['16 fps — Klassisk AI / Låg VRAM', '23.976 fps — NTSC Bio / Broadcast', '24 fps ★ [STANDARD - Biograf / Film]', '25 fps — PAL TV / Europa', '29.97 fps — NTSC TV / Sändning', '30 fps — Standard Webb / YouTube / Social', '48 fps — HFR Bio (High Frame Rate)', '50 fps — PAL HFR / Sport & Rörelse', '60 fps — Ultra-mjuk 60Hz Gaming & Webb', '120 fps — Extrem Slow-Motion / 120Hz Master', 'Custom (Använd custom_frame_rate nedan)']
-QUALITY_CRF_PRESETS = ['CRF 0 — Lossless / Råmaster (100% förlustfri, extremt stor fil)', 'CRF 14 — Arkiv & Grading Master (99% kvalitet, nära förlustfri)', 'CRF 18 ★ [STANDARD - Visuellt Förlustfri Studio] (95% kvalitet, knivskarp)', 'CRF 20 — Hög Produktionskvalitet (90% kvalitet, optimal balans)', 'CRF 23 — Standard Webb & Social (80% kvalitet, halverad filstorlek)', 'CRF 28 — Kompakt Förhandsvisning / Proxy (65% kvalitet, liten fil)', 'CRF 35 — Snabb Utkast / Låg-bandbredd (45% kvalitet, minimal fil)', 'Custom (Använd custom_quality_crf nedan)']
+FRAME_RATE_PRESETS = ['16 fps — Classic AI / Low VRAM', '23.976 fps — NTSC Cinema / Broadcast', '24 fps ★ [STANDARD - Cinema / Film]', '25 fps — PAL TV / Europe', '29.97 fps — NTSC TV / Broadcast', '30 fps — Standard Web / YouTube / Social', '48 fps — HFR Cinema (High Frame Rate)', '50 fps — PAL HFR / Sports & Action', '60 fps — Ultra-Smooth 60Hz Gaming & Web', '120 fps — Extreme Slow-Motion / 120Hz Master', 'Custom (Use custom_frame_rate below)']
+QUALITY_CRF_PRESETS = ['CRF 0 — Lossless / Raw Master (100% lossless, very large file)', 'CRF 14 — Archive & Grading Master (99% quality, near lossless)', 'CRF 18 ★ [STANDARD - Visually Lossless Studio] (95% quality, razor sharp)', 'CRF 20 — High Production Quality (90% quality, optimal balance)', 'CRF 23 — Standard Web & Social (80% quality, compact file)', 'CRF 28 — Compact Preview / Proxy (65% quality, small file)', 'CRF 35 — Fast Draft / Low Bandwidth (45% quality, minimal file)', 'Custom (Use custom_quality_crf below)']
 VAULT_DATE_FOLDER_FORMAT_PRESETS = ['YYYY-MM-DD', 'None', 'YYYYMMDD', 'YYYY-MM', 'YYYY/MM/DD', 'YYYY_MM_DD', 'YYYY-MM-DD_HH-MM']
+METADATA_SAVE_MODE_PRESETS = [
+    'Save With Metadata (With_Metadata/)',
+    'Save Without Metadata (Without_Metadata/)',
+    'Save Both (With_Metadata/ + Without_Metadata/)',
+]
+METADATA_STORAGE_PRESETS = [
+    'Embedded in File (Image/Video)',
+    'Text File Only (.txt)',
+    'Embedded + Text File (.txt)',
+    'Embedded + JSON & Text (.json + .txt)',
+]
 _VAULT_KEYPOINT_CACHE = {'detector': None, 'raft_net': None}
+
+
+def _resolve_metadata_export_policy(save_metadata, metadata_storage: str = 'Embedded + JSON & Text (.json + .txt)') -> dict:
+    if isinstance(save_metadata, bool):
+        save_with = bool(save_metadata)
+        save_without = not save_with
+    else:
+        raw_m = str(save_metadata or '').strip().lower()
+        if raw_m in ('false', '0', 'off', 'no', 'none') or ('without' in raw_m and 'both' not in raw_m):
+            save_with = False
+            save_without = True
+        elif 'both' in raw_m or ('with_metadata' in raw_m and 'without_metadata' in raw_m):
+            save_with = True
+            save_without = True
+        else:
+            save_with = True
+            save_without = False
+    st_low = str(metadata_storage or 'Embedded + JSON & Text (.json + .txt)').strip().lower()
+    text_only = ('text file only' in st_low) or (st_low in ('txt', 'text', '.txt', 'sidecar_only'))
+    embed_in_file = bool(save_with and (not text_only))
+    write_txt_sidecar = bool(save_with and (text_only or ('text' in st_low) or ('.txt' in st_low)))
+    write_json_sidecar = bool(save_with and ('json' in st_low) and (not text_only))
+    return {
+        'save_with_meta': save_with,
+        'save_without_meta': save_without,
+        'embed_in_file': embed_in_file,
+        'write_txt_sidecar': write_txt_sidecar,
+        'write_json_sidecar': write_json_sidecar,
+        'with_meta_dirname': 'With_Metadata',
+        'without_meta_dirname': 'Without_Metadata',
+    }
+
+
+def _format_metadata_as_text(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ''
+    lines = ['=== EZ CINEMATRIX STUDIO — METADATA ===']
+    skip_keys = {'krea2_saved_metadata', 'krea2_image_prompt', 'h3_video_timeline_prompt', 'adaptive_negative_prompt', 'image_negative_prompt', 'video_negative_prompt'}
+    for k, v in payload.items():
+        if k in skip_keys or v is None or v == '' or v == [] or v == {}:
+            continue
+        if isinstance(v, list):
+            fmt_items = []
+            for item in v:
+                if isinstance(item, dict):
+                    parts = [f'{ik}={iv}' for ik, iv in item.items() if iv not in (None, '')]
+                    fmt_items.append(', '.join(parts))
+                else:
+                    fmt_items.append(str(item))
+            if fmt_items:
+                lines.append(f'{k}: ' + ' | '.join(fmt_items))
+        elif isinstance(v, dict):
+            parts = [f'{dk}={dv}' for dk, dv in v.items() if dv not in (None, '')]
+            if parts:
+                lines.append(f'{k}: ' + ', '.join(parts))
+        else:
+            lines.append(f'{k}: {v}')
+    pos_img = str(payload.get('krea2_image_prompt') or '').strip()
+    pos_vid = str(payload.get('h3_video_timeline_prompt') or '').strip()
+    neg_img = str(payload.get('image_negative_prompt') or '').strip()
+    neg_vid = str(payload.get('video_negative_prompt') or '').strip()
+    neg_p = str(payload.get('adaptive_negative_prompt') or '').strip()
+    if pos_img:
+        lines.extend(['', '--- IMAGE PROMPT ---', pos_img])
+    if pos_vid:
+        lines.extend(['', '--- VIDEO TIMELINE PROMPT ---', pos_vid])
+    if neg_img:
+        lines.extend(['', '--- IMAGE NEGATIVE PROMPT ---', neg_img])
+    if neg_vid:
+        lines.extend(['', '--- VIDEO NEGATIVE PROMPT ---', neg_vid])
+    elif neg_p:
+        lines.extend(['', '--- NEGATIVE PROMPT ---', neg_p])
+    return '\n'.join(lines) + '\n'
+
+
+def _strip_video_metadata_stream_copy(src_video: Path, dst_video: Path) -> bool:
+    src_p = Path(src_video)
+    dst_p = Path(dst_video)
+    if not src_p.is_file():
+        return False
+    dst_p.parent.mkdir(parents=True, exist_ok=True)
+    ext_low = dst_p.suffix.lower().lstrip('.')
+    if ext_low == 'webp':
+        try:
+            shutil.copy2(str(src_p), str(dst_p))
+            return dst_p.is_file()
+        except Exception:
+            return False
+    ffmpeg_bin = _resolve_ffmpeg_binary()
+    if ffmpeg_bin:
+        cmd = [
+            ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error',
+            '-i', str(src_p),
+            '-map', '0', '-c', 'copy',
+            '-map_metadata', '-1', '-map_chapters', '-1',
+            '-fflags', '+bitexact',
+        ]
+        if ext_low in ('mp4', 'mov'):
+            cmd.extend(['-movflags', '+faststart'])
+        cmd.append(str(dst_p))
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+            if res.returncode == 0 and dst_p.is_file() and dst_p.stat().st_size > 512:
+                return True
+        except Exception:
+            pass
+    try:
+        import av
+        with av.open(str(src_p), mode='r') as in_c, av.open(str(dst_p), mode='w') as out_c:
+            stream_map = {}
+            for s in in_c.streams:
+                if s.type in ('video', 'audio'):
+                    stream_map[s] = out_c.add_stream(template=s)
+            for pkt in in_c.demux(list(stream_map.keys())):
+                if pkt.dts is None:
+                    continue
+                pkt.stream = stream_map[pkt.stream]
+                out_c.mux(pkt)
+        if dst_p.is_file() and dst_p.stat().st_size > 512:
+            return True
+    except Exception:
+        pass
+    try:
+        shutil.copy2(str(src_p), str(dst_p))
+        return dst_p.is_file()
+    except Exception:
+        return False
 
 
 def _resolve_vault_date_subfolder(base_folder: Path, date_folder_format: str = 'YYYY-MM-DD', now_dt=None) -> Path:
@@ -77,10 +215,200 @@ def _get_cached_vault_raft_model(dev: torch.device):
             return None
     return raft_net.to(device=dev, dtype=torch.float32).eval()
 
+_SEEDVR2_HEADER_CACHE = {}
+
+
+def _inspect_seedvr2_safetensors_header(file_path: str) -> dict:
+    import struct as _st
+    info = {
+        'role': 'unknown',
+        'param_tier': 'unknown',
+        'precision': 'unknown',
+        'total_params': 0,
+        'block_count': 0,
+        'is_safetensors': False,
+    }
+    if not file_path or not str(file_path).lower().endswith(('.safetensors', '.sft')):
+        return info
+    if not os.path.isfile(file_path):
+        return info
+    try:
+        st = os.stat(file_path)
+        ckey = (str(file_path), int(st.st_mtime_ns), int(st.st_size))
+        if ckey in _SEEDVR2_HEADER_CACHE:
+            return dict(_SEEDVR2_HEADER_CACHE[ckey])
+        if st.st_size < 16:
+            return info
+        with open(file_path, 'rb') as fh:
+            h_len = _st.unpack('<Q', fh.read(8))[0]
+            if h_len <= 0 or h_len > 100_000_000 or (8 + h_len > st.st_size):
+                return info
+            hdr = json.loads(fh.read(h_len).decode('utf-8', errors='ignore'))
+        if not isinstance(hdr, dict):
+            return info
+        info['is_safetensors'] = True
+        t_keys = [k for k in hdr.keys() if k != '__metadata__']
+        t_low = [str(k).lower() for k in t_keys]
+        total_params = 0
+        dtype_weights = {}
+        block_indices = set()
+        has_5d_conv = False
+        for tk, kl in zip(t_keys, t_low):
+            td = hdr.get(tk)
+            if not isinstance(td, dict):
+                continue
+            shape = td.get('shape') or []
+            if isinstance(shape, list) and shape:
+                p_cnt = 1
+                for dim in shape:
+                    p_cnt *= max(1, int(dim))
+                total_params += p_cnt
+                if len(shape) == 5:
+                    has_5d_conv = True
+                dt = str(td.get('dtype') or '').upper()
+                if dt and p_cnt >= 4096:
+                    dtype_weights[dt] = dtype_weights.get(dt, 0) + p_cnt
+            m_blk = re.search(r'(?:^|\.)blocks\.(\d+)\.', kl)
+            if m_blk:
+                block_indices.add(int(m_blk.group(1)))
+        info['total_params'] = int(total_params)
+        info['block_count'] = len(block_indices)
+        if dtype_weights:
+            dom_dt = max(dtype_weights.items(), key=lambda kv: kv[1])[0]
+            if dom_dt in ('F8_E4M3', 'F8_E5M2'):
+                info['precision'] = 'fp8'
+            elif dom_dt == 'BF16':
+                info['precision'] = 'bf16'
+            elif dom_dt == 'F16':
+                info['precision'] = 'fp16'
+            elif dom_dt == 'F32':
+                info['precision'] = 'fp32'
+            elif dom_dt in ('I8', 'U8'):
+                info['precision'] = 'int8'
+        has_vae_keys = any(
+            (tok in kl for kl in t_low for tok in (
+                'encoder.down_blocks', 'decoder.up_blocks',
+                'encoder.conv_in', 'decoder.conv_out',
+                'quant_conv', 'post_quant_conv',
+            ))
+        )
+        has_dit_keys = (len(block_indices) >= 16) or any(
+            (tok in kl for kl in t_low for tok in (
+                'vid_in.', 'vid_out.', 'txt_in.', 'emb_in.',
+                'blocks.0.attn', 'blocks.0.ada', 'blocks.0.mlp',
+            ))
+        )
+        has_spandrel_keys = any(
+            (tok in kl for kl in t_low for tok in (
+                'conv_first.', 'rrdb', 'layers.0.residual_group',
+                'body.0.rdb', 'upsample.', 'model.0.weight',
+            ))
+        )
+        if has_vae_keys and (not has_dit_keys):
+            info['role'] = 'seedvr2_vae'
+        elif has_dit_keys:
+            info['role'] = 'seedvr2_dit'
+            if total_params >= 4_500_000_000 or len(block_indices) >= 35:
+                info['param_tier'] = '7b'
+            elif total_params >= 1_200_000_000 or len(block_indices) >= 24:
+                info['param_tier'] = '3b'
+        elif has_spandrel_keys and (not has_5d_conv):
+            info['role'] = 'spandrel'
+        _SEEDVR2_HEADER_CACHE[ckey] = dict(info)
+        return info
+    except Exception:
+        return info
+
+
+def _find_local_seedvr2_vae_header_first(models_root: Path = None) -> tuple:
+    from .engine_ez_10_cinematrix_civitai_controller import _find_local_asset_full_path
+    (vae_rel, vae_full_p) = _find_local_asset_full_path('ema_vae_fp16.safetensors', 'SEEDVR2')
+    if vae_full_p and os.path.isfile(vae_full_p):
+        return (vae_rel, vae_full_p)
+    scan_dirs = []
+    try:
+        if 'SEEDVR2' in folder_paths.folder_names_and_paths:
+            for p_str in folder_paths.get_folder_paths('SEEDVR2'):
+                if p_str:
+                    scan_dirs.append(Path(p_str))
+        root_p = models_root or Path(getattr(folder_paths, 'models_dir', Path.cwd() / 'models'))
+        for sub_n in ('SEEDVR2', 'seedvr2'):
+            cand_d = root_p / sub_n
+            if cand_d not in scan_dirs:
+                scan_dirs.append(cand_d)
+        for s_dir in scan_dirs:
+            if not s_dir.is_dir():
+                continue
+            for fp in sorted(s_dir.iterdir()):
+                if not fp.is_file() or not fp.name.lower().endswith(('.safetensors', '.sft')):
+                    continue
+                if _inspect_seedvr2_safetensors_header(str(fp)).get('role') == 'seedvr2_vae':
+                    return (fp.name, str(fp))
+    except Exception:
+        pass
+    return ('', '')
+
+
 def list_dynamic_upscale_models():
-    models = folder_paths.get_filename_list('upscale_models') if 'upscale_models' in folder_paths.folder_names_and_paths else []
-    cleaned = sorted(set(models))
-    return ['None'] + cleaned if cleaned else ['None']
+    try:
+        from .engine_ez_10_cinematrix_civitai_controller import _ensure_seedvr2_and_rife_folder_paths
+        _ensure_seedvr2_and_rife_folder_paths()
+    except Exception:
+        pass
+    spandrel_models = folder_paths.get_filename_list('upscale_models') if 'upscale_models' in folder_paths.folder_names_and_paths else []
+    cleaned_spandrel = sorted(set(spandrel_models))
+    curated_seedvr2 = [
+        'SEEDVR2/Auto_Optimal_Safetensors ★ [Auto-Val efter GPU VRAM]',
+        'SEEDVR2/seedvr2_ema_3b_fp8_e4m3fn.safetensors ★ [16GB Optimal]',
+        'SEEDVR2/seedvr2_ema_7b_fp8_e4m3fn.safetensors [24GB+ / BlockSwap]',
+        'SEEDVR2/seedvr2_ema_7b_fp16.safetensors [48GB+ Master]',
+    ]
+    canonical_sft_set = {
+        'seedvr2_ema_3b_fp8_e4m3fn.safetensors',
+        'seedvr2_ema_7b_fp8_e4m3fn.safetensors',
+        'seedvr2_ema_7b_fp16.safetensors',
+        'ema_vae_fp16.safetensors',
+        'seedvr2_ema_vae_fp16.safetensors',
+    }
+    extra_local_sft = []
+    explicit_local_gguf = []
+    try:
+        models_root = Path(getattr(folder_paths, 'models_dir', Path.cwd() / 'models'))
+        scan_dirs = []
+        if 'SEEDVR2' in folder_paths.folder_names_and_paths:
+            for p_str in folder_paths.get_folder_paths('SEEDVR2'):
+                if p_str:
+                    scan_dirs.append(Path(p_str))
+        for sub_n in ('SEEDVR2', 'seedvr2'):
+            cand_d = models_root / sub_n
+            if cand_d not in scan_dirs:
+                scan_dirs.append(cand_d)
+        seen_fn = set()
+        for s_dir in scan_dirs:
+            if not s_dir.is_dir():
+                continue
+            for fp in sorted(s_dir.iterdir()):
+                if not fp.is_file():
+                    continue
+                fn_low = fp.name.lower()
+                if fn_low in seen_fn or fn_low in canonical_sft_set:
+                    continue
+                if fn_low.endswith(('.safetensors', '.sft')):
+                    hdr = _inspect_seedvr2_safetensors_header(str(fp))
+                    if hdr.get('role') == 'seedvr2_vae':
+                        continue
+                    if hdr.get('role') == 'unknown' and 'vae' in fn_low:
+                        continue
+                    seen_fn.add(fn_low)
+                    extra_local_sft.append(f'SEEDVR2/{fp.name}')
+                elif fn_low.endswith('.gguf'):
+                    if 'vae' in fn_low:
+                        continue
+                    seen_fn.add(fn_low)
+                    explicit_local_gguf.append(f'SEEDVR2/{fp.name} [Explicit GGUF]')
+    except Exception:
+        pass
+    return ['None'] + curated_seedvr2 + extra_local_sft + cleaned_spandrel + explicit_local_gguf
 
 def list_dynamic_1x_detailer_models():
     models = folder_paths.get_filename_list('upscale_models') if 'upscale_models' in folder_paths.folder_names_and_paths else []
@@ -138,13 +466,23 @@ def _resolve_ffmpeg_binary() -> str:
             return ff_exe
     except Exception:
         pass
+    search_bases = list(Path(__file__).resolve().parents)
     try:
         base_p = Path(folder_paths.base_path)
-        for cand in (base_p / 'ffmpeg.exe', base_p.parent / 'ffmpeg.exe', base_p.parent / 'python_embeded' / 'Scripts' / 'ffmpeg.exe', base_p.parent / 'ffmpeg' / 'bin' / 'ffmpeg.exe'):
-            if cand.exists():
-                return str(cand)
+        search_bases = [base_p, base_p.parent] + search_bases
     except Exception:
         pass
+    for parent in search_bases:
+        for cand in (
+            parent / 'ffmpeg.exe',
+            parent / 'ffmpeg' / 'bin' / 'ffmpeg.exe',
+            parent / 'python_embeded' / 'Scripts' / 'ffmpeg.exe',
+            parent / 'python_embedded' / 'Scripts' / 'ffmpeg.exe',
+            parent / 'python_embeded' / 'Library' / 'bin' / 'ffmpeg.exe',
+            parent / 'python_embedded' / 'Library' / 'bin' / 'ffmpeg.exe',
+        ):
+            if cand.exists():
+                return str(cand)
     return ''
 
 def _vault_gaussian_blur_2d(tensor_bchw: torch.Tensor, radius: float) -> torch.Tensor:
@@ -326,38 +664,361 @@ def _render_vault_anatomy_preview(bchw_first: torch.Tensor, zones_first: dict) -
     overlay = torch.cat([r, g, b], dim=1)
     return torch.clamp(overlay.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
 
-def _apply_edge_directed_lanczos_2x(frames_bhwc: torch.Tensor, batch_step: int=8) -> torch.Tensor:
-    if not isinstance(frames_bhwc, torch.Tensor) or frames_bhwc.ndim != 4 or int(frames_bhwc.shape[0]) < 1:
-        return frames_bhwc
+def _purge_vault_vram_and_ram() -> None:
+    loaded_list = getattr(comfy.model_management, 'current_loaded_models', None)
+    if isinstance(loaded_list, list):
+        while len(loaded_list) > 0:
+            lm = loaded_list.pop()
+            try:
+                lm.currently_used = False
+                lm.model_unload()
+            except Exception:
+                pass
+    if hasattr(comfy.model_management, 'unload_all_models'):
+        comfy.model_management.unload_all_models()
+    if hasattr(comfy.model_management, 'soft_empty_cache'):
+        comfy.model_management.soft_empty_cache()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+class _EZVaultFrameStore:
+    """Bounded-RAM frame container backed by pre-allocated RAM tensor for short clips or NVMe np.memmap for long streams."""
+
+    def __init__(self, capacity_frames: int, height: int, width: int, channels: int = 3, use_16bit: bool = False, ram_budget_bytes: int = 1_100_000_000):
+        self.capacity = max(1, int(capacity_frames))
+        self.h = max(1, int(height))
+        self.w = max(1, int(width))
+        self.c = max(1, int(channels))
+        self.count = 0
+        self.ndim = 4
+        self._tensor = None
+        self._mm = None
+        self._mmap_path = None
+        self._scale_max = 1.0
+        self._writes_since_flush = 0
+        self.is_disk_backed = False
+        fp32_bytes = int(self.capacity) * int(self.h) * int(self.w) * int(self.c) * 4
+        if fp32_bytes <= int(ram_budget_bytes):
+            try:
+                self._tensor = torch.empty((self.capacity, self.h, self.w, self.c), dtype=torch.float32, device='cpu')
+                return
+            except Exception:
+                self._tensor = None
+        cand_dirs = []
+        for getter_name in ('get_temp_directory', 'get_output_directory'):
+            getter = getattr(folder_paths, getter_name, None)
+            if callable(getter):
+                try:
+                    p = Path(getter())
+                    p.mkdir(parents=True, exist_ok=True)
+                    free_b = int(shutil.disk_usage(str(p)).free)
+                    cand_dirs.append((free_b, p))
+                except Exception:
+                    pass
+        if not cand_dirs:
+            fallback_p = Path.cwd()
+            cand_dirs.append((0, fallback_p))
+        cand_dirs.sort(key=lambda item: item[0], reverse=True)
+        best_free, best_dir = cand_dirs[0]
+        u16_bytes = int(self.capacity) * int(self.h) * int(self.w) * int(self.c) * 2
+        use_u16 = bool(use_16bit and (best_free == 0 or best_free >= int(u16_bytes * 1.35)))
+        mm_dtype = np.uint16 if use_u16 else np.uint8
+        self._scale_max = 65535.0 if use_u16 else 255.0
+        stamp = f'{os.getpid()}_{id(self)}_{int(datetime.now().timestamp() * 1000)}'
+        self._mmap_path = best_dir / f'.ez_vault_stream_{stamp}.mmap'
+        self._mm = np.memmap(str(self._mmap_path), dtype=mm_dtype, mode='w+', shape=(self.capacity, self.h, self.w, self.c))
+        self.is_disk_backed = True
+
+    @property
+    def shape(self) -> tuple:
+        return (int(self.count), int(self.h), int(self.w), int(self.c))
+
+    def __len__(self) -> int:
+        return int(self.count)
+
+    def read_float(self, start: int, end: int) -> torch.Tensor:
+        s_i = max(0, min(int(self.count), int(start)))
+        e_i = max(s_i, min(int(self.count), int(end)))
+        if e_i <= s_i:
+            return torch.zeros((0, self.h, self.w, self.c), dtype=torch.float32)
+        if self._tensor is not None:
+            return self._tensor[s_i:e_i, :, :, :self.c].clone()
+        arr_copy = np.array(self._mm[s_i:e_i, :, :, :self.c], copy=True)
+        return torch.from_numpy(arr_copy).to(dtype=torch.float32).div_(float(self._scale_max))
+
+    def read_u8_numpy(self, start: int, end: int, even_h: int = 0, even_w: int = 0) -> np.ndarray:
+        s_i = max(0, min(int(self.count), int(start)))
+        e_i = max(s_i, min(int(self.count), int(end)))
+        eh = int(even_h) if int(even_h) > 0 else self.h
+        ew = int(even_w) if int(even_w) > 0 else self.w
+        if e_i <= s_i:
+            return np.zeros((0, eh, ew, 3), dtype=np.uint8)
+        if self._tensor is not None:
+            sub = self._tensor[s_i:e_i, :eh, :ew, :3]
+            return (sub * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
+        raw_view = self._mm[s_i:e_i, :eh, :ew, :3]
+        if raw_view.dtype == np.uint8:
+            return np.ascontiguousarray(raw_view)
+        scaled = np.clip(np.rint(raw_view.astype(np.float32) * (255.0 / float(self._scale_max))), 0.0, 255.0)
+        return np.ascontiguousarray(scaled.astype(np.uint8))
+
+    def _grow_capacity_if_needed(self, required_end: int) -> None:
+        req = int(required_end)
+        if req <= self.capacity:
+            return
+        new_cap = max(req, int(self.capacity * 1.25) + 16)
+        if self._tensor is not None:
+            new_t = torch.empty((new_cap, self.h, self.w, self.c), dtype=torch.float32, device='cpu')
+            if self.count > 0:
+                new_t[:self.count].copy_(self._tensor[:self.count])
+            self._tensor = new_t
+            self.capacity = new_cap
+            return
+        if self._mm is not None and self._mmap_path is not None:
+            mm_dt = self._mm.dtype
+            self._mm.flush()
+            raw_mm = getattr(self._mm, '_mmap', None)
+            if raw_mm is not None:
+                try:
+                    raw_mm.close()
+                except Exception:
+                    pass
+            self._mm = None
+            gc.collect()
+            byte_sz = int(new_cap) * int(self.h) * int(self.w) * int(self.c) * int(np.dtype(mm_dt).itemsize)
+            with open(str(self._mmap_path), 'r+b') as fh:
+                fh.truncate(byte_sz)
+            self._mm = np.memmap(str(self._mmap_path), dtype=mm_dt, mode='r+', shape=(new_cap, self.h, self.w, self.c))
+            self.capacity = new_cap
+
+    def write_float(self, start: int, frames_t: torch.Tensor) -> None:
+        if not isinstance(frames_t, torch.Tensor) or frames_t.ndim != 4 or int(frames_t.shape[0]) == 0:
+            return
+        s_i = max(0, int(start))
+        b_n = int(frames_t.shape[0])
+        e_i = s_i + b_n
+        self._grow_capacity_if_needed(e_i)
+        src_cpu = torch.clamp(frames_t[:, :self.h, :self.w, :self.c].detach().cpu().float(), 0.0, 1.0)
+        if self._tensor is not None:
+            self._tensor[s_i:e_i, :, :, :self.c].copy_(src_cpu)
+        else:
+            if self._scale_max <= 255.5:
+                q_np = (src_cpu * 255.0 + 0.5).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
+            else:
+                q_np = (src_cpu * 65535.0 + 0.5).clamp(0.0, 65535.0).to(torch.int32).numpy().astype(np.uint16)
+            self._mm[s_i:e_i, :, :, :self.c] = q_np
+            self._writes_since_flush += b_n
+            if self._writes_since_flush >= 256:
+                try:
+                    self._mm.flush()
+                except Exception:
+                    pass
+                self._writes_since_flush = 0
+        if e_i > self.count:
+            self.count = e_i
+
+    def append_seam_segment(self, next_frames: torch.Tensor, overlap_px: int, is_hard_cut: bool = False) -> int:
+        if not isinstance(next_frames, torch.Tensor) or next_frames.ndim != 4 or int(next_frames.shape[0]) == 0:
+            return -1
+        if self.count == 0:
+            self.write_float(0, next_frames)
+            return -1
+        if is_hard_cut:
+            cut_trim = min(max(1, int(overlap_px)), max(0, int(next_frames.shape[0]) - 1))
+            cut_idx = max(0, int(self.count) - 1)
+            rem = next_frames[cut_trim:]
+            if int(rem.shape[0]) > 0:
+                self.write_float(self.count, rem)
+            return cut_idx
+        if int(next_frames.shape[0]) == 1:
+            return -1
+        ov = min(max(1, int(overlap_px or 2)), int(self.count), int(next_frames.shape[0]))
+        tail_ref_n = min(max(4, ov), int(self.count))
+        prev_tail = self.read_float(self.count - tail_ref_n, self.count)
+        f_prev = prev_tail[-ov:].float()
+        f_next = next_frames[:ov, :, :, :self.c].detach().cpu().float()
+        next_rest = next_frames[ov:, :, :, :self.c].detach().cpu().float()
+        try:
+            ref_p = prev_tail[-min(4, int(prev_tail.shape[0])):, :, :, :3].mean(dim=0, keepdim=True)
+            ref_n = next_frames[:min(4, int(next_frames.shape[0])), :, :, :3].detach().cpu().float().mean(dim=0, keepdim=True)
+            seam_luma_gap = float((ref_p - ref_n).abs().mean().item())
+            if seam_luma_gap >= 0.145:
+                if int(next_rest.shape[0]) > 0:
+                    self.write_float(self.count, next_rest)
+                return -1
+            p_mean = ref_p.mean(dim=(1, 2), keepdim=True)
+            p_std = torch.clamp(ref_p.std(dim=(1, 2), keepdim=True), min=1e-04)
+            n_mean = ref_n.mean(dim=(1, 2), keepdim=True)
+            n_std = torch.clamp(ref_n.std(dim=(1, 2), keepdim=True), min=1e-04)
+            gain_c = torch.clamp(p_std / n_std, 0.90, 1.10)
+            mean_shift = torch.clamp(p_mean - n_mean, -0.045, 0.045)
+            f_next_matched = torch.clamp((f_next[:, :, :, :3] - n_mean) * gain_c + (n_mean + mean_shift), 0.0, 1.0)
+            f_next = f_next.clone()
+            f_next[:, :, :, :3] = torch.lerp(f_next[:, :, :, :3], f_next_matched, 0.55)
+            if int(next_rest.shape[0]) > 0:
+                fade_len = min(14, int(next_rest.shape[0]))
+                sub_r = next_rest[:fade_len, :, :, :3]
+                r_matched = torch.clamp((sub_r - n_mean) * gain_c + (n_mean + mean_shift), 0.0, 1.0)
+                lin_f = torch.linspace(0.0, 1.0, steps=fade_len, dtype=torch.float32).view(fade_len, 1, 1, 1)
+                fade_w = 0.42 * (0.5 + 0.5 * torch.cos(lin_f * math.pi))
+                next_rest = next_rest.clone()
+                next_rest[:fade_len, :, :, :3] = torch.lerp(sub_r, r_matched, fade_w)
+        except Exception:
+            pass
+        alpha = torch.linspace(1.0 / float(ov + 1), float(ov) / float(ov + 1), ov, dtype=torch.float32).view(ov, 1, 1, 1)
+        blend_w = 0.5 - 0.5 * torch.cos(alpha * math.pi)
+        seam_ov = torch.clamp(torch.lerp(f_prev, f_next, blend_w), 0.0, 1.0)
+        ov_pos = int(self.count) - ov
+        self.write_float(ov_pos, seam_ov)
+        if int(next_rest.shape[0]) > 0:
+            self.write_float(ov_pos + ov, next_rest)
+        return -1
+
+    def truncate(self, max_frames: int) -> None:
+        if int(max_frames) >= 0 and int(max_frames) < self.count:
+            self.count = int(max_frames)
+
+    def to_output_tensor(self, max_return_bytes: int = 900_000_000) -> torch.Tensor:
+        if self.count <= 0:
+            return torch.zeros((1, self.h, self.w, 3), dtype=torch.float32)
+        total_fp32_b = int(self.count) * int(self.h) * int(self.w) * 3 * 4
+        if total_fp32_b <= int(max_return_bytes):
+            if self._tensor is not None:
+                return self._tensor[:self.count, :, :, :3].contiguous()
+            return self.read_float(0, self.count)
+        frame_b = max(1, int(self.h) * int(self.w) * 12)
+        max_prev = max(8, min(48, int(max_return_bytes // frame_b)))
+        idx_list = np.linspace(0, self.count - 1, num=min(self.count, max_prev), dtype=np.int64).tolist()
+        prev_slices = [self.read_float(int(fi), int(fi) + 1) for fi in idx_list]
+        print(
+            f'[EZ-VAULT-MEMGUARD] 🛡️ Långfilmsström ({self.count} bildrutor) förseglad till disk — '
+            f'returnerar {len(prev_slices)} representativa preview-rutor på video_frames-utgången för att skydda Windows RAM.'
+        )
+        return torch.cat(prev_slices, dim=0)
+
+    def close(self) -> None:
+        self._tensor = None
+        if self._mm is not None:
+            try:
+                self._mm.flush()
+            except Exception:
+                pass
+            raw_mm = getattr(self._mm, '_mmap', None)
+            if raw_mm is not None:
+                try:
+                    raw_mm.close()
+                except Exception:
+                    pass
+            self._mm = None
+            gc.collect()
+        if self._mmap_path is not None:
+            try:
+                if self._mmap_path.exists():
+                    self._mmap_path.unlink()
+            except Exception:
+                pass
+            self._mmap_path = None
+
+
+def _vault_is_frame_container(obj) -> bool:
+    return isinstance(obj, (torch.Tensor, _EZVaultFrameStore))
+
+
+def _vault_frame_shape(obj) -> tuple:
+    if isinstance(obj, _EZVaultFrameStore):
+        return obj.shape
+    if isinstance(obj, torch.Tensor) and obj.ndim == 4:
+        return tuple(int(x) for x in obj.shape)
+    return (0, 0, 0, 0)
+
+
+def _vault_read_frames_float(obj, start: int, end: int) -> torch.Tensor:
+    if isinstance(obj, _EZVaultFrameStore):
+        return obj.read_float(start, end)
+    return obj[int(start):int(end), :, :, :3].detach().cpu().float()
+
+
+def _vault_write_frames_float(obj, start: int, batch_f32: torch.Tensor) -> None:
+    if isinstance(obj, _EZVaultFrameStore):
+        obj.write_float(start, batch_f32)
+    elif isinstance(obj, torch.Tensor):
+        b_n = int(batch_f32.shape[0])
+        obj[int(start):int(start) + b_n, :, :, :3] = torch.clamp(batch_f32[:, :, :, :3].detach().cpu().to(dtype=obj.dtype), 0.0, 1.0)
+
+
+def _upscale_lanczos_2x_microbatch(sub_cpu_bhwc: torch.Tensor, dev: torch.device) -> torch.Tensor:
     import torch.nn.functional as F
-    (n_f, h_f, w_f, _) = frames_bhwc.shape
+    (_, h_f, w_f, _) = sub_cpu_bhwc.shape
+    target_h = int(h_f) * 2
+    target_w = int(w_f) * 2
+    sub_nchw = sub_cpu_bhwc[:, :, :, :3].movedim(-1, 1).contiguous()
+    lanczos_nchw = comfy.utils.common_upscale(sub_nchw, target_w, target_h, 'lanczos', 'disabled').to(device=dev, dtype=torch.float32)
+    src_dev = sub_nchw.to(device=dev, dtype=torch.float32)
+    bilin_nchw = F.interpolate(src_dev, size=(target_h, target_w), mode='bilinear', align_corners=False)
+    luma = 0.299 * lanczos_nchw[:, 0:1] + 0.587 * lanczos_nchw[:, 1:2] + 0.114 * lanczos_nchw[:, 2:3]
+    gx = F.pad(luma[:, :, :, 1:] - luma[:, :, :, :-1], (0, 1, 0, 0))
+    gy = F.pad(luma[:, :, 1:, :] - luma[:, :, :-1, :], (0, 0, 0, 1))
+    grad_mag = torch.sqrt(gx * gx + gy * gy + 1e-06)
+    edge_coh = torch.clamp(grad_mag * 6.5, 0.0, 1.0)
+    local_min = -F.max_pool2d(-F.pad(bilin_nchw, (1, 1, 1, 1), mode='replicate'), kernel_size=3, stride=1)
+    local_max = F.max_pool2d(F.pad(bilin_nchw, (1, 1, 1, 1), mode='replicate'), kernel_size=3, stride=1)
+    clamped_lanczos = torch.clamp(lanczos_nchw, local_min - 0.015, local_max + 0.015)
+    edge_dir_base = torch.lerp(lanczos_nchw, clamped_lanczos, edge_coh * 0.72)
+    fine_blur = _vault_gaussian_blur_2d(edge_dir_base, 0.68)
+    edge_unsharp = torch.clamp(edge_dir_base - fine_blur, -0.045, 0.045)
+    sharpened = torch.clamp(edge_dir_base + edge_unsharp * (0.28 + 0.34 * edge_coh), 0.0, 1.0)
+    return sharpened.movedim(1, -1).contiguous().detach().cpu()
+
+
+def _apply_edge_directed_lanczos_2x(frames_bhwc, batch_step: int=8, tier_profile: dict=None):
+    if not _vault_is_frame_container(frames_bhwc):
+        return frames_bhwc
+    (n_f, h_f, w_f, _) = _vault_frame_shape(frames_bhwc)
+    if n_f < 1:
+        return frames_bhwc
     target_h = int(h_f) * 2
     target_w = int(w_f) * 2
     dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-    step = max(1, min(16, int(batch_step or 8)))
-    up_chunks = []
+    step = max(1, min(8 if max(target_h, target_w) >= 2560 else 12, int(batch_step or 8)))
+    try:
+        from .engine_ez_01_cinematrix_canvas_ingest import _THERMAL_SENTINEL_CACHE
+        act_m = str((tier_profile or {}).get('thermal_protection_mode') or _THERMAL_SENTINEL_CACHE.get('active_mode') or 'auto_devops_shield')
+        if act_m == 'cool_quiet_safe':
+            step = min(step, 4)
+        elif act_m == 'balanced_studio' and max(target_h, target_w) >= 2560:
+            step = min(step, 4)
+    except Exception:
+        pass
+    out_store = _EZVaultFrameStore(n_f, target_h, target_w, 3)
     bi = 0
+    tot_l_batches = max(1, (n_f + step - 1) // step)
     while bi < n_f:
+        if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+            comfy.model_management.throw_exception_if_processing_interrupted()
+        batch_i = bi // max(1, step)
+        if batch_i == 0 or batch_i % 8 == 0:
+            try:
+                from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+                sh_l = enforce_cinematrix_thermal_shield(
+                    'Vault-RTX-Lanczos-2x',
+                    tier_profile=tier_profile,
+                    step_idx=batch_i,
+                    total_steps=tot_l_batches,
+                    force_inter_stage_pause=(bi == 0),
+                )
+                rt_l = sh_l.get('runtime_overrides') if isinstance(sh_l, dict) and isinstance(sh_l.get('runtime_overrides'), dict) else {}
+                if bool(rt_l.get('is_warm', False)) and rt_l.get('upscale_chunk_t'):
+                    step = max(1, min(step, int(rt_l['upscale_chunk_t'])))
+            except Exception:
+                pass
         cur_end = min(n_f, bi + step)
+        sub_bhwc = _vault_read_frames_float(frames_bhwc, bi, cur_end)
         try:
             with torch.inference_mode():
-                sub_cpu = frames_bhwc[bi:cur_end, :, :, :3].movedim(-1, 1)
-                lanczos_nchw = comfy.utils.common_upscale(sub_cpu, target_w, target_h, 'lanczos', 'disabled').to(device=dev, dtype=torch.float32, non_blocking=True)
-                src_dev = sub_cpu.to(device=dev, dtype=torch.float32, non_blocking=True)
-                bilin_nchw = F.interpolate(src_dev, size=(target_h, target_w), mode='bilinear', align_corners=False)
-                luma = 0.299 * lanczos_nchw[:, 0:1] + 0.587 * lanczos_nchw[:, 1:2] + 0.114 * lanczos_nchw[:, 2:3]
-                gx = F.pad(luma[:, :, :, 1:] - luma[:, :, :, :-1], (0, 1, 0, 0))
-                gy = F.pad(luma[:, :, 1:, :] - luma[:, :, :-1, :], (0, 0, 0, 1))
-                grad_mag = torch.sqrt(gx * gx + gy * gy + 1e-06)
-                edge_coh = torch.clamp(grad_mag * 6.5, 0.0, 1.0)
-                local_min = -F.max_pool2d(-F.pad(bilin_nchw, (1, 1, 1, 1), mode='replicate'), kernel_size=3, stride=1)
-                local_max = F.max_pool2d(F.pad(bilin_nchw, (1, 1, 1, 1), mode='replicate'), kernel_size=3, stride=1)
-                clamped_lanczos = torch.clamp(lanczos_nchw, local_min - 0.015, local_max + 0.015)
-                edge_dir_base = torch.lerp(lanczos_nchw, clamped_lanczos, edge_coh * 0.72)
-                fine_blur = _vault_gaussian_blur_2d(edge_dir_base, 0.68)
-                edge_unsharp = torch.clamp(edge_dir_base - fine_blur, -0.045, 0.045)
-                sharpened = torch.clamp(edge_dir_base + edge_unsharp * (0.28 + 0.34 * edge_coh), 0.0, 1.0)
-                up_chunks.append(sharpened.movedim(1, -1).contiguous().detach().cpu())
+                up_chunk = _upscale_lanczos_2x_microbatch(sub_bhwc, dev)
+                out_store.write_float(bi, up_chunk)
             bi = cur_end
         except RuntimeError as oom_exc:
             if 'out of memory' in str(oom_exc).lower() and step > 1:
@@ -365,18 +1026,25 @@ def _apply_edge_directed_lanczos_2x(frames_bhwc: torch.Tensor, batch_step: int=8
                     torch.cuda.empty_cache()
                 step = max(1, step // 2)
                 continue
-            nchw_fb = frames_bhwc[bi:cur_end, :, :, :3].movedim(-1, 1)
-            up_chunks.append(comfy.utils.common_upscale(nchw_fb, target_w, target_h, 'lanczos', 'disabled').movedim(1, -1).detach().cpu())
+            nchw_fb = sub_bhwc.movedim(-1, 1).contiguous()
+            fb_chunk = comfy.utils.common_upscale(nchw_fb, target_w, target_h, 'lanczos', 'disabled').movedim(1, -1).detach().cpu()
+            out_store.write_float(bi, fb_chunk)
             bi = cur_end
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    return torch.cat(up_chunks, dim=0)
+    if isinstance(frames_bhwc, torch.Tensor) and out_store._tensor is not None:
+        res_t = out_store.to_output_tensor(max_return_bytes=1_200_000_000)
+        out_store.close()
+        return res_t
+    return out_store
 
 
-def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=2.5, texture_strength: float=1.06, mix_opacity: float=0.55, dock_cfg: dict=None, batch_step: int=8, identity_anchor: dict=None) -> torch.Tensor:
-    if not isinstance(frames_bhwc, torch.Tensor) or frames_bhwc.ndim != 4 or float(mix_opacity) <= 0.01:
+def _apply_vault_frequency_polish(frames_bhwc, blur_radius: float=2.5, texture_strength: float=1.06, mix_opacity: float=0.55, dock_cfg: dict=None, batch_step: int=8, identity_anchor: dict=None):
+    if not _vault_is_frame_container(frames_bhwc) or float(mix_opacity) <= 0.01:
         return frames_bhwc
-    (n_f, h_f, w_f, _) = frames_bhwc.shape
+    (n_f, h_f, w_f, _) = _vault_frame_shape(frames_bhwc)
+    if n_f < 1:
+        return frames_bhwc
     res_scale = min(1.0, float(min(h_f, w_f)) / 1080.0)
     if res_scale < 0.65 and float(blur_radius) > 1.2:
         eff_blur = max(0.55, float(blur_radius) * res_scale * 0.58)
@@ -393,12 +1061,8 @@ def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=
     raw_shield = float(cfg.get('eye_and_contour_sharpness_shield', 0.9))
     auto_mode_str = str(cfg.get('autopilot_mode', 'auto_self_driving')).strip().lower()
     shield_str = max(0.85, raw_shield) if auto_mode_str.startswith('auto') else max(0.35, raw_shield)
-    hf_bank = identity_anchor.get('zone_hf_stats') if isinstance(identity_anchor, dict) and isinstance(identity_anchor.get('zone_hf_stats'), dict) else {}
-    ref_face_hf = float((hf_bank.get('face') or {}).get('fine_hf_energy', 0.018) if isinstance(hf_bank.get('face'), dict) else 0.018)
-    ref_torso_hf = float((hf_bank.get('torso') or {}).get('fine_hf_energy', 0.018) if isinstance(hf_bank.get('torso'), dict) else 0.018)
-    ref_pelvic_hf = float((hf_bank.get('pelvic') or {}).get('fine_hf_energy', 0.020) if isinstance(hf_bank.get('pelvic'), dict) else 0.020)
     dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-    step = max(1, min(16, int(batch_step or 8)))
+    step = max(1, min(12, int(batch_step or 8)))
     prev_face_ema = None
     prev_eyes_ema = None
     prev_hands_ema = None
@@ -409,7 +1073,8 @@ def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=
         cur_end = min(n_f, bi + step)
         try:
             with torch.inference_mode():
-                sub = frames_bhwc[bi:cur_end, :, :, :3].to(device=dev, dtype=torch.float32, non_blocking=True)
+                sub_cpu = _vault_read_frames_float(frames_bhwc, bi, cur_end)
+                sub = sub_cpu.to(device=dev, dtype=torch.float32)
                 bchw = sub.permute(0, 3, 1, 2).contiguous()
                 zones = _compute_vault_anatomy_zones(bchw, dock_cfg=cfg, use_keypoint_detector=False)
                 f_mask = zones['face']
@@ -430,8 +1095,6 @@ def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=
                 prev_torso_ema = t_mask[-1:].detach()
                 prev_pelvic_ema = p_mask[-1:].detach()
                 face_area = float(f_mask.mean().item())
-                skin_area = float(zones['base_skin'].mean().item())
-                is_distant_shot = (face_area < 0.065 or skin_area < 0.25)
                 dist_scale = max(0.30, min(1.0, face_area / 0.070))
                 cur_blur = max(0.45, eff_blur * dist_scale)
                 low_freq = _vault_gaussian_blur_2d(bchw, cur_blur)
@@ -441,12 +1104,18 @@ def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=
                 anat_union = torch.clamp(0.65 * zones['base_skin'] + 0.45 * torch.clamp(w_face * f_mask + w_torso * t_mask + w_pelvic * p_mask + w_hands * h_mask + w_feet * zones['feet'], 0.0, 1.0), 0.0, 1.0)
                 luma_c = 0.299 * bchw[:, 0:1] + 0.587 * bchw[:, 1:2] + 0.114 * bchw[:, 2:3]
                 spec_highlight_shield = torch.clamp((luma_c - 0.68) * 3.2, 0.0, 1.0) * torch.clamp(p_mask + t_mask + f_mask, 0.0, 1.0)
-                sharp_shield = torch.clamp(shield_str * (e_mask + 0.92 * m_mask + 0.85 * f_mask + 0.78 * zones['contour_shield'] + 0.55 * p_mask + 0.40 * t_mask + 0.65 * spec_highlight_shield), 0.0, 0.98)
-                eff_alpha = _vault_gaussian_blur_2d(anat_union * (1.0 - sharp_shield), 0.85) * min(0.14, eff_opac * 0.20 * dist_scale)
+                sharp_shield = torch.clamp(shield_str * (e_mask + 0.92 * m_mask + 0.88 * f_mask + 0.80 * zones['contour_shield'] + 0.78 * p_mask + 0.72 * t_mask + 0.78 * spec_highlight_shield), 0.0, 0.98)
+                style_low_pre_v = str(cfg.get('style_target', 'realism') or 'realism').strip().lower()
+                is_stylized_polish_v = style_low_pre_v in ('anime', 'cartoonish', 'unreal-engine-5', 'dark-fantasy-cgi')
+                max_smooth_cap = 0.14 if is_stylized_polish_v else 0.08
+                smooth_opac_mul = 0.20 if is_stylized_polish_v else 0.13
+                eff_alpha = _vault_gaussian_blur_2d(anat_union * (1.0 - sharp_shield), 0.85) * min(max_smooth_cap, eff_opac * smooth_opac_mul * dist_scale)
                 fine_hf = bchw - _vault_gaussian_blur_2d(bchw, 0.65)
-                face_crisp_mask = torch.clamp(e_mask + 0.92 * m_mask + 0.80 * f_mask + 0.35 * zones['contour_shield'], 0.0, 1.0)
-                crisp_gain = min(0.10, 0.06 * shield_str + 0.35 * max(0.0, float(texture_strength) - 1.0))
-                crisp_bchw = torch.clamp((eff_alpha * recombined + (1.0 - eff_alpha) * bchw) + fine_hf * (face_crisp_mask * crisp_gain), 0.0, 1.0)
+                fine_hf_safe = 0.032 * torch.tanh(fine_hf / 0.032)
+                edge_halo_guard = 1.0 - 0.85 * torch.clamp((fine_hf.abs().amax(dim=1, keepdim=True) - 0.042) * 14.0, 0.0, 1.0)
+                face_crisp_mask = torch.clamp(e_mask + 0.92 * m_mask + 0.82 * f_mask + 0.38 * zones['contour_shield'] + 0.35 * t_mask + 0.30 * p_mask, 0.0, 1.0) * edge_halo_guard
+                crisp_gain = min(0.085, 0.05 * shield_str + 0.28 * max(0.0, float(texture_strength) - 1.0))
+                crisp_bchw = torch.clamp((eff_alpha * recombined + (1.0 - eff_alpha) * bchw) + fine_hf_safe * (face_crisp_mask * crisp_gain), 0.0, 1.0)
                 sat_str_v = max(0.15, min(1.25, float(cfg.get('color_saturation_strength', 0.80) or 0.80)))
                 style_low_v = str(cfg.get('style_target', 'realism') or 'realism').strip().lower()
                 preserve_vivid_v = style_low_v in ('anime', 'cartoonish', 'unreal-engine-5', 'dark-fantasy-real', 'dark-fantasy-cgi', 'dark-fantasy')
@@ -464,8 +1133,8 @@ def _apply_vault_frequency_polish(frames_bhwc: torch.Tensor, blur_radius: float=
                     graded_v = torch.clamp(lum_v + chroma_v * roll_sc_v * eff_sat * hi_desat_v * skin_guard_v, 0.0, 1.0)
                 else:
                     graded_v = crisp_bchw
-                blended = graded_v.permute(0, 2, 3, 1).contiguous()
-                frames_bhwc[bi:cur_end, :, :, :3] = torch.clamp(blended.detach().cpu(), 0.0, 1.0)
+                blended = graded_v.permute(0, 2, 3, 1).contiguous().detach().cpu()
+                _vault_write_frames_float(frames_bhwc, bi, blended)
             bi = cur_end
         except RuntimeError as oom_exc:
             if 'out of memory' in str(oom_exc).lower() and step > 1:
@@ -547,13 +1216,14 @@ def _suppress_vocal_formant_chatter_in_sfx(w_np: np.ndarray, sr: int, audio_mode
         lp_curve = np.clip((15200.0 - freqs) / 1800.0, 0.15, 1.0).astype(np.float32)
         eq_curve = hp_curve * lp_curve
         mode_low = str(audio_mode or '').strip().lower()
-        is_non_vocal_sfx = ('sfx_only' in mode_low or 'no_music' in mode_low or mode_low == 'sfx_only')
-        is_inst_bgm = ('instrumental' in mode_low)
+        has_speech_or_vocals = any((tok in mode_low for tok in ('speech', 'vocal', 'tal', 'dialogue', 'sing')))
+        is_non_vocal_sfx = (not has_speech_or_vocals) and ('sfx_only' in mode_low or 'no_music' in mode_low)
+        is_inst_bgm = (not has_speech_or_vocals) and ('instrumental' in mode_low)
         if is_non_vocal_sfx or is_inst_bgm:
-            f0_notch = 1.0 - (0.85 if is_non_vocal_sfx else 0.45) * np.exp(-0.5 * ((freqs - 240.0) / 135.0) ** 2)
-            f1_notch = 1.0 - (0.88 if is_non_vocal_sfx else 0.56) * np.exp(-0.5 * ((freqs - 680.0) / 360.0) ** 2)
-            f2_notch = 1.0 - (0.88 if is_non_vocal_sfx else 0.58) * np.exp(-0.5 * ((freqs - 1850.0) / 700.0) ** 2)
-            f3_notch = 1.0 - (0.76 if is_non_vocal_sfx else 0.48) * np.exp(-0.5 * ((freqs - 3100.0) / 560.0) ** 2)
+            f0_notch = 1.0 - (0.42 if is_non_vocal_sfx else 0.30) * np.exp(-0.5 * ((freqs - 240.0) / 135.0) ** 2)
+            f1_notch = 1.0 - (0.46 if is_non_vocal_sfx else 0.36) * np.exp(-0.5 * ((freqs - 680.0) / 360.0) ** 2)
+            f2_notch = 1.0 - (0.46 if is_non_vocal_sfx else 0.38) * np.exp(-0.5 * ((freqs - 1850.0) / 700.0) ** 2)
+            f3_notch = 1.0 - (0.35 if is_non_vocal_sfx else 0.28) * np.exp(-0.5 * ((freqs - 3100.0) / 560.0) ** 2)
             eq_curve = (eq_curve * f0_notch * f1_notch * f2_notch * f3_notch).astype(np.float32)
         if arr.ndim == 2:
             spec = np.fft.rfft(arr, axis=0)
@@ -566,7 +1236,7 @@ def _suppress_vocal_formant_chatter_in_sfx(w_np: np.ndarray, sr: int, audio_mode
             env = np.sqrt(np.convolve(np.mean(arr ** 2, axis=-1) if arr.ndim == 2 else arr ** 2, np.ones(win_len, dtype=np.float32) / float(win_len), mode='same') + 1e-08)
             p85 = float(np.percentile(env, 85.0))
             if p85 > 1e-05:
-                duck_gain = np.clip(p85 / np.maximum(env, p85), 0.32, 1.0).astype(np.float32)
+                duck_gain = np.clip(p85 / np.maximum(env, p85), 0.62, 1.0).astype(np.float32)
                 arr = arr * (duck_gain[:, None] if arr.ndim == 2 else duck_gain)
         fade_len = min(int(sr * 0.015), n_s // 8)
         if fade_len >= 8:
@@ -582,43 +1252,67 @@ def _suppress_vocal_formant_chatter_in_sfx(w_np: np.ndarray, sr: int, audio_mode
     except Exception:
         return w_np
 
+def _decode_single_audio_chunk_safe(audio_vae, raw_lat_in, default_sr: int = 32000):
+    aud_in = raw_lat_in
+    if getattr(raw_lat_in, 'is_nested', False) or hasattr(raw_lat_in, 'tensors'):
+        t_l = list(raw_lat_in.tensors) if hasattr(raw_lat_in, 'tensors') else list(raw_lat_in.unbind())
+        aud_in = t_l[1] if len(t_l) > 1 else t_l[0]
+    if not isinstance(aud_in, torch.Tensor) or aud_in.numel() == 0:
+        return (None, default_sr)
+    aud_cpu = torch.nan_to_num(aud_in.detach().cpu().float(), nan=0.0, posinf=8.0, neginf=-8.0)
+    sr_out = int(default_sr)
+    try:
+        from comfy_extras.nodes_audio import vae_decode_audio as _comfy_vae_decode_audio
+    except Exception:
+        _comfy_vae_decode_audio = None
+    if callable(_comfy_vae_decode_audio):
+        t_steps = int(aud_cpu.shape[-1]) if aud_cpu.ndim >= 2 else 0
+        tile_attempts = [(None, None), (200, 25)] if t_steps <= 320 else [(200, 25), (None, None)]
+        for (t_x, ov_x) in tile_attempts:
+            try:
+                res_d = _comfy_vae_decode_audio(audio_vae, {'samples': aud_cpu}, tile=t_x, overlap=ov_x)
+                if isinstance(res_d, dict) and isinstance(res_d.get('waveform'), torch.Tensor):
+                    sr_out = int(res_d.get('sample_rate', sr_out) or sr_out)
+                    arr_np = _normalize_single_audio_tensor_to_np(res_d['waveform'])
+                    if arr_np is not None and arr_np.shape[0] >= 64:
+                        return (arr_np, sr_out)
+            except Exception:
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                continue
+    for use_tiled in (False, True):
+        try:
+            dec_t = audio_vae.decode_tiled(aud_cpu, tile_x=200, tile_y=2, overlap=25) if use_tiled else audio_vae.decode(aud_cpu)
+            if isinstance(dec_t, dict) and 'waveform' in dec_t:
+                sr_out = int(dec_t.get('sample_rate', sr_out) or sr_out)
+                dec_t = dec_t['waveform']
+            if isinstance(dec_t, torch.Tensor):
+                arr_np = _normalize_single_audio_tensor_to_np(dec_t)
+                if arr_np is not None and arr_np.shape[0] >= 64:
+                    return (arr_np, sr_out)
+        except Exception:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            continue
+    return (None, sr_out)
+
 def _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav_path: Path, audio_win_latents: list=None, overlap_t: int=2, audio_soundtrack_mode: str='', **kwargs) -> bool:
     if audio_vae is None or (audio_latent is None and (not audio_win_latents)):
         return False
     try:
+        comfy.model_management.soft_empty_cache()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         sr = _resolve_audio_vae_sample_rate(audio_vae)
         native_fps = max(1.0, float(kwargs.get('native_fps', 24.0) or 24.0))
         target_dur_sec = float(kwargs.get('target_duration_sec', 0.0) or 0.0)
         w_np = None
-        if audio_latent is not None:
-            try:
-                aud_in = audio_latent
-                if getattr(audio_latent, 'is_nested', False) or hasattr(audio_latent, 'tensors'):
-                    t_l = list(audio_latent.tensors) if hasattr(audio_latent, 'tensors') else list(audio_latent.unbind())
-                    aud_in = t_l[1] if len(t_l) > 1 else t_l[0]
-                wav_tensor = audio_vae.decode(aud_in)
-                if isinstance(wav_tensor, dict) and 'waveform' in wav_tensor:
-                    sr = int(wav_tensor.get('sample_rate', sr) or sr)
-                    wav_tensor = wav_tensor['waveform']
-                cand_np = _normalize_single_audio_tensor_to_np(wav_tensor)
-                if cand_np is not None and cand_np.shape[0] >= 64:
-                    w_np = cand_np
-            except Exception:
-                w_np = None
-        if w_np is None and isinstance(audio_win_latents, list) and len(audio_win_latents) >= 2:
+        if isinstance(audio_win_latents, list) and len(audio_win_latents) >= 2:
             pcm_accum = None
             ov_tok = max(1, int(overlap_t or 1))
             ov_px = max(1, 17 * (ov_tok // 5) + sum((1, 4, 4, 4, 4)[:ov_tok % 5]))
             for (w_lat, _cur_v_len) in audio_win_latents:
-                aud_in = w_lat
-                if getattr(w_lat, 'is_nested', False) or hasattr(w_lat, 'tensors'):
-                    t_l = list(w_lat.tensors) if hasattr(w_lat, 'tensors') else list(w_lat.unbind())
-                    aud_in = t_l[1] if len(t_l) > 1 else t_l[0]
-                dec_w = audio_vae.decode(aud_in)
-                if isinstance(dec_w, dict) and 'waveform' in dec_w:
-                    sr = int(dec_w.get('sample_rate', sr) or sr)
-                    dec_w = dec_w['waveform']
-                cur_pcm = _normalize_single_audio_tensor_to_np(dec_w)
+                (cur_pcm, sr) = _decode_single_audio_chunk_safe(audio_vae, w_lat, default_sr=sr)
                 if cur_pcm is None or cur_pcm.shape[0] < 16:
                     continue
                 seg_f_cnt = max(22, int(_cur_v_len or 243))
@@ -629,13 +1323,17 @@ def _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav_path: Path, au
                     pad_len = target_seg_samples - cur_pcm.shape[0]
                     pad_shape = (pad_len, cur_pcm.shape[1]) if cur_pcm.ndim == 2 else (pad_len,)
                     cur_pcm = np.concatenate([cur_pcm, np.zeros(pad_shape, dtype=cur_pcm.dtype)], axis=0)
+                cur_pcm = np.nan_to_num(cur_pcm.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+                seg_peak = float(np.max(np.abs(cur_pcm))) if cur_pcm.size > 0 else 0.0
+                if seg_peak > 0.88:
+                    cur_pcm = 0.88 * np.tanh(cur_pcm / 0.88)
                 if pcm_accum is None:
                     pcm_accum = cur_pcm
                 else:
                     prop_ov = max(1, int(round(float(ov_px) / native_fps * float(sr))))
                     ov_s = min(prop_ov, cur_pcm.shape[0] // 3, pcm_accum.shape[0] // 3)
                     if ov_s >= 32:
-                        fade_t = np.linspace(0.0, 0.5 * np.pi, ov_s, dtype=np.float32)[:, None]
+                        fade_t = np.linspace(0.0, 0.5 * np.pi, ov_s, dtype=np.float32)[:, None] if cur_pcm.ndim == 2 else np.linspace(0.0, 0.5 * np.pi, ov_s, dtype=np.float32)
                         w_in = np.sin(fade_t)
                         w_out = np.cos(fade_t)
                         cross = pcm_accum[-ov_s:] * w_out + cur_pcm[:ov_s] * w_in
@@ -643,7 +1341,10 @@ def _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav_path: Path, au
                     else:
                         pcm_accum = np.concatenate([pcm_accum, cur_pcm[ov_s:]], axis=0)
             w_np = pcm_accum
+        if w_np is None and audio_latent is not None:
+            (w_np, sr) = _decode_single_audio_chunk_safe(audio_vae, audio_latent, default_sr=sr)
         if w_np is None or w_np.size == 0:
+            print('[EZ-VAULT-AUDIO] ⚠️ Audio-VAE returnerade tom vågform — kontrollera att minimax_h3_audio_vae_fp32.safetensors är vald i EZ [05].')
             return False
         if target_dur_sec > 0.1:
             tgt_total_samples = max(64, int(round(target_dur_sec * float(sr))))
@@ -652,7 +1353,13 @@ def _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav_path: Path, au
         w_np = np.nan_to_num(w_np, nan=0.0, posinf=0.0, neginf=0.0)
         eff_aud_mode = str(audio_soundtrack_mode or '').strip() or 'sfx_only'
         w_np = _suppress_vocal_formant_chatter_in_sfx(w_np, sr, eff_aud_mode)
+        rms_val = float(np.sqrt(np.mean(w_np.astype(np.float32) ** 2)) + 1e-09)
         peak = float(np.max(np.abs(w_np)))
+        if 1e-05 < rms_val < 0.065 and peak > 1e-05:
+            boost_g = min(10.0, 0.125 / rms_val, 0.85 / peak)
+            if boost_g > 1.05:
+                w_np = w_np * boost_g
+                peak = float(np.max(np.abs(w_np)))
         if peak > 0.95:
             w_np = w_np * (0.95 / peak)
         pcm16 = np.clip(w_np * 32767.0, -32768, 32767).astype(np.int16)
@@ -663,16 +1370,190 @@ def _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav_path: Path, au
             wf.setframerate(sr)
             wf.writeframes(pcm16.tobytes())
         return temp_wav_path.exists() and temp_wav_path.stat().st_size > 128
+    except Exception as aud_exc:
+        print(f'[EZ-VAULT-AUDIO] ⚠️ Fel vid avkodning av MiniMax H3 ljud-latent: {aud_exc}')
+        return False
+
+def _escape_ffmetadata_val(raw_val: str) -> str:
+    s = str(raw_val or '')
+    s = s.replace('\\', '\\\\').replace('=', '\\=').replace(';', '\\;').replace('#', '\\#')
+    return s.replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\\\n')
+
+def _build_compact_container_comment_json(metadata_payload: dict, max_chars: int = 3500) -> str:
+    if not isinstance(metadata_payload, dict) or not metadata_payload:
+        return 'EZ Cinematrix Studio v2.6'
+    raw_json = json.dumps(metadata_payload, ensure_ascii=False)
+    if len(raw_json) <= int(max_chars):
+        return raw_json
+    compact = {
+        'generator': metadata_payload.get('generator', 'EZ Cinematrix Studio v2.6'),
+        'timestamp': metadata_payload.get('timestamp', ''),
+        'video_filename': metadata_payload.get('video_filename', ''),
+        'resolution': metadata_payload.get('resolution', ''),
+        'frames': metadata_payload.get('frames', 0),
+        'final_fps': metadata_payload.get('final_fps', 24.0),
+        'active_video_unet': metadata_payload.get('active_video_unet', ''),
+        'active_video_loras': metadata_payload.get('active_video_loras', []),
+        'video_sampler_seed': metadata_payload.get('video_sampler_seed', 0),
+        'sidecar': f"{Path(str(metadata_payload.get('video_filename', 'video'))).stem}.metadata.json",
+    }
+    out_s = json.dumps(compact, ensure_ascii=False)
+    return out_s[:int(max_chars)] if len(out_s) > int(max_chars) else out_s
+
+def _write_ffmetadata_file(meta_path, output_stem: str, metadata_payload) -> bool:
+    try:
+        mp_obj = Path(meta_path)
+        if isinstance(metadata_payload, dict):
+            desc_str = str(
+                metadata_payload.get('h3_video_timeline_prompt')
+                or metadata_payload.get('krea2_image_prompt')
+                or 'EZ Cinematrix Studio v2.6'
+            )[:1024]
+            comment_str = json.dumps(metadata_payload, ensure_ascii=False) if metadata_payload else 'EZ Cinematrix Studio v2.6'
+        else:
+            desc_str = 'EZ Cinematrix Studio v2.6'
+            comment_str = str(metadata_payload or 'EZ Cinematrix Studio v2.6')
+        lines = [
+            ';FFMETADATA1',
+            f'title={_escape_ffmetadata_val(output_stem)}',
+            'artist=Nordic Quantum Labs // EZ Cinematrix Studio v2.6',
+            f'description={_escape_ffmetadata_val(desc_str)}',
+            f'comment={_escape_ffmetadata_val(comment_str)}',
+            '',
+        ]
+        mp_obj.write_text('\n'.join(lines), encoding='utf-8')
+        return mp_obj.exists() and mp_obj.stat().st_size > 12
     except Exception:
         return False
 
-def _encode_video_with_pyav(frames_bhwc: torch.Tensor, fps: float, output_path: Path, codec: str, quality: int, audio_wav_path: Path=None, audio_codec: str='Auto', save_metadata: bool=True, metadata_payload: dict=None) -> bool:
-    if not isinstance(frames_bhwc, torch.Tensor) or frames_bhwc.shape[0] == 0:
+def _wav_has_audible_signal(wav_path: Path, min_peak: float = 1e-4) -> bool:
+    if wav_path is None or not wav_path.exists() or wav_path.stat().st_size < 256:
+        return False
+    try:
+        with wave.open(str(wav_path), 'rb') as wf:
+            n_f = wf.getnframes()
+            if n_f < 32:
+                return False
+            raw = wf.readframes(min(n_f, 48000 * 15))
+        if not raw:
+            return False
+        arr = np.frombuffer(raw, dtype=np.int16)
+        if arr.size == 0:
+            return False
+        peak = float(np.max(np.abs(arr))) / 32768.0
+        return peak >= float(min_peak)
+    except Exception:
+        return wav_path.stat().st_size > 4096
+
+def _prepare_external_audio_wav_pyav(source_path: Path, out_wav: Path, start_offset_sec: float, target_dur_sec: float, fade_out_sec: float = 1.2, target_sr: int = 48000) -> bool:
+    if source_path is None or not source_path.exists():
         return False
     try:
         import av
+        in_c = av.open(str(source_path), mode='r')
+        if not in_c.streams.audio:
+            in_c.close()
+            return False
+        a_st = in_c.streams.audio[0]
+        resampler = av.AudioResampler(format='fltp', layout='stereo', rate=int(target_sr))
+        max_s = max(256, int(round(max(0.5, float(target_dur_sec)) * float(target_sr))))
+        skip_s = max(0, int(round(max(0.0, float(start_offset_sec)) * float(target_sr))))
+        chunks = []
+        collected_s = 0
+        seen_s = 0
+
+        def _drain_batch(batch_obj) -> bool:
+            nonlocal collected_s, seen_s
+            if not isinstance(batch_obj, list):
+                batch_obj = [batch_obj] if batch_obj is not None else []
+            for of in batch_obj:
+                arr = np.asarray(of.to_ndarray(), dtype=np.float32)
+                if arr.ndim == 2 and arr.shape[0] == 2:
+                    arr = arr.T
+                elif arr.ndim == 2 and arr.shape[0] == 1 and arr.shape[1] % 2 == 0:
+                    arr = arr.reshape(-1, 2)
+                elif arr.ndim == 1:
+                    arr = arr.reshape(-1, 2) if arr.size % 2 == 0 else np.stack([arr, arr], axis=-1)
+                elif arr.ndim != 2 or arr.shape[1] != 2:
+                    flat = arr.reshape(-1)
+                    pn = (flat.size // 2) * 2
+                    if pn < 2:
+                        continue
+                    arr = flat[:pn].reshape(-1, 2)
+                n_s = int(arr.shape[0])
+                if seen_s + n_s <= skip_s:
+                    seen_s += n_s
+                    continue
+                if seen_s < skip_s:
+                    arr = arr[skip_s - seen_s:]
+                    seen_s = skip_s
+                need = max_s - collected_s
+                if arr.shape[0] > need:
+                    arr = arr[:need]
+                chunks.append(np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0))
+                collected_s += int(arr.shape[0])
+                if collected_s >= max_s:
+                    return True
+            return False
+
+        for frm in in_c.decode(a_st):
+            if _drain_batch(resampler.resample(frm)):
+                break
+        if collected_s < max_s:
+            try:
+                _drain_batch(resampler.resample(None))
+            except Exception:
+                pass
+        in_c.close()
+        if not chunks or collected_s < 128:
+            return False
+        w_f = np.concatenate(chunks, axis=0)
+        fade_n = min(int(round(max(0.0, float(fade_out_sec)) * float(target_sr))), w_f.shape[0] // 3)
+        if fade_n >= 64:
+            curve = (0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32))))[:, None]
+            w_f[-fade_n:] = w_f[-fade_n:] * curve
+        pcm16 = np.clip(w_f * 32767.0, -32768.0, 32767.0).astype(np.int16)
+        out_wav.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(out_wav), 'wb') as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(int(target_sr))
+            wf.writeframes(pcm16.tobytes())
+        return out_wav.exists() and out_wav.stat().st_size > 1024
+    except Exception as exc:
+        print(f'[EZ-VAULT-AUDIO] ⚠️ PyAV-förberedelse av externt ljudspår misslyckades: {exc}')
+        return False
+
+def _verify_media_has_audio_stream(media_path: Path) -> bool:
+    if media_path is None or not media_path.exists() or media_path.stat().st_size < 512:
+        return False
+    try:
+        import av
+        c = av.open(str(media_path), mode='r')
+        has_a = bool(c.streams.audio and len(c.streams.audio) > 0)
+        c.close()
+        return has_a
+    except Exception:
+        try:
+            raw_b = media_path.read_bytes()
+            return (b'soun' in raw_b) or (b'mp4a' in raw_b) or (b'Opus' in raw_b)
+        except Exception:
+            return False
+
+def _encode_video_with_pyav(frames_bhwc, fps: float, output_path: Path, codec: str, quality: int, audio_wav_path: Path=None, audio_codec: str='Auto', save_metadata: bool=True, metadata_payload: dict=None, frame_u8_batch_iter_fn=None, total_frames: int=0, frame_h: int=0, frame_w: int=0) -> bool:
+    if callable(frame_u8_batch_iter_fn):
+        (n_frames, h, w) = (int(total_frames), int(frame_h), int(frame_w))
+    elif _vault_is_frame_container(frames_bhwc):
+        (n_frames, h, w, _) = _vault_frame_shape(frames_bhwc)
+    else:
+        return False
+    if n_frames <= 0 or h <= 0 or w <= 0:
+        return False
+    in_aud = None
+    container = None
+    try:
+        import av
         from fractions import Fraction
-        (n_frames, h, w, _) = frames_bhwc.shape
         even_w = max(16, int(w) // 2 * 2)
         even_h = max(16, int(h) // 2 * 2)
         codec_low = str(codec or 'H.264').lower()
@@ -683,8 +1564,8 @@ def _encode_video_with_pyav(frames_bhwc: torch.Tensor, fps: float, output_path: 
         if save_metadata and isinstance(metadata_payload, dict):
             try:
                 container.metadata['title'] = str(metadata_payload.get('video_filename') or output_path.stem)
-                container.metadata['artist'] = 'EZ Cinematrix Studio v2.6'
-                container.metadata['comment'] = json.dumps(metadata_payload, ensure_ascii=False)
+                container.metadata['artist'] = 'Nordic Quantum Labs // EZ Cinematrix Studio v2.6'
+                container.metadata['comment'] = _build_compact_container_comment_json(metadata_payload)
             except Exception:
                 pass
         v_stream = container.add_stream(v_codec, rate=fps_frac)
@@ -693,37 +1574,114 @@ def _encode_video_with_pyav(frames_bhwc: torch.Tensor, fps: float, output_path: 
         v_stream.pix_fmt = 'yuv420p'
         if v_codec in ('libx264', 'libx265'):
             v_stream.options = {'crf': crf_val, 'preset': 'fast'}
-        chunk_sz = 32
-        for s_idx in range(0, n_frames, chunk_sz):
-            e_idx = min(n_frames, s_idx + chunk_sz)
-            sub_t = frames_bhwc[s_idx:e_idx, :even_h, :even_w, :3]
-            batch_u8 = (sub_t * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
-            for f_arr in batch_u8:
-                vf = av.VideoFrame.from_ndarray(f_arr, format='rgb24')
-                for pkt in v_stream.encode(vf):
-                    container.mux(pkt)
-        for pkt in v_stream.encode():
-            container.mux(pkt)
         has_audio = audio_wav_path is not None and audio_wav_path.exists() and (str(audio_codec).lower() != 'mute')
+        in_a_stream = None
+        out_a_stream = None
+        aud_resampler = None
+        out_aud_rate = 48000
         if has_audio:
             try:
                 in_aud = av.open(str(audio_wav_path), mode='r')
                 if in_aud.streams.audio:
                     in_a_stream = in_aud.streams.audio[0]
-                    a_codec_name = 'aac' if str(output_path.suffix).lower() in ('.mp4', '.mov', '.mkv') else 'libopus'
-                    out_a_stream = container.add_stream(a_codec_name, rate=int(in_a_stream.rate or 44100))
-                    for a_frame in in_aud.decode(in_a_stream):
+                    ext_low = str(output_path.suffix).lower()
+                    ac_low = str(audio_codec or 'Auto').lower()
+                    if 'opus' in ac_low or ext_low == '.webm':
+                        a_codec_name = 'libopus'
+                    elif 'flac' in ac_low and ext_low == '.mkv':
+                        a_codec_name = 'flac'
+                    else:
+                        a_codec_name = 'aac'
+                    out_a_stream = container.add_stream(a_codec_name, rate=out_aud_rate)
+                    try:
+                        out_a_stream.bit_rate = 192000
+                    except Exception:
+                        pass
+                    res_fmt = 's16' if a_codec_name == 'flac' else 'fltp'
+                    aud_resampler = av.AudioResampler(format=res_fmt, layout='stereo', rate=out_aud_rate)
+            except Exception as aud_open_exc:
+                print(f'[EZ-VAULT-PYAV] ⚠️ Kunde inte initiera ljudström före muxning: {aud_open_exc}')
+                out_a_stream = None
+        if callable(frame_u8_batch_iter_fn):
+            for batch_u8 in frame_u8_batch_iter_fn():
+                if batch_u8 is None or int(batch_u8.shape[0]) == 0:
+                    continue
+                cropped_u8 = np.ascontiguousarray(batch_u8[:, :even_h, :even_w, :3], dtype=np.uint8)
+                for f_arr in cropped_u8:
+                    vf = av.VideoFrame.from_ndarray(f_arr, format='rgb24')
+                    for pkt in v_stream.encode(vf):
+                        container.mux(pkt)
+        else:
+            chunk_sz = 32
+            for s_idx in range(0, n_frames, chunk_sz):
+                e_idx = min(n_frames, s_idx + chunk_sz)
+                if isinstance(frames_bhwc, _EZVaultFrameStore):
+                    batch_u8 = frames_bhwc.read_u8_numpy(s_idx, e_idx, even_h=even_h, even_w=even_w)
+                else:
+                    sub_t = frames_bhwc[s_idx:e_idx, :even_h, :even_w, :3]
+                    batch_u8 = (sub_t * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
+                for f_arr in batch_u8:
+                    vf = av.VideoFrame.from_ndarray(f_arr, format='rgb24')
+                    for pkt in v_stream.encode(vf):
+                        container.mux(pkt)
+        for pkt in v_stream.encode():
+            container.mux(pkt)
+        if out_a_stream is not None and in_aud is not None and (in_a_stream is not None):
+            try:
+                max_aud_samples = max(1024, int(round(float(n_frames) / max(1.0, float(fps)) * float(out_aud_rate))))
+                encoded_samples = 0
+
+                def _encode_resampled_batch(r_batch) -> bool:
+                    nonlocal encoded_samples
+                    if not isinstance(r_batch, list):
+                        r_batch = [r_batch] if r_batch is not None else []
+                    for rf in r_batch:
+                        rf.pts = None
+                        for pkt in out_a_stream.encode(rf):
+                            container.mux(pkt)
+                        encoded_samples += int(getattr(rf, 'samples', 0) or 0)
+                        if encoded_samples >= max_aud_samples:
+                            return True
+                    return False
+
+                for a_frame in in_aud.decode(in_a_stream):
+                    if aud_resampler is not None:
+                        if _encode_resampled_batch(aud_resampler.resample(a_frame)):
+                            break
+                    else:
                         a_frame.pts = None
                         for pkt in out_a_stream.encode(a_frame):
                             container.mux(pkt)
-                    for pkt in out_a_stream.encode():
-                        container.mux(pkt)
+                if aud_resampler is not None and encoded_samples < max_aud_samples:
+                    try:
+                        _encode_resampled_batch(aud_resampler.resample(None))
+                    except Exception:
+                        pass
+                for pkt in out_a_stream.encode():
+                    container.mux(pkt)
+            except Exception as aud_mux_exc:
+                print(f'[EZ-VAULT-PYAV] ⚠️ Fel vid ljudkodning/muxning i PyAV: {aud_mux_exc}')
+        if in_aud is not None:
+            try:
                 in_aud.close()
             except Exception:
                 pass
+            in_aud = None
         container.close()
+        container = None
         return output_path.exists() and output_path.stat().st_size > 512
-    except Exception:
+    except Exception as pyav_err:
+        print(f'[EZ-VAULT-PYAV] ⚠️ Videokodning i PyAV avbröts: {pyav_err}')
+        if in_aud is not None:
+            try:
+                in_aud.close()
+            except Exception:
+                pass
+        if container is not None:
+            try:
+                container.close()
+            except Exception:
+                pass
         return False
 
 _FFMPEG_ENC_CACHE = {}
@@ -745,13 +1703,18 @@ def _probe_available_ffmpeg_encoders(ffmpeg_bin: str) -> set:
     _FFMPEG_ENC_CACHE[ffmpeg_bin] = avail
     return avail
 
-def _encode_video_with_ffmpeg(frames_bhwc: torch.Tensor, fps: float, output_path: Path, codec: str, container: str, bit_depth: str, quality: int, audio_wav_path: Path=None, audio_codec: str='Auto', audio_bitrate: str='192k', crop_to_audio: bool=False, save_metadata: bool=True, metadata_payload: dict=None) -> bool:
-    if not isinstance(frames_bhwc, torch.Tensor) or frames_bhwc.shape[0] == 0:
+def _encode_video_with_ffmpeg(frames_bhwc, fps: float, output_path: Path, codec: str, container: str, bit_depth: str, quality: int, audio_wav_path: Path=None, audio_codec: str='Auto', audio_bitrate: str='192k', crop_to_audio: bool=False, save_metadata: bool=True, metadata_payload: dict=None, frame_u8_batch_iter_fn=None, total_frames: int=0, frame_h: int=0, frame_w: int=0) -> bool:
+    if callable(frame_u8_batch_iter_fn):
+        (n_frames, h, w) = (int(total_frames), int(frame_h), int(frame_w))
+    elif _vault_is_frame_container(frames_bhwc):
+        (n_frames, h, w, _) = _vault_frame_shape(frames_bhwc)
+    else:
+        return False
+    if n_frames <= 0 or h <= 0 or w <= 0:
         return False
     ffmpeg_bin = _resolve_ffmpeg_binary()
     if not ffmpeg_bin:
-        return _encode_video_with_pyav(frames_bhwc, fps, output_path, codec, quality, audio_wav_path, audio_codec, save_metadata=save_metadata, metadata_payload=metadata_payload)
-    (n_frames, h, w, _) = frames_bhwc.shape
+        return _encode_video_with_pyav(frames_bhwc, fps, output_path, codec, quality, audio_wav_path, audio_codec, save_metadata=save_metadata, metadata_payload=metadata_payload, frame_u8_batch_iter_fn=frame_u8_batch_iter_fn, total_frames=n_frames, frame_h=h, frame_w=w)
     even_w = max(16, int(w) // 2 * 2)
     even_h = max(16, int(h) // 2 * 2)
     codec_low = str(codec or 'H.264').lower()
@@ -773,7 +1736,7 @@ def _encode_video_with_ffmpeg(frames_bhwc: torch.Tensor, fps: float, output_path
     has_vt = bool(hasattr(torch.backends, 'mps') and torch.backends.mps.is_available())
     encoder_profiles = []
     if 'h.265' in codec_low or 'hevc' in codec_low:
-        if has_nv and 'hevc_nvenc' in avail_enc and pix_fmt == 'yuv420p':
+        if has_nv and 'hevc_nvenc' in avail_enc and pix_fmt == 'yuv420p' and max(even_w, even_h) <= 8192:
             encoder_profiles.append(['-c:v', 'hevc_nvenc', '-rc', 'vbr', '-cq', crf_val, '-preset', 'p5', '-tune', 'hq', '-pix_fmt', pix_fmt, '-tag:v', 'hvc1'])
         elif has_amf and 'hevc_amf' in avail_enc and pix_fmt == 'yuv420p':
             encoder_profiles.append(['-c:v', 'hevc_amf', '-rc', 'cqp', '-qp_i', crf_val, '-qp_p', crf_val, '-pix_fmt', pix_fmt, '-tag:v', 'hvc1'])
@@ -781,7 +1744,7 @@ def _encode_video_with_ffmpeg(frames_bhwc: torch.Tensor, fps: float, output_path
             encoder_profiles.append(['-c:v', 'hevc_videotoolbox', '-q:v', str(max(35, 100 - int(quality) * 2)), '-pix_fmt', pix_fmt, '-tag:v', 'hvc1'])
         encoder_profiles.append(['-c:v', 'libx265', '-crf', crf_val, '-preset', 'fast', '-threads', cpu_thr, '-pix_fmt', pix_fmt, '-tag:v', 'hvc1'])
     elif 'av1' in codec_low:
-        if has_nv and 'av1_nvenc' in avail_enc and pix_fmt == 'yuv420p':
+        if has_nv and 'av1_nvenc' in avail_enc and pix_fmt == 'yuv420p' and max(even_w, even_h) <= 8192:
             encoder_profiles.append(['-c:v', 'av1_nvenc', '-rc', 'vbr', '-cq', crf_val, '-preset', 'p5', '-pix_fmt', pix_fmt])
         encoder_profiles.append(['-c:v', 'libsvtav1', '-crf', crf_val, '-preset', '8', '-pix_fmt', pix_fmt])
     elif 'vp9' in codec_low:
@@ -789,7 +1752,7 @@ def _encode_video_with_ffmpeg(frames_bhwc: torch.Tensor, fps: float, output_path
     elif 'prores' in codec_low:
         encoder_profiles.append(['-c:v', 'prores_ks', '-profile:v', '2', '-threads', cpu_thr, '-pix_fmt', 'yuv422p10le'])
     else:
-        if has_nv and 'h264_nvenc' in avail_enc and pix_fmt == 'yuv420p':
+        if has_nv and 'h264_nvenc' in avail_enc and pix_fmt == 'yuv420p' and max(even_w, even_h) <= 4096:
             encoder_profiles.append(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', crf_val, '-preset', 'p5', '-tune', 'hq', '-bf', '2', '-g', '48', '-pix_fmt', pix_fmt])
         elif has_amf and 'h264_amf' in avail_enc and pix_fmt == 'yuv420p':
             encoder_profiles.append(['-c:v', 'h264_amf', '-rc', 'cqp', '-qp_i', crf_val, '-qp_p', crf_val, '-pix_fmt', pix_fmt])
@@ -797,160 +1760,244 @@ def _encode_video_with_ffmpeg(frames_bhwc: torch.Tensor, fps: float, output_path
             encoder_profiles.append(['-c:v', 'h264_videotoolbox', '-q:v', str(max(35, 100 - int(quality) * 2)), '-pix_fmt', pix_fmt])
         encoder_profiles.append(['-c:v', 'libx264', '-crf', crf_val, '-preset', 'fast', '-profile:v', 'high', '-bf', '2', '-g', '48', '-threads', cpu_thr, '-pix_fmt', pix_fmt])
     has_audio = audio_wav_path is not None and audio_wav_path.exists() and (str(audio_codec).lower() != 'mute')
-    for v_args in encoder_profiles:
-        cmd = [ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-vcodec', 'rawvideo', '-s', f'{w}x{h}', '-pix_fmt', 'rgb24', '-r', f'{max(1.0, float(fps)):.4f}', '-i', '-']
-        if has_audio:
-            cmd.extend(['-i', str(audio_wav_path)])
-        if even_w != w or even_h != h:
-            cmd.extend(['-vf', f'scale={even_w}:{even_h}:flags=lanczos'])
-        cmd.extend(v_args)
-        if has_audio:
-            vid_dur_s = float(n_frames) / max(1.0, float(fps))
-            cmd.extend(['-af', f'aresample=async=1:first_pts=0,apad=whole_dur={vid_dur_s:.3f}', '-t', f'{vid_dur_s:.3f}'])
-            ac_low = str(audio_codec or 'Auto').lower()
-            ab_str = str(audio_bitrate or '192k')
-            if 'opus' in ac_low or (ac_low == 'auto' and cont_low == 'webm'):
-                cmd.extend(['-c:a', 'libopus', '-b:a', ab_str])
-            elif 'flac' in ac_low:
-                cmd.extend(['-c:a', 'flac'])
-            elif 'wav' in ac_low or 'pcm' in ac_low:
-                cmd.extend(['-c:a', 'pcm_s16le'])
+    ffmeta_tmp = output_path.parent / f'.ez_ffmeta_{output_path.stem}_{os.getpid()}.txt'
+    fferr_tmp = output_path.parent / f'.ez_fferr_{output_path.stem}_{os.getpid()}.log'
+    has_ffmeta_file = False
+    if save_metadata:
+        has_ffmeta_file = _write_ffmetadata_file(ffmeta_tmp, output_path.stem, metadata_payload if isinstance(metadata_payload, dict) else {})
+    wait_timeout_s = max(240, int(n_frames // 12) + 240)
+    try:
+        for v_args in encoder_profiles:
+            cmd = [ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-vcodec', 'rawvideo', '-s', f'{w}x{h}', '-pix_fmt', 'rgb24', '-r', f'{max(1.0, float(fps)):.4f}', '-i', '-']
+            if has_audio:
+                cmd.extend(['-i', str(audio_wav_path)])
+            if save_metadata and has_ffmeta_file:
+                cmd.extend(['-f', 'ffmetadata', '-i', str(ffmeta_tmp)])
+            cmd.extend(['-map', '0:v:0'])
+            if has_audio:
+                cmd.extend(['-map', '1:a:0'])
+            if even_w != w or even_h != h:
+                cmd.extend(['-vf', f'scale={even_w}:{even_h}:flags=lanczos'])
+            cmd.extend(v_args)
+            if has_audio:
+                vid_dur_s = float(n_frames) / max(1.0, float(fps))
+                cmd.extend(['-af', f'aresample=async=1:first_pts=0,apad=whole_dur={vid_dur_s:.4f},atrim=0:{vid_dur_s:.4f}'])
+                ac_low = str(audio_codec or 'Auto').lower()
+                ab_str = str(audio_bitrate or '192k')
+                if 'opus' in ac_low or (ac_low == 'auto' and cont_low == 'webm'):
+                    cmd.extend(['-c:a', 'libopus', '-b:a', ab_str])
+                elif 'flac' in ac_low:
+                    cmd.extend(['-c:a', 'flac'])
+                elif 'wav' in ac_low or 'pcm' in ac_low:
+                    cmd.extend(['-c:a', 'pcm_s16le'])
+                else:
+                    cmd.extend(['-c:a', 'aac', '-b:a', ab_str])
+                if crop_to_audio:
+                    cmd.append('-shortest')
+            if save_metadata:
+                if has_ffmeta_file:
+                    meta_in_idx = '2' if has_audio else '1'
+                    cmd.extend(['-map_metadata', meta_in_idx])
+                else:
+                    cmd.extend(['-metadata', f'title={output_path.stem}', '-metadata', 'artist=Nordic Quantum Labs // EZ Cinematrix Studio v2.6'])
             else:
-                cmd.extend(['-c:a', 'aac', '-b:a', ab_str])
-            if crop_to_audio:
-                cmd.append('-shortest')
-        if save_metadata:
-            if isinstance(metadata_payload, dict) and metadata_payload:
-                meta_json_str = json.dumps(metadata_payload, ensure_ascii=False)
-                desc_str = str(metadata_payload.get('h3_video_timeline_prompt') or metadata_payload.get('krea2_image_prompt') or 'EZ Cinematrix Studio v2.6')[:1024]
-                cmd.extend([
-                    '-metadata', f'title={output_path.stem}',
-                    '-metadata', 'artist=EZ Cinematrix Studio v2.6',
-                    '-metadata', f'description={desc_str}',
-                    '-metadata', f'comment={meta_json_str}',
-                ])
-            else:
-                cmd.extend(['-metadata', 'comment=EZ Cinematrix Studio v2.6'])
-        else:
-            cmd.extend(['-map_metadata', '-1'])
-        if cont_low in ('mp4', 'mov'):
-            cmd.extend(['-movflags', '+faststart'])
-        cmd.append(str(output_path))
-        proc = None
-        try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, bufsize=16 * 1024 * 1024)
-            chunk_sz = 32
-            for s_idx in range(0, n_frames, chunk_sz):
-                if proc.poll() is not None:
-                    break
-                e_idx = min(n_frames, s_idx + chunk_sz)
-                batch_u8 = (frames_bhwc[s_idx:e_idx] * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
-                proc.stdin.write(memoryview(batch_u8))
+                cmd.extend(['-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact'])
+            if cont_low in ('mp4', 'mov'):
+                cmd.extend(['-movflags', '+faststart'])
+            cmd.append(str(output_path))
+            proc = None
+            err_fh = None
             try:
-                proc.stdin.close()
-            except Exception:
-                pass
-            proc.wait(timeout=180)
-            if proc.returncode == 0 and output_path.exists() and (output_path.stat().st_size > 512):
-                return True
-        except Exception:
-            if proc is not None:
+                err_fh = open(str(fferr_tmp), 'wb')
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_fh, bufsize=16 * 1024 * 1024)
+                if callable(frame_u8_batch_iter_fn):
+                    for batch_u8 in frame_u8_batch_iter_fn():
+                        if proc.poll() is not None:
+                            break
+                        if batch_u8 is None or int(batch_u8.shape[0]) == 0:
+                            continue
+                        contig_u8 = np.ascontiguousarray(batch_u8[:, :h, :w, :3], dtype=np.uint8)
+                        try:
+                            proc.stdin.write(memoryview(contig_u8))
+                        except (BrokenPipeError, OSError):
+                            break
+                else:
+                    chunk_sz = 32
+                    for s_idx in range(0, n_frames, chunk_sz):
+                        if proc.poll() is not None:
+                            break
+                        e_idx = min(n_frames, s_idx + chunk_sz)
+                        if isinstance(frames_bhwc, _EZVaultFrameStore):
+                            batch_u8 = frames_bhwc.read_u8_numpy(s_idx, e_idx, even_h=h, even_w=w)
+                        else:
+                            batch_u8 = (frames_bhwc[s_idx:e_idx, :h, :w, :3] * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
+                        try:
+                            proc.stdin.write(memoryview(batch_u8))
+                        except (BrokenPipeError, OSError):
+                            break
                 try:
-                    proc.kill()
+                    proc.stdin.close()
                 except Exception:
                     pass
-            if output_path.exists() and output_path.stat().st_size > 4096:
-                return True
-    return _encode_video_with_pyav(frames_bhwc, fps, output_path, codec, quality, audio_wav_path, audio_codec, save_metadata=save_metadata, metadata_payload=metadata_payload)
+                proc.wait(timeout=wait_timeout_s)
+                if err_fh is not None:
+                    err_fh.close()
+                    err_fh = None
+                if proc.returncode == 0 and output_path.exists() and (output_path.stat().st_size > 512):
+                    return True
+                err_msg = fferr_tmp.read_text(encoding='utf-8', errors='replace').strip() if fferr_tmp.exists() else ''
+                enc_lbl = v_args[1] if len(v_args) > 1 else 'ffmpeg'
+                if output_path.exists() and output_path.stat().st_size > 4096 and ((not has_audio) or _verify_media_has_audio_stream(output_path)):
+                    return True
+                if err_msg:
+                    print(f'[EZ-VAULT-FFMPEG] ⚠️ {enc_lbl} returnerade kod {proc.returncode}: {err_msg[:280]}')
+            except Exception as ff_exc:
+                if err_fh is not None:
+                    try:
+                        err_fh.close()
+                    except Exception:
+                        pass
+                if proc is not None:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                enc_lbl = v_args[1] if len(v_args) > 1 else 'ffmpeg'
+                print(f'[EZ-VAULT-FFMPEG] ⚠️ {enc_lbl} processfel: {ff_exc}')
+                if output_path.exists() and output_path.stat().st_size > 4096 and ((not has_audio) or _verify_media_has_audio_stream(output_path)):
+                    return True
+    finally:
+        for tmp_f in (ffmeta_tmp, fferr_tmp):
+            if tmp_f.exists():
+                try:
+                    tmp_f.unlink()
+                except Exception:
+                    pass
+    return _encode_video_with_pyav(frames_bhwc, fps, output_path, codec, quality, audio_wav_path, audio_codec, save_metadata=save_metadata, metadata_payload=metadata_payload, frame_u8_batch_iter_fn=frame_u8_batch_iter_fn, total_frames=n_frames, frame_h=h, frame_w=w)
 
-def _apply_real_upscale_model(frames_bhwc: torch.Tensor, upscale_model_name: str, tile_sz: int=512, target_scale_cap: int=2, batch_step: int=8) -> torch.Tensor:
-    if not upscale_model_name or str(upscale_model_name) == 'None' or frames_bhwc.shape[0] == 0:
-        return frames_bhwc
+
+def _load_vault_spandrel_upscaler(upscale_model_name: str, auto_download: bool = True) -> tuple:
+    if not upscale_model_name or str(upscale_model_name) == 'None':
+        return (None, None, None, 1, '')
+    m_name = str(upscale_model_name)
+    m_low = m_name.lower()
+    m_path = folder_paths.get_full_path('upscale_models', m_name)
+    if not m_path and auto_download:
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            resolved_m = ensure_hardware_optimal_asset_local(m_name, folder_category='upscale_models', expected_modality='VIDEO', allow_explicit_gguf=False)
+            m_path = folder_paths.get_full_path('upscale_models', resolved_m) or folder_paths.get_full_path('upscale_models', m_name)
+        except Exception:
+            m_path = None
+    if not m_path:
+        return (None, None, None, 1, m_name)
+    sd = comfy.utils.load_torch_file(m_path, safe_load=True)
     try:
-        m_name = str(upscale_model_name)
-        m_low = m_name.lower()
-        m_path = folder_paths.get_full_path('upscale_models', m_name)
-        if not m_path:
+        from spandrel import ModelLoader
+        up_model = ModelLoader().load_from_state_dict(sd).eval()
+    except Exception:
+        from comfy_extras.chainner_models import model_loading
+        up_model = model_loading.load_state_dict(sd).eval()
+    dev = comfy.model_management.get_torch_device()
+    model_dt = torch.float16 if dev.type == 'cuda' else torch.float32
+    try:
+        up_model = up_model.to(device=dev, dtype=model_dt)
+    except Exception:
+        model_dt = torch.float32
+        up_model = up_model.to(device=dev)
+    raw_scale = int(getattr(up_model, 'scale', 0) or (1 if '1x' in m_low else 4 if '4x' in m_low else 8 if '8x' in m_low else 2))
+    return (up_model, dev, model_dt, max(1, raw_scale), m_name)
+
+
+def _upscale_spandrel_microbatch(sub_bhwc: torch.Tensor, up_model, dev, model_dt, scale_f: float, target_h: int, target_w: int, eff_tile: int, is_inplace_1x: bool = False, blend_1x: float = 0.11) -> torch.Tensor:
+    (_, h, w, _) = sub_bhwc.shape
+    in_bchw = sub_bhwc[:, :, :, :3].movedim(-1, 1).contiguous()
+    up_bchw = comfy.utils.tiled_scale(
+        in_bchw,
+        lambda a: up_model(a.to(device=dev, dtype=model_dt)).float(),
+        tile_x=eff_tile,
+        tile_y=eff_tile,
+        overlap=16,
+        upscale_amount=scale_f,
+        output_device=dev,
+        pbar=None,
+    )
+    if is_inplace_1x and up_bchw.shape[-2:] == (h, w):
+        base_dev = in_bchw.to(device=up_bchw.device, dtype=up_bchw.dtype)
+        delta_1x = torch.clamp(up_bchw - base_dev, -0.032, 0.032) * float(blend_1x)
+        return torch.clamp((base_dev + delta_1x).movedim(1, -1).detach().cpu().float(), 0.0, 1.0)
+    if int(up_bchw.shape[-2]) != int(target_h) or int(up_bchw.shape[-1]) != int(target_w):
+        up_bchw = comfy.utils.common_upscale(up_bchw, int(target_w), int(target_h), 'lanczos', 'disabled')
+    return torch.clamp(up_bchw.movedim(1, -1).detach().cpu().float(), 0.0, 1.0)
+
+
+def _apply_real_upscale_model(frames_bhwc, upscale_model_name: str, tile_sz: int=512, target_scale_cap: int=2, batch_step: int=8, auto_download: bool=True):
+    if not upscale_model_name or str(upscale_model_name) == 'None' or (not _vault_is_frame_container(frames_bhwc)):
+        return frames_bhwc
+    (total_f, h, w, _c) = _vault_frame_shape(frames_bhwc)
+    if total_f <= 0:
+        return frames_bhwc
+    up_model = None
+    out_store = None
+    try:
+        (up_model, dev, model_dt, raw_scale, m_name) = _load_vault_spandrel_upscaler(upscale_model_name, auto_download=auto_download)
+        if up_model is None:
             return frames_bhwc
-        sd = comfy.utils.load_torch_file(m_path, safe_load=True)
-        try:
-            from spandrel import ModelLoader
-            up_model = ModelLoader().load_from_state_dict(sd).eval()
-        except Exception:
-            from comfy_extras.chainner_models import model_loading
-            up_model = model_loading.load_state_dict(sd).eval()
-        dev = comfy.model_management.get_torch_device()
-        model_dt = torch.float16 if dev.type == 'cuda' else torch.float32
-        try:
-            up_model = up_model.to(device=dev, dtype=model_dt)
-        except Exception:
-            model_dt = torch.float32
-            up_model = up_model.to(device=dev)
-        raw_scale = int(getattr(up_model, 'scale', 0) or (1 if '1x' in m_low else 4 if '4x' in m_low else 8 if '8x' in m_low else 2))
+        m_low = m_name.lower()
         scale_f = float(max(1, raw_scale))
-        (total_f, h, w, _c) = frames_bhwc.shape
         cap_scale = max(1, int(target_scale_cap or 2))
         target_h = int(h * cap_scale)
         target_w = int(w * cap_scale)
         blend_1x = 0.08 if 'contrast' in m_low else 0.11
         is_inplace_1x = (cap_scale == 1 and raw_scale == 1)
-        key_stride = 1
-        key_indices = list(range(0, total_f))
-        max_b = 8 if raw_scale >= 4 else 16
+        max_b = 4 if (raw_scale >= 4 and max(h, w) > 1024) else (8 if raw_scale >= 4 else 12)
         step = max(1, min(max_b, int(batch_step or max_b)))
         eff_tile = max(384, min(int(tile_sz or 768), 768 if max(h, w) <= 1024 else 512))
-        key_results = {}
+        if not is_inplace_1x:
+            out_store = _EZVaultFrameStore(total_f, target_h, target_w, 3)
         ki = 0
-        tot_up_batches = max(1, (len(key_indices) + step - 1) // step)
-        while ki < len(key_indices):
+        tot_up_batches = max(1, (total_f + step - 1) // step)
+        while ki < total_f:
             if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
                 comfy.model_management.throw_exception_if_processing_interrupted()
-            try:
-                from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
-                sh_res = enforce_cinematrix_thermal_shield(
-                    f'Vault-Upscale-{m_name}',
-                    step_idx=ki // max(1, step),
-                    total_steps=tot_up_batches,
-                    force_inter_stage_pause=(ki == 0),
-                )
-                rt_ov = sh_res.get('runtime_overrides') if isinstance(sh_res, dict) and isinstance(sh_res.get('runtime_overrides'), dict) else {}
-                if bool(rt_ov.get('is_warm', False)):
-                    if rt_ov.get('tile_size'):
-                        eff_tile = max(256, min(eff_tile, int(rt_ov['tile_size'])))
-                    if rt_ov.get('upscale_chunk_t'):
-                        step = max(1, min(step, int(rt_ov['upscale_chunk_t'])))
-            except Exception:
-                pass
-            cur_end = min(len(key_indices), ki + step)
-            batch_ids = key_indices[ki:cur_end]
+            batch_i = ki // max(1, step)
+            if batch_i == 0 or batch_i % 8 == 0:
+                try:
+                    from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+                    sh_res = enforce_cinematrix_thermal_shield(
+                        f'Vault-Upscale-{m_name}',
+                        step_idx=batch_i,
+                        total_steps=tot_up_batches,
+                        force_inter_stage_pause=(ki == 0),
+                    )
+                    rt_ov = sh_res.get('runtime_overrides') if isinstance(sh_res, dict) and isinstance(sh_res.get('runtime_overrides'), dict) else {}
+                    if bool(rt_ov.get('is_warm', False)):
+                        if rt_ov.get('tile_size'):
+                            eff_tile = max(256, min(eff_tile, int(rt_ov['tile_size'])))
+                        if rt_ov.get('upscale_chunk_t'):
+                            step = max(1, min(step, int(rt_ov['upscale_chunk_t'])))
+                except Exception:
+                    pass
+            cur_end = min(total_f, ki + step)
             try:
                 with torch.inference_mode():
-                    sub_bhwc = frames_bhwc[batch_ids, :, :, :3]
-                    in_bchw = sub_bhwc.movedim(-1, 1).contiguous()
-                    up_bchw = comfy.utils.tiled_scale(
-                        in_bchw,
-                        lambda a: up_model(a.to(device=dev, dtype=model_dt)).float(),
-                        tile_x=eff_tile,
-                        tile_y=eff_tile,
-                        overlap=16,
-                        upscale_amount=scale_f,
-                        output_device=dev,
-                        pbar=None,
+                    sub_bhwc = _vault_read_frames_float(frames_bhwc, ki, cur_end)
+                    chunk_out = _upscale_spandrel_microbatch(
+                        sub_bhwc,
+                        up_model,
+                        dev,
+                        model_dt,
+                        scale_f=scale_f,
+                        target_h=target_h,
+                        target_w=target_w,
+                        eff_tile=eff_tile,
+                        is_inplace_1x=is_inplace_1x,
+                        blend_1x=blend_1x,
                     )
-                    if is_inplace_1x and up_bchw.shape[-2:] == (h, w):
-                        base_dev = in_bchw.to(device=up_bchw.device, dtype=up_bchw.dtype)
-                        delta_1x = torch.clamp(up_bchw - base_dev, -0.032, 0.032) * blend_1x
-                        chunk_delta = delta_1x.movedim(1, -1).detach().cpu().float()
-                        for (b_pos, f_id) in enumerate(batch_ids):
-                            key_results[f_id] = chunk_delta[b_pos]
+                    if is_inplace_1x:
+                        _vault_write_frames_float(frames_bhwc, ki, chunk_out)
                     else:
-                        if int(up_bchw.shape[-2]) != target_h or int(up_bchw.shape[-1]) != target_w:
-                            up_bchw = comfy.utils.common_upscale(up_bchw, target_w, target_h, 'lanczos', 'disabled')
-                        lanczos_ref = comfy.utils.common_upscale(in_bchw, target_w, target_h, 'lanczos', 'disabled').to(device=up_bchw.device, dtype=up_bchw.dtype)
-                        up_bchw = torch.lerp(lanczos_ref, up_bchw, 0.68)
-                        chunk_out = torch.clamp(up_bchw.movedim(1, -1).detach().cpu().float(), 0.0, 1.0)
-                        for (b_pos, f_id) in enumerate(batch_ids):
-                            key_results[f_id] = chunk_out[b_pos]
+                        out_store.write_float(ki, chunk_out)
                 ki = cur_end
             except (torch.OutOfMemoryError, RuntimeError) as oom_exc:
                 if 'out of memory' in str(oom_exc).lower() and (step > 1 or eff_tile > 256):
@@ -962,19 +2009,30 @@ def _apply_real_upscale_model(frames_bhwc: torch.Tensor, upscale_model_name: str
                         eff_tile = max(256, eff_tile // 2)
                     continue
                 raise
-        up_model.to('cpu')
-        del up_model
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
         if is_inplace_1x:
-            for f_id in range(total_f):
-                if f_id in key_results:
-                    frames_bhwc[f_id, :, :, :3] = torch.clamp(frames_bhwc[f_id, :, :, :3] + key_results[f_id], 0.0, 1.0)
             return frames_bhwc
-        return torch.stack([key_results[i] for i in range(total_f)], dim=0)
+        if isinstance(frames_bhwc, torch.Tensor) and out_store._tensor is not None:
+            res_t = out_store.to_output_tensor(max_return_bytes=1_200_000_000)
+            out_store.close()
+            out_store = None
+            return res_t
+        ret_store = out_store
+        out_store = None
+        return ret_store
     except Exception as up_exc:
+        if out_store is not None:
+            out_store.close()
         print(f'[EZ-VAULT] Upscaler fallback notice ({upscale_model_name}): {up_exc}')
         return frames_bhwc
+    finally:
+        if up_model is not None:
+            try:
+                up_model.to('cpu')
+            except Exception:
+                pass
+            del up_model
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 def _blend_segment_seam_with_optical_flow(prev_frames: torch.Tensor, next_frames: torch.Tensor, overlap_px: int, dev: torch.device) -> torch.Tensor:
     if not isinstance(prev_frames, torch.Tensor) or not isinstance(next_frames, torch.Tensor):
@@ -990,20 +2048,24 @@ def _blend_segment_seam_with_optical_flow(prev_frames: torch.Tensor, next_frames
     try:
         ref_p = prev_frames[-min(4, int(prev_frames.shape[0])):, :, :, :3].float().mean(dim=0, keepdim=True)
         ref_n = next_frames[:min(4, int(next_frames.shape[0])), :, :, :3].float().mean(dim=0, keepdim=True)
+        seam_luma_gap = float((ref_p - ref_n).abs().mean().item())
+        if seam_luma_gap >= 0.145:
+            return torch.cat([prev_frames, next_rest], dim=0)
         p_mean = ref_p.mean(dim=(1, 2), keepdim=True)
         p_std = torch.clamp(ref_p.std(dim=(1, 2), keepdim=True), min=1e-04)
         n_mean = ref_n.mean(dim=(1, 2), keepdim=True)
         n_std = torch.clamp(ref_n.std(dim=(1, 2), keepdim=True), min=1e-04)
-        gain_c = torch.clamp(p_std / n_std, 0.78, 1.22)
-        f_next_matched = torch.clamp((f_next[:, :, :, :3] - n_mean) * gain_c + p_mean, 0.0, 1.0)
+        gain_c = torch.clamp(p_std / n_std, 0.90, 1.10)
+        mean_shift = torch.clamp(p_mean - n_mean, -0.045, 0.045)
+        f_next_matched = torch.clamp((f_next[:, :, :, :3] - n_mean) * gain_c + (n_mean + mean_shift), 0.0, 1.0)
         f_next = f_next.clone()
-        f_next[:, :, :, :3] = torch.lerp(f_next[:, :, :, :3], f_next_matched, 0.75)
+        f_next[:, :, :, :3] = torch.lerp(f_next[:, :, :, :3], f_next_matched, 0.55)
         if next_rest.shape[0] > 0:
-            fade_len = min(28, int(next_rest.shape[0]))
+            fade_len = min(14, int(next_rest.shape[0]))
             sub_r = next_rest[:fade_len, :, :, :3]
-            r_matched = torch.clamp((sub_r - n_mean) * gain_c + p_mean, 0.0, 1.0)
+            r_matched = torch.clamp((sub_r - n_mean) * gain_c + (n_mean + mean_shift), 0.0, 1.0)
             lin_f = torch.linspace(0.0, 1.0, steps=fade_len, device=next_rest.device, dtype=torch.float32).view(fade_len, 1, 1, 1)
-            fade_w = 0.68 * (0.5 + 0.5 * torch.cos(lin_f * math.pi))
+            fade_w = 0.42 * (0.5 + 0.5 * torch.cos(lin_f * math.pi))
             next_rest = next_rest.clone()
             next_rest[:fade_len, :, :, :3] = torch.lerp(sub_r, r_matched, fade_w)
     except Exception:
@@ -1013,7 +2075,7 @@ def _blend_segment_seam_with_optical_flow(prev_frames: torch.Tensor, next_frames
     seam_ov = torch.clamp(torch.lerp(f_prev, f_next, blend_w), 0.0, 1.0)
     return torch.cat([prev_frames[:-ov], seam_ov, next_rest], dim=0)
 
-def _resolve_rife_checkpoint_path(rife_model: str):
+def _resolve_rife_checkpoint_path(rife_model: str, auto_download: bool = True):
     if not rife_model or 'optical_flow' in str(rife_model).lower() or 'raft' in str(rife_model).lower() or str(rife_model) == 'None':
         return None
     clean_name = Path(str(rife_model)).name
@@ -1027,16 +2089,401 @@ def _resolve_rife_checkpoint_path(rife_model: str):
         base_c / 'custom_nodes' / 'ComfyUI-Frame-Interpolation' / 'ckpts' / 'rife',
         base_c / 'models' / 'rife',
     ]
-    for s_dir in search_dirs:
-        if not s_dir.exists():
-            continue
-        direct = s_dir / clean_name
-        if direct.exists():
-            return direct
-        for pth in s_dir.rglob('*.pth'):
-            if pth.name.lower() == clean_name.lower():
-                return pth
+
+    def _scan_local_rife():
+        for s_dir in search_dirs:
+            if not s_dir.exists():
+                continue
+            direct = s_dir / clean_name
+            if direct.exists():
+                return direct
+            for pth in s_dir.rglob('*.pth'):
+                if pth.name.lower() == clean_name.lower():
+                    return pth
+        return None
+
+    found_local = _scan_local_rife()
+    if found_local is not None:
+        return found_local
+    if auto_download:
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            ensure_hardware_optimal_asset_local(clean_name, folder_category='rife', expected_modality='VIDEO', allow_explicit_gguf=False)
+            return _scan_local_rife()
+        except Exception as exc:
+            print(f'[EZ-VAULT-RIFE] ⚠️ Kunde inte auto-hämta RIFE-modell "{clean_name}": {exc}')
     return None
+
+
+def _is_seedvr2_upscale_selection(upscale_model_name: str) -> bool:
+    s = str(upscale_model_name or '').strip()
+    if not s or s == 'None':
+        return False
+    low = s.lower()
+    if low.startswith(('seedvr2/', 'seedvr2\\')):
+        return True
+    try:
+        from .engine_ez_10_cinematrix_civitai_controller import _find_local_asset_full_path, strip_display_badge_from_asset_name
+        clean_s = strip_display_badge_from_asset_name(s)
+        (_, full_p) = _find_local_asset_full_path(clean_s, 'upscale_models')
+        if full_p and str(full_p).lower().endswith(('.safetensors', '.sft')):
+            hdr = _inspect_seedvr2_safetensors_header(full_p)
+            if hdr.get('role') == 'seedvr2_dit':
+                return True
+            if hdr.get('role') == 'spandrel':
+                return False
+    except Exception:
+        pass
+    return 'seedvr2' in low
+
+
+def _extract_comfy_node_accepted_inputs(node_cls) -> dict:
+    accepted = {}
+    try:
+        if hasattr(node_cls, 'INPUT_TYPES') and callable(node_cls.INPUT_TYPES):
+            it = node_cls.INPUT_TYPES()
+            if isinstance(it, dict):
+                for sec in ('required', 'optional'):
+                    sub = it.get(sec)
+                    if isinstance(sub, dict):
+                        for (k, v) in sub.items():
+                            accepted[k] = v
+    except Exception:
+        pass
+    if not accepted and hasattr(node_cls, 'define_schema') and callable(node_cls.define_schema):
+        try:
+            schema = node_cls.define_schema()
+            for inp in (getattr(schema, 'inputs', None) or []):
+                inp_id = getattr(inp, 'id', None)
+                if inp_id:
+                    opts = getattr(inp, 'options', None)
+                    accepted[str(inp_id)] = (list(opts),) if isinstance(opts, (list, tuple)) else ('ANY',)
+        except Exception:
+            pass
+    if not accepted:
+        import inspect
+        fn = getattr(node_cls, 'execute', None) or getattr(node_cls, getattr(node_cls, 'FUNCTION', ''), None)
+        if callable(fn):
+            try:
+                sig = inspect.signature(fn)
+                for p_name in sig.parameters:
+                    if p_name not in ('self', 'cls'):
+                        accepted[p_name] = ('ANY',)
+            except Exception:
+                pass
+    return accepted
+
+
+def _coerce_combo_option_if_needed(spec_tuple, desired_val):
+    if not isinstance(spec_tuple, (list, tuple)) or len(spec_tuple) == 0:
+        return desired_val
+    choices = spec_tuple[0]
+    if not isinstance(choices, (list, tuple)) or not choices or isinstance(desired_val, torch.Tensor):
+        return desired_val
+    if desired_val in choices:
+        return desired_val
+    des_s = str(desired_val)
+    des_base = os.path.basename(des_s).lower()
+    for ch in choices:
+        ch_s = str(ch)
+        if ch_s.lower() == des_s.lower() or os.path.basename(ch_s).lower() == des_base:
+            return ch
+    if des_base in ('ema_vae_fp16.safetensors', 'seedvr2_ema_vae_fp16.safetensors'):
+        for ch in choices:
+            if os.path.basename(str(ch)).lower() in ('ema_vae_fp16.safetensors', 'seedvr2_ema_vae_fp16.safetensors'):
+                return ch
+    if des_s.lower().startswith('cuda'):
+        for ch in choices:
+            if str(ch).lower().startswith('cuda'):
+                return ch
+    return desired_val
+
+
+def _invoke_comfy_node_cls(node_cls, **kwargs):
+    accepted = _extract_comfy_node_accepted_inputs(node_cls)
+    call_kw = {}
+    if accepted:
+        for (k, v) in kwargs.items():
+            if k in accepted:
+                call_kw[k] = _coerce_combo_option_if_needed(accepted[k], v)
+    else:
+        call_kw = dict(kwargs)
+    if hasattr(node_cls, 'execute') and callable(node_cls.execute) and (not hasattr(node_cls, 'FUNCTION') or getattr(node_cls, 'FUNCTION') == 'execute'):
+        res = node_cls.execute(**call_kw)
+    else:
+        inst = node_cls()
+        fn_name = str(getattr(inst, 'FUNCTION', 'execute'))
+        res = getattr(inst, fn_name)(**call_kw)
+    if hasattr(res, 'args') and isinstance(getattr(res, 'args'), (tuple, list)) and len(res.args) > 0:
+        return res.args[0]
+    if isinstance(res, dict) and 'result' in res and isinstance(res['result'], (tuple, list)) and len(res['result']) > 0:
+        return res['result'][0]
+    if isinstance(res, (tuple, list)) and len(res) > 0:
+        return res[0]
+    return res
+
+
+def _load_seedvr2_custom_node_classes() -> dict:
+    try:
+        import nodes as comfy_nodes
+        mappings = getattr(comfy_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
+    except Exception:
+        mappings = {}
+    out = {
+        'dit_loader': mappings.get('SeedVR2LoadDiTModel'),
+        'vae_loader': mappings.get('SeedVR2LoadVAEModel'),
+        'upscaler': mappings.get('SeedVR2VideoUpscaler'),
+        'legacy_single': mappings.get('SeedVR2'),
+    }
+    return out
+
+
+def _apply_seedvr2_temporal_upscaler(
+    frames_bhwc,
+    upscale_model_name: str,
+    seedvr2_resolution: int = 1080,
+    seedvr2_batch_size: int = 9,
+    seedvr2_color_correction: str = 'wavelet',
+    seedvr2_blocks_to_swap: int = -1,
+    hard_cut_pair_indices: set = None,
+    tier_profile: dict = None,
+    seed_val: int = 42,
+    auto_download: bool = True,
+) -> tuple:
+    if not _vault_is_frame_container(frames_bhwc):
+        return (frames_bhwc, {})
+    (total_f, _in_h, _in_w, _in_c) = _vault_frame_shape(frames_bhwc)
+    if total_f == 0:
+        return (frames_bhwc, {})
+    from .engine_ez_10_cinematrix_civitai_controller import (
+        _ensure_seedvr2_and_rife_folder_paths,
+        _find_local_asset_full_path,
+        ensure_hardware_optimal_asset_local,
+        is_gguf_asset_filename,
+        resolve_hardware_optimal_seedvr2_filename,
+        strip_display_badge_from_asset_name,
+    )
+    _ensure_seedvr2_and_rife_folder_paths()
+    prof = dict(tier_profile) if isinstance(tier_profile, dict) else {}
+    vram_gb = float(prof.get('vram_gb', 0.0) or 0.0)
+    if vram_gb <= 0.0 and torch.cuda.is_available():
+        try:
+            vram_gb = float(torch.cuda.get_device_properties(0).total_memory) / (1024.0 ** 3)
+        except Exception:
+            vram_gb = 16.0
+    if vram_gb <= 0.0:
+        vram_gb = 16.0
+    raw_clean = strip_display_badge_from_asset_name(str(upscale_model_name or ''))
+    explicit_gguf_selected = is_gguf_asset_filename(raw_clean) or ('[explicit gguf]' in str(upscale_model_name or '').lower())
+    dit_filename = resolve_hardware_optimal_seedvr2_filename(
+        upscale_model_name,
+        vram_gb=vram_gb,
+        allow_explicit_gguf=explicit_gguf_selected,
+    )
+    if auto_download:
+        dit_filename = os.path.basename(
+            ensure_hardware_optimal_asset_local(
+                f'SEEDVR2/{dit_filename}',
+                folder_category='SEEDVR2',
+                expected_modality='VIDEO',
+                vram_gb=vram_gb,
+                allow_explicit_gguf=explicit_gguf_selected,
+            )
+        )
+    (dit_rel, dit_full_p) = _find_local_asset_full_path(dit_filename, 'SEEDVR2')
+    (vae_rel, vae_full_p) = _find_local_seedvr2_vae_header_first()
+    if not dit_full_p:
+        raise FileNotFoundError(
+            f'[EZ-VAULT-SEEDVR2] SeedVR2 DiT-modellen "{dit_filename}" saknas i ComfyUI/models/SEEDVR2/. Ladda ner den i EZ [10] eller aktivera auto_download_missing_models.'
+        )
+    if not vae_full_p:
+        raise FileNotFoundError(
+            '[EZ-VAULT-SEEDVR2] SeedVR2 3D-VAE ("ema_vae_fp16.safetensors") saknas i ComfyUI/models/SEEDVR2/. Ladda ner via EZ [10] eller aktivera auto_download_missing_models.'
+        )
+    cls_bundle = _load_seedvr2_custom_node_classes()
+    has_modular_v25 = bool(cls_bundle['dit_loader'] and cls_bundle['vae_loader'] and cls_bundle['upscaler'])
+    has_legacy_node = bool(cls_bundle['legacy_single'])
+    if (not has_modular_v25) and (not has_legacy_node):
+        raise RuntimeError(
+            '[EZ-VAULT-SEEDVR2] Custom node "ComfyUI-SeedVR2_VideoUpscaler" (numz) är inte installerad i ComfyUI/custom_nodes/. '
+            'Installera "https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler" för äkta 1-stegs SeedVR2 videouppskalning (ingen syntetisk fallback körs).'
+        )
+    if hasattr(comfy.model_management, 'unload_all_models'):
+        comfy.model_management.unload_all_models()
+    if hasattr(comfy.model_management, 'soft_empty_cache'):
+        comfy.model_management.soft_empty_cache()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    eff_res = max(480, min(2160, (int(seedvr2_resolution or 1080) // 16) * 16))
+    raw_bs = max(5, int(seedvr2_batch_size or 9))
+    eff_batch = max(5, ((raw_bs - 1) // 4) * 4 + 1)
+    if vram_gb <= 16.5:
+        eff_batch = min(eff_batch, 9)
+    dit_hdr = _inspect_seedvr2_safetensors_header(dit_full_p)
+    hdr_tier = dit_hdr.get('param_tier', 'unknown')
+    hdr_prec = dit_hdr.get('precision', 'unknown')
+    if hdr_tier in ('3b', '7b'):
+        is_7b_model = (hdr_tier == '7b')
+    else:
+        is_7b_model = '7b' in dit_filename.lower()
+    if hdr_prec != 'unknown':
+        is_fp16_dit = hdr_prec in ('fp16', 'bf16', 'fp32')
+    else:
+        is_fp16_dit = ('fp16' in dit_filename.lower() or 'bf16' in dit_filename.lower()) and ('fp8' not in dit_filename.lower())
+    if int(seedvr2_blocks_to_swap) >= 0:
+        eff_swap = max(0, min(36, int(seedvr2_blocks_to_swap)))
+    else:
+        if vram_gb < 18.0:
+            eff_swap = 24 if (is_7b_model and is_fp16_dit) else (20 if is_7b_model else (14 if is_fp16_dit else 0))
+        elif vram_gb < 28.0:
+            eff_swap = 16 if (is_7b_model and is_fp16_dit) else 0
+        else:
+            eff_swap = 0
+    eff_tile = 512 if (vram_gb < 14.5 or str(prof.get('thermal_protection_mode', '')) == 'cool_quiet_safe') else 768
+    try:
+        from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+        sh_s = enforce_cinematrix_thermal_shield('Vault-SeedVR2-Init', tier_profile=prof, force_inter_stage_pause=True)
+        rt_s = sh_s.get('runtime_overrides') if isinstance(sh_s, dict) and isinstance(sh_s.get('runtime_overrides'), dict) else {}
+        if bool(rt_s.get('is_warm', False)):
+            eff_batch = 5
+            eff_tile = 512
+    except Exception:
+        pass
+    dev_str = 'cuda:0' if torch.cuda.is_available() else 'cpu'
+    eff_color = str(seedvr2_color_correction or 'wavelet').strip().lower()
+    sorted_cuts = sorted(int(k) for k in (hard_cut_pair_indices or set()) if 0 <= int(k) < (total_f - 1))
+    shot_bounds = [0] + [k + 1 for k in sorted_cuts] + [total_f]
+    dit_handle = None
+    vae_handle = None
+    out_store = None
+    write_cursor = 0
+    hdr_tag = f"{(hdr_tier.upper() if hdr_tier != 'unknown' else ('7B' if is_7b_model else '3B'))}/{(hdr_prec.upper() if hdr_prec != 'unknown' else ('FP16' if is_fp16_dit else 'FP8'))}"
+    print(
+        f'[EZ-VAULT-SEEDVR2] 🚀 Kör äkta SeedVR2 Temporal Video Upscaler före RIFE: '
+        f'DiT={dit_filename} [Header:{hdr_tag}] | VAE={os.path.basename(vae_full_p)} | Kortaste sida={eff_res}px | '
+        f'4n+1 Fönster={eff_batch} | BlockSwap={eff_swap} | Color={eff_color} | Scensegment={len(shot_bounds) - 1}'
+    )
+    try:
+        if has_modular_v25:
+            dit_handle = _invoke_comfy_node_cls(
+                cls_bundle['dit_loader'],
+                model=dit_rel or dit_filename,
+                device=dev_str,
+                blocks_to_swap=eff_swap,
+                swap_io_components=bool(eff_swap >= 20),
+                offload_device='cpu' if eff_swap > 0 else 'none',
+                cache_model=False,
+                attention_mode='sdpa',
+            )
+            vae_handle = _invoke_comfy_node_cls(
+                cls_bundle['vae_loader'],
+                model=vae_rel or os.path.basename(vae_full_p),
+                device=dev_str,
+                encode_tiled=True,
+                encode_tile_size=eff_tile,
+                encode_tile_overlap=128,
+                decode_tiled=True,
+                decode_tile_size=eff_tile,
+                decode_tile_overlap=128,
+                tile_debug='false',
+                offload_device='cpu',
+                cache_model=False,
+            )
+        for seg_i in range(len(shot_bounds) - 1):
+            s_start = shot_bounds[seg_i]
+            s_end = shot_bounds[seg_i + 1]
+            if s_end <= s_start:
+                continue
+            if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                comfy.model_management.throw_exception_if_processing_interrupted()
+            seg_in = _vault_read_frames_float(frames_bhwc, s_start, s_end).contiguous()
+            orig_seg_len = int(seg_in.shape[0])
+            if orig_seg_len < 5:
+                pad_n = 5 - orig_seg_len
+                seg_run = torch.cat([seg_in, seg_in[-1:].expand(pad_n, -1, -1, -1)], dim=0)
+            else:
+                seg_run = seg_in
+            seg_batch_4n1 = min(eff_batch, max(5, ((int(seg_run.shape[0]) - 1) // 4) * 4 + 1))
+            temp_ov = 1 if (int(seg_run.shape[0]) > seg_batch_4n1 and seg_batch_4n1 >= 9) else 0
+            safe_base_seed = int(abs(int(seed_val if seed_val is not None else 42)) % 2147483000)
+            seg_seed_u32 = int((safe_base_seed + seg_i) % 2147483000)
+            if has_modular_v25:
+                seg_out = _invoke_comfy_node_cls(
+                    cls_bundle['upscaler'],
+                    image=seg_run,
+                    images=seg_run,
+                    dit=dit_handle,
+                    vae=vae_handle,
+                    seed=seg_seed_u32,
+                    resolution=eff_res,
+                    new_resolution=eff_res,
+                    max_resolution=0,
+                    batch_size=seg_batch_4n1,
+                    uniform_batch_size=False,
+                    temporal_overlap=temp_ov,
+                    prepend_frames=0,
+                    color_correction=eff_color,
+                    input_noise_scale=0.0,
+                    latent_noise_scale=0.0,
+                    offload_device='cpu',
+                    enable_debug=False,
+                )
+            else:
+                seg_out = _invoke_comfy_node_cls(
+                    cls_bundle['legacy_single'],
+                    images=seg_run,
+                    image=seg_run,
+                    model=dit_rel or dit_filename,
+                    seed=seg_seed_u32,
+                    new_resolution=eff_res,
+                    resolution=eff_res,
+                    batch_size=seg_batch_4n1,
+                    color_correction=eff_color,
+                    preserve_vram=True,
+                )
+            if not isinstance(seg_out, torch.Tensor) or seg_out.ndim != 4 or int(seg_out.shape[0]) < orig_seg_len:
+                raise RuntimeError(
+                    f'[EZ-VAULT-SEEDVR2] Ogiltig utdata från SeedVR2 på scensegment {seg_i + 1}: {type(seg_out)}'
+                )
+            seg_trimmed = torch.clamp(seg_out[:orig_seg_len, :, :, :3].detach().cpu().float(), 0.0, 1.0)
+            if out_store is None:
+                out_store = _EZVaultFrameStore(total_f, int(seg_trimmed.shape[1]), int(seg_trimmed.shape[2]), 3)
+            out_store.write_float(write_cursor, seg_trimmed)
+            write_cursor += orig_seg_len
+        meta_out = {
+            'seedvr2_active': True,
+            'seedvr2_model': dit_filename,
+            'seedvr2_vae': os.path.basename(vae_full_p),
+            'seedvr2_resolution': eff_res,
+            'seedvr2_batch_size': eff_batch,
+            'seedvr2_color_correction': eff_color,
+            'seedvr2_blocks_to_swap': eff_swap,
+        }
+        if out_store is None:
+            return (frames_bhwc, meta_out)
+        if isinstance(frames_bhwc, torch.Tensor) and out_store._tensor is not None:
+            res_t = out_store.to_output_tensor(max_return_bytes=1_200_000_000)
+            out_store.close()
+            out_store = None
+            return (res_t, meta_out)
+        ret_store = out_store
+        out_store = None
+        return (ret_store, meta_out)
+    except Exception:
+        if out_store is not None:
+            out_store.close()
+        raise
+    finally:
+        del dit_handle
+        del vae_handle
+        if hasattr(comfy.model_management, 'unload_all_models'):
+            comfy.model_management.unload_all_models()
+        if hasattr(comfy.model_management, 'soft_empty_cache'):
+            comfy.model_management.soft_empty_cache()
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 def _build_and_load_rife_ifnet(ckpt_path: Path, dev: torch.device):
     import torch.nn as nn
@@ -1142,17 +2589,102 @@ def _build_and_load_rife_ifnet(ckpt_path: Path, dev: torch.device):
     _VAULT_KEYPOINT_CACHE[cache_key] = net
     return net.to(device=dev, dtype=torch.float32).eval()
 
-def _execute_optical_flow_rife_interpolation(frames_bhwc: torch.Tensor, rife_model: str='rife49.pth', rife_multiplier: str='2x', rife_strength: float=1.0) -> tuple:
+def _compute_rife_pair_intermediates_cpu(
+    cpu_f0: torch.Tensor,
+    cpu_f1: torch.Tensor,
+    pair_start_idx: int,
+    mult: int,
+    strength: float,
+    cut_pairs: set,
+    dev: torch.device,
+    rife_net,
+    raft_net,
+    fh: int,
+    fw: int,
+    flow_scale: float,
+    base_grid: torch.Tensor,
+) -> list:
     import torch.nn.functional as F
+    (_, h, w, _) = cpu_f0.shape
+    f0 = cpu_f0[:, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
+    f1 = cpu_f1[:, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
+    b_cur = int(f0.shape[0])
+    explicit_keep = torch.tensor(
+        [0.0 if (pair_start_idx + bi) in cut_pairs else 1.0 for bi in range(b_cur)],
+        device=dev,
+        dtype=torch.float32,
+    ).view(b_cur, 1, 1, 1)
+    pair_jump = (f0[:, :3] - f1[:, :3]).abs().mean(dim=(1, 2, 3), keepdim=True)
+    scene_cut_gate = (pair_jump < 0.135).float() * explicit_keep
+    mids_cpu = []
+    if rife_net is not None:
+        pad_h = max(0, fh - h)
+        pad_w = max(0, fw - w)
+        use_pad_only = (flow_scale >= 0.999 and fh >= h and fw >= w)
+        p0 = (F.pad(f0, (0, pad_w, 0, pad_h), mode='reflect') if (pad_h > 0 or pad_w > 0) else f0) if use_pad_only else F.interpolate(f0, size=(fh, fw), mode='bilinear', align_corners=False)
+        p1 = (F.pad(f1, (0, pad_w, 0, pad_h), mode='reflect') if (pad_h > 0 or pad_w > 0) else f1) if use_pad_only else F.interpolate(f1, size=(fh, fw), mode='bilinear', align_corners=False)
+        for m_step in range(1, mult):
+            alpha = float(m_step) / float(mult)
+            near_f = f0 if alpha <= 0.5 else f1
+            if float(scene_cut_gate.max().item()) <= 0.0:
+                pred = near_f
+            else:
+                pred_low = rife_net(p0, p1, timestep=alpha)
+                pred_raw = pred_low[:, :, :h, :w] if use_pad_only else F.interpolate(pred_low, size=(h, w), mode='bilinear', align_corners=False)
+                if strength < 0.999:
+                    sym_mid = (1.0 - alpha) * f0 + alpha * f1
+                    pred_raw = torch.lerp(sym_mid, pred_raw, strength)
+                pred = torch.lerp(near_f, pred_raw, scene_cut_gate)
+            mids_cpu.append(torch.clamp(pred.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0))
+    elif raft_net is not None:
+        in0 = F.interpolate(f0 * 2.0 - 1.0, size=(fh, fw), mode='bilinear', align_corners=False) if (fh != h or fw != w) else (f0 * 2.0 - 1.0)
+        in1 = F.interpolate(f1 * 2.0 - 1.0, size=(fh, fw), mode='bilinear', align_corners=False) if (fh != h or fw != w) else (f1 * 2.0 - 1.0)
+        flow_01_low = raft_net(in0, in1, num_flow_updates=4)[-1] * strength
+        flow_10_low = raft_net(in1, in0, num_flow_updates=4)[-1] * strength
+        flow_01 = F.interpolate(flow_01_low, size=(h, w), mode='bilinear', align_corners=False)
+        flow_10 = F.interpolate(flow_10_low, size=(h, w), mode='bilinear', align_corners=False)
+        norm_x = 2.0 / max(1.0, float(fw - 1))
+        norm_y = 2.0 / max(1.0, float(fh - 1))
+        f01_norm = torch.stack([flow_01[:, 0] * norm_x, flow_01[:, 1] * norm_y], dim=-1)
+        f10_norm = torch.stack([flow_10[:, 0] * norm_x, flow_10[:, 1] * norm_y], dim=-1)
+        fb_err = (f01_norm + f10_norm).norm(dim=-1, keepdim=True).permute(0, 3, 1, 2)
+        occ_gate = torch.exp(-fb_err * 22.0) * scene_cut_gate
+        grid_b = base_grid.expand(b_cur, h, w, 2)
+        for m_step in range(1, mult):
+            alpha = float(m_step) / float(mult)
+            w0 = F.grid_sample(f0, grid_b + alpha * f10_norm, mode='bilinear', padding_mode='border', align_corners=True)
+            w1 = F.grid_sample(f1, grid_b + (1.0 - alpha) * f01_norm, mode='bilinear', padding_mode='border', align_corners=True)
+            photo_err = (w0 - w1).abs().mean(dim=1, keepdim=True)
+            conf = occ_gate * torch.exp(-photo_err * 12.0)
+            blend_mid = (1.0 - alpha) * w0 + alpha * w1
+            sharp_anchor = f0 if alpha <= 0.5 else f1
+            mid = torch.lerp(sharp_anchor, blend_mid, conf).permute(0, 2, 3, 1).contiguous().detach().cpu()
+            mids_cpu.append(torch.clamp(mid, 0.0, 1.0))
+    else:
+        for m_step in range(1, mult):
+            alpha = float(m_step) / float(mult)
+            near_f = f0 if alpha <= 0.5 else f1
+            lin_f = (1.0 - alpha) * f0 + alpha * f1
+            photo_d = (f0 - f1).abs().mean(dim=1, keepdim=True)
+            safe_w = torch.exp(-photo_d * 14.0) * strength * scene_cut_gate
+            mid = torch.lerp(near_f, lin_f, safe_w).permute(0, 2, 3, 1).contiguous().detach().cpu()
+            mids_cpu.append(torch.clamp(mid, 0.0, 1.0))
+    return mids_cpu
+
+
+def _execute_optical_flow_rife_interpolation(frames_bhwc, rife_model: str='rife49.pth', rife_multiplier: str='2x', rife_strength: float=1.0, hard_cut_pair_indices: set=None, tier_profile: dict=None, auto_download: bool=True) -> tuple:
+    if not _vault_is_frame_container(frames_bhwc):
+        return (frames_bhwc, 1)
     mult_str = str(rife_multiplier or '2x').lower()
     mult = 4 if '4' in mult_str else 3 if '3' in mult_str else 2
     strength = max(0.0, min(1.0, float(rife_strength)))
-    (total_f, h, w, c) = frames_bhwc.shape
+    (total_f, h, w, _c) = _vault_frame_shape(frames_bhwc)
     if total_f < 2 or strength <= 0.001:
         return (frames_bhwc, 1)
+    cut_pairs = set(int(x) for x in (hard_cut_pair_indices or set()))
     dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
     rife_net = None
-    rife_ckpt = _resolve_rife_checkpoint_path(rife_model)
+    rife_ckpt = _resolve_rife_checkpoint_path(rife_model, auto_download=auto_download)
     if rife_ckpt is not None:
         try:
             rife_net = _build_and_load_rife_ifnet(rife_ckpt, dev)
@@ -1167,83 +2699,68 @@ def _execute_optical_flow_rife_interpolation(frames_bhwc: torch.Tensor, rife_mod
     base_y = torch.linspace(-1.0, 1.0, steps=h, device=dev, dtype=torch.float32).view(1, h, 1).expand(1, h, w)
     base_x = torch.linspace(-1.0, 1.0, steps=w, device=dev, dtype=torch.float32).view(1, 1, w).expand(1, h, w)
     base_grid = torch.stack([base_x, base_y], dim=-1)
-    out_batches = []
-    batch_sz = 6 if (rife_net is not None or raft_net is not None) else 24
+    batch_sz = 4 if (rife_net is not None or raft_net is not None) else 16
+    if max(h, w) > 1600 and (rife_net is not None or raft_net is not None):
+        batch_sz = min(batch_sz, 2)
+    elif max(h, w) > 1280 and (rife_net is not None or raft_net is not None):
+        batch_sz = min(batch_sz, 3)
+    try:
+        from .engine_ez_01_cinematrix_canvas_ingest import _THERMAL_SENTINEL_CACHE
+        act_r_mode = str((tier_profile or {}).get('thermal_protection_mode') or _THERMAL_SENTINEL_CACHE.get('active_mode') or 'auto_devops_shield')
+        if act_r_mode == 'cool_quiet_safe' and (rife_net is not None or raft_net is not None):
+            batch_sz = min(batch_sz, 2)
+        elif act_r_mode == 'balanced_studio' and (rife_net is not None or raft_net is not None):
+            batch_sz = min(batch_sz, 3)
+    except Exception:
+        pass
+    out_total = (total_f - 1) * mult + 1
+    out_store = _EZVaultFrameStore(out_total, h, w, 3)
     idx = 0
     tot_rife_batches = max(1, (total_f - 1 + batch_sz - 1) // batch_sz)
     try:
         while idx < total_f - 1:
             if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
                 comfy.model_management.throw_exception_if_processing_interrupted()
-            try:
-                from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
-                sh_rife = enforce_cinematrix_thermal_shield(
-                    f'Vault-RIFE-{rife_model}',
-                    step_idx=idx // max(1, batch_sz),
-                    total_steps=tot_rife_batches,
-                    force_inter_stage_pause=(idx == 0),
-                )
-                rt_ov = sh_rife.get('runtime_overrides') if isinstance(sh_rife, dict) and isinstance(sh_rife.get('runtime_overrides'), dict) else {}
-                if bool(rt_ov.get('is_warm', False)) and rt_ov.get('rife_batch_sz'):
-                    batch_sz = max(1, min(batch_sz, int(rt_ov['rife_batch_sz'])))
-            except Exception:
-                pass
+            batch_num = idx // max(1, batch_sz)
+            if batch_num == 0 or batch_num % 12 == 0:
+                try:
+                    from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+                    sh_rife = enforce_cinematrix_thermal_shield(
+                        f'Vault-RIFE-{rife_model}',
+                        tier_profile=tier_profile,
+                        step_idx=batch_num,
+                        total_steps=tot_rife_batches,
+                        force_inter_stage_pause=(idx == 0),
+                    )
+                    rt_ov = sh_rife.get('runtime_overrides') if isinstance(sh_rife, dict) and isinstance(sh_rife.get('runtime_overrides'), dict) else {}
+                    if bool(rt_ov.get('is_warm', False)) and rt_ov.get('rife_batch_sz'):
+                        batch_sz = max(1, min(batch_sz, int(rt_ov['rife_batch_sz'])))
+                except Exception:
+                    pass
             end_i = min(total_f - 1, idx + batch_sz)
             try:
                 with torch.inference_mode():
-                    f0 = frames_bhwc[idx:end_i].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-                    f1 = frames_bhwc[idx + 1:end_i + 1].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-                    b_cur = f0.shape[0]
-                    sub_frames = [f0.permute(0, 2, 3, 1).detach().cpu()]
-                    if rife_net is not None:
-                        pad_h = max(0, fh - h)
-                        pad_w = max(0, fw - w)
-                        use_pad_only = (flow_scale >= 0.999 and fh >= h and fw >= w)
-                        p0 = (F.pad(f0, (0, pad_w, 0, pad_h), mode='reflect') if (pad_h > 0 or pad_w > 0) else f0) if use_pad_only else F.interpolate(f0, size=(fh, fw), mode='bilinear', align_corners=False)
-                        p1 = (F.pad(f1, (0, pad_w, 0, pad_h), mode='reflect') if (pad_h > 0 or pad_w > 0) else f1) if use_pad_only else F.interpolate(f1, size=(fh, fw), mode='bilinear', align_corners=False)
-                        for m_step in range(1, mult):
-                            alpha = float(m_step) / float(mult)
-                            pred_low = rife_net(p0, p1, timestep=alpha)
-                            pred = pred_low[:, :, :h, :w] if use_pad_only else F.interpolate(pred_low, size=(h, w), mode='bilinear', align_corners=False)
-                            near_f = f0 if alpha <= 0.5 else f1
-                            if strength < 0.999:
-                                pred = torch.lerp(near_f, pred, strength)
-                            sub_frames.append(torch.clamp(pred.permute(0, 2, 3, 1).detach().cpu(), 0.0, 1.0))
-                    elif raft_net is not None:
-                        in0 = F.interpolate(f0 * 2.0 - 1.0, size=(fh, fw), mode='bilinear', align_corners=False) if (fh != h or fw != w) else (f0 * 2.0 - 1.0)
-                        in1 = F.interpolate(f1 * 2.0 - 1.0, size=(fh, fw), mode='bilinear', align_corners=False) if (fh != h or fw != w) else (f1 * 2.0 - 1.0)
-                        flow_01_low = raft_net(in0, in1, num_flow_updates=4)[-1] * strength
-                        flow_10_low = raft_net(in1, in0, num_flow_updates=4)[-1] * strength
-                        flow_01 = F.interpolate(flow_01_low, size=(h, w), mode='bilinear', align_corners=False)
-                        flow_10 = F.interpolate(flow_10_low, size=(h, w), mode='bilinear', align_corners=False)
-                        norm_x = 2.0 / max(1.0, float(fw - 1))
-                        norm_y = 2.0 / max(1.0, float(fh - 1))
-                        f01_norm = torch.stack([flow_01[:, 0] * norm_x, flow_01[:, 1] * norm_y], dim=-1)
-                        f10_norm = torch.stack([flow_10[:, 0] * norm_x, flow_10[:, 1] * norm_y], dim=-1)
-                        fb_err = (f01_norm + f10_norm).norm(dim=-1, keepdim=True).permute(0, 3, 1, 2)
-                        occ_gate = torch.exp(-fb_err * 22.0)
-                        grid_b = base_grid.expand(b_cur, h, w, 2)
-                        for m_step in range(1, mult):
-                            alpha = float(m_step) / float(mult)
-                            w0 = F.grid_sample(f0, grid_b + alpha * f10_norm, mode='bilinear', padding_mode='border', align_corners=True)
-                            w1 = F.grid_sample(f1, grid_b + (1.0 - alpha) * f01_norm, mode='bilinear', padding_mode='border', align_corners=True)
-                            photo_err = (w0 - w1).abs().mean(dim=1, keepdim=True)
-                            conf = occ_gate * torch.exp(-photo_err * 12.0)
-                            blend_mid = (1.0 - alpha) * w0 + alpha * w1
-                            sharp_anchor = w0 if alpha <= 0.5 else w1
-                            mid = torch.lerp(sharp_anchor, blend_mid, conf).permute(0, 2, 3, 1).detach().cpu()
-                            sub_frames.append(torch.clamp(mid, 0.0, 1.0))
-                    else:
-                        for m_step in range(1, mult):
-                            alpha = float(m_step) / float(mult)
-                            near_f = f0 if alpha <= 0.5 else f1
-                            lin_f = (1.0 - alpha) * f0 + alpha * f1
-                            photo_d = (f0 - f1).abs().mean(dim=1, keepdim=True)
-                            safe_w = torch.exp(-photo_d * 14.0) * strength
-                            mid = torch.lerp(near_f, lin_f, safe_w).permute(0, 2, 3, 1).detach().cpu()
-                            sub_frames.append(torch.clamp(mid, 0.0, 1.0))
-                    stacked = torch.stack(sub_frames, dim=1).reshape(b_cur * mult, h, w, c)
-                    out_batches.append(stacked)
+                    cpu_f0 = _vault_read_frames_float(frames_bhwc, idx, end_i)
+                    cpu_f1 = _vault_read_frames_float(frames_bhwc, idx + 1, end_i + 1)
+                    b_cur = int(cpu_f0.shape[0])
+                    mids_cpu = _compute_rife_pair_intermediates_cpu(
+                        cpu_f0,
+                        cpu_f1,
+                        pair_start_idx=idx,
+                        mult=mult,
+                        strength=strength,
+                        cut_pairs=cut_pairs,
+                        dev=dev,
+                        rife_net=rife_net,
+                        raft_net=raft_net,
+                        fh=fh,
+                        fw=fw,
+                        flow_scale=flow_scale,
+                        base_grid=base_grid,
+                    )
+                    sub_frames = [cpu_f0[:, :, :, :3]] + mids_cpu
+                    stacked = torch.stack(sub_frames, dim=1).reshape(b_cur * mult, h, w, 3)
+                    out_store.write_float(idx * mult, stacked)
                 idx = end_i
             except (torch.OutOfMemoryError, RuntimeError) as oom_exc:
                 if torch.cuda.is_available():
@@ -1251,9 +2768,17 @@ def _execute_optical_flow_rife_interpolation(frames_bhwc: torch.Tensor, rife_mod
                 if batch_sz > 1:
                     batch_sz = max(1, batch_sz // 2)
                     continue
-                rife_net = None
-                raft_net = None
-                continue
+                if rife_net is not None or raft_net is not None:
+                    rife_net = None
+                    raft_net = None
+                    continue
+                out_store.close()
+                raise oom_exc
+        last_f = _vault_read_frames_float(frames_bhwc, total_f - 1, total_f)
+        out_store.write_float((total_f - 1) * mult, last_f)
+    except Exception:
+        out_store.close()
+        raise
     finally:
         if rife_net is not None:
             rife_net.to('cpu')
@@ -1261,328 +2786,1136 @@ def _execute_optical_flow_rife_interpolation(frames_bhwc: torch.Tensor, rife_mod
             raft_net.to('cpu')
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    out_batches.append(frames_bhwc[-1:].float().detach().cpu())
-    return (torch.cat(out_batches, dim=0), mult)
+    if isinstance(frames_bhwc, torch.Tensor) and out_store._tensor is not None:
+        res_t = out_store.to_output_tensor(max_return_bytes=1_200_000_000)
+        out_store.close()
+        return (res_t, mult)
+    return (out_store, mult)
 
-def decode_and_postprocess_cinema_stream(sampled_video_latent: dict, video_vae, frame_rate, enable_2x_frame_interpolation: bool, enable_rtx_lanczos_2x: bool, filename_prefix: str, save_frames_to_disk: bool, tier_profile: dict=None, audio_vae=None, codec: str='H.264', container: str='MP4', bit_depth: str='Auto', quality=18, pingpong: bool=False, save_metadata: bool=True, date_folder_format: str='YYYY-MM-DD', save_first_and_last_frame: bool=False, crop_to_audio: bool=False, audio_codec: str='Auto', audio_bitrate: str='192k', enable_frequency_polish: bool=True, skin_blur_radius: float=2.5, skin_texture_strength: float=1.06, skin_polish_opacity: float=0.55, dock_cfg: dict=None, custom_frame_rate: float=24.0, custom_quality_crf: int=18, upscale_model_name: str='None', rife_model: str='rife49.pth', rife_multiplier: str='2x', rife_strength: float=1.0, detailer_1x_model_name: str='None', vault_metadata: dict=None):
-    from concurrent.futures import ThreadPoolExecutor
-    _ensure_portable_vault_torch_hub()
-    frame_rate = _resolve_vault_frame_rate(frame_rate, custom_frame_rate)
-    quality = _resolve_vault_quality_crf(quality, custom_quality_crf)
-    prof = dict(tier_profile) if isinstance(tier_profile, dict) else dict(sampled_video_latent.get('hardware_tier_profile', {})) if isinstance(sampled_video_latent.get('hardware_tier_profile'), dict) else {}
-    vae_window_t = max(24, int(prof.get('vae_window_t', 28) or 28))
-    tile_sz = max(256, int(prof.get('tile_size', 512) or 512))
-    io_workers = max(1, int(prof.get('io_workers', 4) or 4))
-    aggressive_purge = bool(prof.get('aggressive_vram_purge', True))
-    if hasattr(comfy.model_management, 'EXTRA_RESERVED_VRAM'):
-        comfy.model_management.EXTRA_RESERVED_VRAM = min(int(getattr(comfy.model_management, 'EXTRA_RESERVED_VRAM', 0) or 0), 600 * 1024 * 1024)
-    if aggressive_purge:
-        loaded_list = getattr(comfy.model_management, 'current_loaded_models', None)
-        if isinstance(loaded_list, list):
-            while len(loaded_list) > 0:
-                lm = loaded_list.pop()
-                try:
-                    lm.currently_used = False
-                    lm.model_unload()
-                except Exception:
-                    pass
-        if hasattr(comfy.model_management, 'unload_all_models'):
-            comfy.model_management.unload_all_models()
-        comfy.model_management.soft_empty_cache()
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    if _is_audio_vae_instance(video_vae):
-        if audio_vae is not None and (not _is_audio_vae_instance(audio_vae)):
-            (video_vae, audio_vae) = (audio_vae, video_vae)
-        elif isinstance(sampled_video_latent, dict) and sampled_video_latent.get('video_vae_obj') is not None and (not _is_audio_vae_instance(sampled_video_latent.get('video_vae_obj'))):
-            if audio_vae is None or not _is_audio_vae_instance(audio_vae):
-                audio_vae = video_vae
-            video_vae = sampled_video_latent['video_vae_obj']
-    if (audio_vae is None or not _is_audio_vae_instance(audio_vae)) and isinstance(sampled_video_latent, dict) and _is_audio_vae_instance(sampled_video_latent.get('audio_vae_obj')):
-        audio_vae = sampled_video_latent['audio_vae_obj']
-    raw_av = sampled_video_latent['samples']
-    audio_latent = None
-    macro_segs = sampled_video_latent.get('ez_macro_segment_latents') if isinstance(sampled_video_latent.get('ez_macro_segment_latents'), list) else None
-    audio_win_latents = macro_segs if macro_segs and len(macro_segs) >= 2 else (sampled_video_latent.get('ez_audio_window_latents') if isinstance(sampled_video_latent.get('ez_audio_window_latents'), list) else None)
-    overlap_t = int(sampled_video_latent.get('ez_overlap_t', 2) or 2)
-    target_total_frames = int(sampled_video_latent.get('total_frames', 0) or 0)
-    if getattr(raw_av, 'is_nested', False) or hasattr(raw_av, 'tensors'):
-        av_list = list(raw_av.tensors) if hasattr(raw_av, 'tensors') else list(raw_av.unbind())
-        samples = av_list[0].detach().cpu()
-        if len(av_list) > 1 and isinstance(av_list[1], torch.Tensor):
-            audio_latent = av_list[1].detach().cpu()
-    else:
-        samples = raw_av.detach().cpu()
-        audio_latent = samples
-    if macro_segs and len(macro_segs) >= 2:
-        seam_dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        is_h3_lat = isinstance(samples, torch.Tensor) and samples.ndim == 5 and int(samples.shape[1]) == 24
-        ov_t_val = max(1, overlap_t)
-        ov_px = 1 if is_h3_lat else max(1, (ov_t_val - 1) * 4 + 1)
-        stitched_frames = None
-        w0_lf_mean = None
-        w0_lf_std = None
-        w0_hf_std = None
-        for (s_idx, (seg_lat, seg_p_frames)) in enumerate(macro_segs):
+
+def _prepare_vault_mux_audio_wav(
+    sampled_video_latent: dict,
+    audio_vae,
+    audio_latent,
+    audio_win_latents: list,
+    overlap_t: int,
+    temp_wav: Path,
+    vid_dur_sec: float,
+    native_fps: float,
+    audio_codec: str,
+) -> bool:
+    is_muted = str(audio_codec).lower() == 'mute'
+    if is_muted:
+        return False
+    suno_cfg = sampled_video_latent.get('suno_music_studio') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_music_studio'), dict) else {}
+    suno_direct = sampled_video_latent.get('suno_direct_audio') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_direct_audio'), dict) else None
+    if (not isinstance(suno_direct, dict) or not isinstance(suno_direct.get('waveform'), torch.Tensor)) and isinstance(suno_cfg.get('waveform_32k'), torch.Tensor):
+        suno_direct = {'waveform': suno_cfg['waveform_32k'], 'sample_rate': 32000}
+    suno_src_str = str(suno_cfg.get('source_audio_path') or suno_cfg.get('master_wav_path') or '') if suno_cfg.get('active') else ''
+    suno_wav = Path(suno_src_str) if suno_src_str else None
+    suno_master_wav = Path(str(suno_cfg.get('master_wav_path', ''))) if suno_cfg.get('active') and suno_cfg.get('master_wav_path') else None
+    if (suno_wav is None or not suno_wav.exists()) and suno_master_wav is not None and suno_master_wav.exists():
+        suno_wav = suno_master_wav
+    has_wav = False
+    if suno_wav is not None and suno_wav.exists() and suno_wav.stat().st_size > 1024:
+        ffmpeg_bin = _resolve_ffmpeg_binary()
+        start_off_s = float(suno_cfg.get('start_offset_sec', 0.0) or 0.0) if suno_wav != suno_master_wav else 0.0
+        fade_start = max(0.0, vid_dur_sec - 1.2)
+        if ffmpeg_bin:
             try:
-                from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
-                sh_vae = enforce_cinematrix_thermal_shield(f'Vault-VAE-Decode-Win{s_idx + 1}/{len(macro_segs)}', tier_profile=prof, force_inter_stage_pause=True)
-                rt_ov = sh_vae.get('runtime_overrides') if isinstance(sh_vae, dict) and isinstance(sh_vae.get('runtime_overrides'), dict) else {}
-                if bool(rt_ov.get('is_warm', False)) and rt_ov.get('tile_size'):
-                    tile_sz = max(256, min(tile_sz, int(rt_ov['tile_size'])))
+                trim_cmd = [ffmpeg_bin, '-y', '-ss', f'{max(0.0, start_off_s):.3f}', '-i', str(suno_wav), '-t', f'{vid_dur_sec:.3f}', '-vn', '-af', f'aresample=async=1:first_pts=0,afade=t=out:st={fade_start:.2f}:d=1.2', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', str(temp_wav)]
+                subprocess.run(trim_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             except Exception:
                 pass
-            v_in = seg_lat.tensors[0] if getattr(seg_lat, 'is_nested', False) or hasattr(seg_lat, 'tensors') else seg_lat
-            seg_f = _decode_single_vae_chunk(video_vae, v_in, tile_sz=tile_sz, aggressive_purge=False, target_pixel_frames=int(seg_p_frames or 0))
-            if isinstance(seg_f, torch.Tensor) and seg_f.ndim == 4 and seg_f.shape[0] >= 1:
-                try:
-                    import torch.nn.functional as F
-                    seg_rgb = seg_f[:, :, :, :3].float()
-                    f_cnt = int(seg_rgb.shape[0])
-                    if s_idx == 0 or w0_lf_std is None:
-                        s_i0 = min(4, max(0, f_cnt - 1)) if f_cnt >= 8 else 0
-                        ref_head = seg_rgb[s_i0:min(s_i0 + 20, f_cnt)].permute(0, 3, 1, 2)
-                        r_lf = F.avg_pool2d(F.pad(ref_head, (2, 2, 2, 2), mode='reflect'), kernel_size=5, stride=1)
-                        r_hf = ref_head - r_lf
-                        w0_lf_mean = r_lf.mean(dim=(0, 2, 3), keepdim=True)
-                        w0_lf_std = torch.clamp(r_lf.std(dim=(0, 2, 3), keepdim=True), min=1e-04)
-                        w0_hf_std = torch.clamp(r_hf.std(dim=(0, 2, 3), keepdim=True), min=1e-04)
-                    elif s_idx >= 1 and w0_lf_std is not None and w0_hf_std is not None:
-                        cur_bchw = seg_rgb.permute(0, 3, 1, 2)
-                        c_lf = F.avg_pool2d(F.pad(cur_bchw, (2, 2, 2, 2), mode='reflect'), kernel_size=5, stride=1)
-                        c_hf = cur_bchw - c_lf
-                        cur_lf_m = c_lf.mean(dim=(0, 2, 3), keepdim=True)
-                        cur_lf_s = torch.clamp(c_lf.std(dim=(0, 2, 3), keepdim=True), min=1e-04)
-                        cur_hf_s = torch.clamp(c_hf.std(dim=(0, 2, 3), keepdim=True), min=1e-04)
-                        lf_gain = torch.clamp(w0_lf_std / cur_lf_s, 0.70, 1.01)
-                        hf_gain = torch.clamp(w0_hf_std / cur_hf_s, 0.62, 1.01)
-                        eff_lf_m = torch.lerp(cur_lf_m, w0_lf_mean, 0.65) if w0_lf_mean is not None else cur_lf_m
-                        c_lf_damped = (c_lf - cur_lf_m) * torch.lerp(torch.ones_like(lf_gain), lf_gain, 0.78) + eff_lf_m
-                        c_hf_damped = c_hf * torch.lerp(torch.ones_like(hf_gain), hf_gain, 0.88)
-                        seg_damped = torch.clamp(c_lf_damped + c_hf_damped, 0.0, 1.0).permute(0, 2, 3, 1)
-                        seg_f = seg_f.clone()
-                        seg_f[:, :, :, :3] = seg_damped.to(dtype=seg_f.dtype)
-                except Exception:
-                    pass
-            if stitched_frames is None:
-                stitched_frames = seg_f
-            else:
-                stitched_frames = _blend_segment_seam_with_optical_flow(stitched_frames, seg_f, ov_px, seam_dev)
-        frames = stitched_frames[:target_total_frames] if (target_total_frames > 0 and stitched_frames.shape[0] > target_total_frames) else stitched_frames
-    else:
-        frames = _decode_single_vae_chunk(video_vae, samples, tile_sz=tile_sz, aggressive_purge=False, target_pixel_frames=target_total_frames)
-    up_str = str(upscale_model_name or 'None')
-    det_str = str(detailer_1x_model_name or 'None')
-    is_up_1x = up_str != 'None' and (up_str.lower().startswith('1x') or 'skindiff' in up_str.lower() or 'skincontrast' in up_str.lower())
-    eff_up_model = up_str if (up_str != 'None' and (not is_up_1x or enable_rtx_lanczos_2x)) else 'None'
-    eff_1x_model = det_str if det_str != 'None' else (up_str if (is_up_1x and eff_up_model == 'None') else 'None')
-    tier_chunk_t = max(2, min(32, int(prof.get('upscale_chunk_t', 8) or 8)))
-    identity_anchor = sampled_video_latent.get('ez_character_identity_anchor') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('ez_character_identity_anchor'), dict) else (sampled_video_latent.get('anatomical_latent_zones') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('anatomical_latent_zones'), dict) else None)
-    if frames.shape[0] > 0:
-        if eff_1x_model != 'None':
-            frames = _apply_real_upscale_model(frames, eff_1x_model, tile_sz=tile_sz, target_scale_cap=1, batch_step=tier_chunk_t)
-        if eff_up_model != 'None':
-            frames = _apply_real_upscale_model(frames, eff_up_model, tile_sz=tile_sz, target_scale_cap=2, batch_step=tier_chunk_t)
-        elif enable_rtx_lanczos_2x:
-            frames = _apply_edge_directed_lanczos_2x(frames, batch_step=tier_chunk_t)
-        vault_style_low = str((dock_cfg or {}).get('style_target') or (vault_metadata or {}).get('style_target') or 'realism').strip().lower()
-        if enable_frequency_polish and vault_style_low not in ('anime', 'cartoonish'):
-            eff_pol_op = float(skin_polish_opacity) * 0.45 if eff_1x_model != 'None' else float(skin_polish_opacity)
-            frames = _apply_vault_frequency_polish(frames, skin_blur_radius, skin_texture_strength, eff_pol_op, dock_cfg=dock_cfg, batch_step=tier_chunk_t, identity_anchor=identity_anchor)
-    anatomy_preview = frames[:1].clone() if frames.shape[0] > 0 else torch.zeros((1, 512, 512, 3), dtype=torch.float32)
-    if frames.shape[0] > 0:
-        try:
-            dev_p = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-            f0_bchw = frames[:1].to(device=dev_p, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-            use_rcnn_kp = bool(isinstance(dock_cfg, dict) and dock_cfg.get('enable_rcnn_keypoints', False))
-            z0 = _compute_vault_anatomy_zones(f0_bchw, dock_cfg=dock_cfg, use_keypoint_detector=use_rcnn_kp)
-            anatomy_preview = _render_vault_anatomy_preview(f0_bchw, z0)
-        except Exception:
-            pass
-    final_fps = float(frame_rate)
-    if enable_2x_frame_interpolation and frames.shape[0] >= 2:
-        (frames, interp_mult) = _execute_optical_flow_rife_interpolation(frames, rife_model=rife_model, rife_multiplier=rife_multiplier, rife_strength=rife_strength)
-        final_fps = final_fps * float(interp_mult)
-    if pingpong and frames.shape[0] > 2:
-        rev_frames = torch.flip(frames[1:-1], dims=[0])
-        frames = torch.cat([frames, rev_frames], dim=0)
-    out_dir = Path(folder_paths.get_output_directory())
-    temp_dir = Path(folder_paths.get_temp_directory())
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    now_dt = datetime.now()
-    ts_str = now_dt.strftime('%Y-%m-%d_%H-%M-%S')
-    raw_prefix_expanded = re.sub(r'\[time\(([^)]+)\)\]', lambda m: now_dt.strftime(m.group(1)), str(filename_prefix or 'EZ_Cinematrix'))
-    safe_prefix = raw_prefix_expanded.replace('\\', '/').strip('/')
-    date_root_folder = _resolve_vault_date_subfolder(out_dir, date_folder_format, now_dt=now_dt)
-    prefix_parent = Path(safe_prefix).parent
-    if str(prefix_parent) not in ('', '.'):
-        rel_parts = [p for p in prefix_parent.parts if p not in ('', '.') and p != date_root_folder.name]
-        target_folder = date_root_folder.joinpath(*rel_parts) if rel_parts else date_root_folder
-    else:
-        target_folder = date_root_folder
-    target_folder.mkdir(parents=True, exist_ok=True)
-    stem_name = Path(safe_prefix).name or 'EZ_Cinematrix'
-    cont_ext_map = {'mp4': 'mp4', 'mkv': 'mkv', 'mov': 'mov', 'webm': 'webm', 'webp': 'webp'}
-    ext = cont_ext_map.get(str(container or 'MP4').lower(), 'mp4')
-    if 'webp' in str(codec or '').lower():
-        ext = 'webp'
-    video_filename = f'{stem_name}_{ts_str}_video.{ext}'
-    saved_manifest_path = str(target_folder / video_filename)
-    lat_vmeta = dict(sampled_video_latent.get('ez_vault_metadata', {})) if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('ez_vault_metadata'), dict) else {}
-    seed_b = dict(sampled_video_latent.get('seed_bus', {})) if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('seed_bus'), dict) else {}
-    bus_vmeta = dict(vault_metadata) if isinstance(vault_metadata, dict) else {}
-    vae_meta_fb = getattr(video_vae, '_ez_video_model_meta', None) or getattr(audio_vae, '_ez_video_model_meta', None) or {}
-    merged_meta = {**(vae_meta_fb if isinstance(vae_meta_fb, dict) else {}), **seed_b, **lat_vmeta, **bus_vmeta}
-    kf_sub_meta = dict(merged_meta.get('krea2_saved_metadata', {})) if isinstance(merged_meta.get('krea2_saved_metadata'), dict) else {}
-    res_vid_unet = str(merged_meta.get('active_video_unet') or merged_meta.get('video_unet_fl2va') or kf_sub_meta.get('active_video_unet') or kf_sub_meta.get('video_unet_fl2va') or '')
-    if not res_vid_unet:
-        try:
-            from .engine_ez_04_cinematrix_krea2_sampler import _resolve_pipeline_video_model_metadata
-            fb_vm = _resolve_pipeline_video_model_metadata(merged_meta)
-            for fbk, fbv in fb_vm.items():
-                if fbv and not merged_meta.get(fbk):
-                    merged_meta[fbk] = fbv
-            res_vid_unet = str(merged_meta.get('active_video_unet') or merged_meta.get('video_unet_fl2va') or '')
-        except Exception:
-            pass
-    if kf_sub_meta and res_vid_unet and not kf_sub_meta.get('active_video_unet'):
-        kf_sub_meta['video_model'] = res_vid_unet
-        kf_sub_meta['active_video_unet'] = res_vid_unet
-        kf_sub_meta['video_unet_fl2va'] = str(merged_meta.get('video_unet_fl2va') or res_vid_unet)
-        kf_sub_meta['active_video_loras'] = merged_meta.get('active_video_loras', [])
-    fh_px = int(frames.shape[1]) if frames.ndim == 4 and frames.shape[0] > 0 else 0
-    fw_px = int(frames.shape[2]) if frames.ndim == 4 and frames.shape[0] > 0 else 0
-    full_vault_meta = {
-        'generator': 'EZ Cinematrix Studio v2.6 // Node [08] Cinema Vault',
-        'timestamp': now_dt.strftime('%Y-%m-%d %H:%M:%S'),
-        'video_filename': video_filename,
-        'date_folder_format': str(date_folder_format),
-        'resolution': f'{fw_px}x{fh_px}',
-        'frames': int(frames.shape[0]),
-        'native_fps': round(float(frame_rate), 3),
-        'final_fps': round(float(final_fps), 3),
-        'codec': str(codec),
-        'container': str(ext).upper(),
-        'bit_depth': str(bit_depth),
-        'quality_crf': int(quality),
-        'audio_codec': str(audio_codec),
-        'audio_bitrate': str(audio_bitrate),
-        'video_model': res_vid_unet,
-        'active_video_unet': res_vid_unet,
-        'video_unet_fl2va': str(merged_meta.get('video_unet_fl2va') or res_vid_unet),
-        'video_unet_ref2va': str(merged_meta.get('video_unet_ref2va', '')),
-        'video_clip_name': str(merged_meta.get('video_clip_name', '')),
-        'video_vae_name': str(merged_meta.get('video_vae_name', '')),
-        'audio_vae_name': str(merged_meta.get('audio_vae_name', '')),
-        'active_video_loras': merged_meta.get('active_video_loras', []),
-        'video_turbo_lora': str(merged_meta.get('video_turbo_lora', '')),
-        'shift_video': float(merged_meta.get('shift_video', 0.0) or 0.0),
-        'shift_audio': float(merged_meta.get('shift_audio', 0.0) or 0.0),
-        'active_image_unet': str(merged_meta.get('active_image_unet') or kf_sub_meta.get('active_image_unet') or ''),
-        'active_style_loras': merged_meta.get('active_style_loras') if merged_meta.get('active_style_loras') else kf_sub_meta.get('active_style_loras', []),
-        'upscale_model_name': str(upscale_model_name),
-        'detailer_1x_model_name': str(detailer_1x_model_name),
-        'enable_2x_frame_interpolation': bool(enable_2x_frame_interpolation),
-        'rife_model': str(rife_model),
-        'rife_multiplier': str(rife_multiplier),
-        'rife_strength': round(float(rife_strength), 3),
-        'enable_rtx_lanczos_2x': bool(enable_rtx_lanczos_2x),
-        'enable_frequency_polish': bool(enable_frequency_polish),
-        'pingpong': bool(pingpong),
-        'style_target': str(merged_meta.get('style_target', '')),
-        'subject_1_age': str(merged_meta.get('subject_1_age', '')),
-        'canvas_seed': int(merged_meta.get('canvas_seed', 0) or 0),
-        'qwenvl_seed': int(merged_meta.get('qwenvl_seed', 0) or 0),
-        'image_sampler_seed': int(merged_meta.get('image_sampler_seed', 0) or 0),
-        'video_sampler_seed': int(merged_meta.get('video_sampler_seed', 0) or 0),
-        'video_steps': int(merged_meta.get('video_steps', 0) or 0),
-        'video_cfg': float(merged_meta.get('video_cfg', 0.0) or 0.0),
-        'video_sampler_name': str(merged_meta.get('video_sampler_name', '')),
-        'video_scheduler': str(merged_meta.get('video_scheduler', '')),
-        'video_denoise': float(merged_meta.get('video_denoise', 1.0) or 1.0),
-        'krea2_image_prompt': str(merged_meta.get('krea2_image_prompt', '')),
-        'h3_video_timeline_prompt': str(merged_meta.get('h3_video_timeline_prompt', '')),
-        'adaptive_negative_prompt': str(merged_meta.get('adaptive_negative_prompt', '')),
-        'krea2_saved_metadata': kf_sub_meta,
-    }
-    ui_images = []
-    if save_frames_to_disk and frames.shape[0] > 0:
-        if save_first_and_last_frame:
-            first_u8 = (frames[0] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
-            last_u8 = (frames[-1] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
-            if save_metadata:
-                fl_info = PngImagePlugin.PngInfo()
-                fl_info.add_text('prompt', full_vault_meta['h3_video_timeline_prompt'] or full_vault_meta['krea2_image_prompt'])
-                fl_info.add_text('negative_prompt', full_vault_meta['adaptive_negative_prompt'])
-                fl_info.add_text('cinematrix_metadata', json.dumps(full_vault_meta, ensure_ascii=False))
-                Image.fromarray(first_u8).save(str(target_folder / f'{stem_name}_{ts_str}_first_frame.png'), pnginfo=fl_info)
-                Image.fromarray(last_u8).save(str(target_folder / f'{stem_name}_{ts_str}_last_frame.png'), pnginfo=fl_info)
-            else:
-                Image.fromarray(first_u8).save(str(target_folder / f'{stem_name}_{ts_str}_first_frame.png'))
-                Image.fromarray(last_u8).save(str(target_folder / f'{stem_name}_{ts_str}_last_frame.png'))
-        if ext == 'webp':
-            webp_q = max(15, min(98, 100 - int(quality) * 2))
+        if not _wav_has_audible_signal(temp_wav):
+            _prepare_external_audio_wav_pyav(suno_wav, temp_wav, start_off_s, vid_dur_sec, fade_out_sec=1.2, target_sr=48000)
+        if not _wav_has_audible_signal(temp_wav) and suno_master_wav is not None and suno_master_wav.exists() and (suno_master_wav != suno_wav):
+            _prepare_external_audio_wav_pyav(suno_master_wav, temp_wav, 0.0, vid_dur_sec, fade_out_sec=1.2, target_sr=48000)
+        if _wav_has_audible_signal(temp_wav):
+            has_wav = True
+            print(f"[EZ-VAULT] 🎵 Muxar 48kHz Studio Master Suno-ljudspår ({suno_cfg.get('bpm', 124.0)} BPM, {vid_dur_sec:.2f}s) i exakt A/V-synk till slutvideon!")
+    if (not has_wav) and isinstance(suno_direct, dict) and isinstance(suno_direct.get('waveform'), torch.Tensor):
+        w_np = _normalize_single_audio_tensor_to_np(suno_direct['waveform'])
+        sr_d = int(suno_direct.get('sample_rate', 32000) or 32000)
+        if w_np is not None and w_np.size > 0:
+            tgt_s = int(round(vid_dur_sec * float(sr_d)))
+            if w_np.shape[0] > tgt_s and tgt_s > 32:
+                w_np = w_np[:tgt_s]
+            fade_n = min(int(round(1.2 * float(sr_d))), w_np.shape[0] // 3)
+            if fade_n >= 64:
+                f_curve = (0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32))))[:, None] if w_np.ndim == 2 else (0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32))))
+                w_np = w_np.copy()
+                w_np[-fade_n:] = w_np[-fade_n:] * f_curve
+            pcm16 = np.clip(w_np * 32767.0, -32768, 32767).astype(np.int16)
+            ch_d = int(pcm16.shape[1]) if pcm16.ndim == 2 else 1
+            with wave.open(str(temp_wav), 'wb') as wf:
+                wf.setnchannels(ch_d)
+                wf.setsampwidth(2)
+                wf.setframerate(sr_d)
+                wf.writeframes(pcm16.tobytes())
+        has_wav = _wav_has_audible_signal(temp_wav)
+    if not has_wav:
+        vault_aud_mode = str(sampled_video_latent.get('audio_soundtrack_mode', '') if isinstance(sampled_video_latent, dict) else '').strip() or 'sfx_only'
+        if vault_aud_mode == 'sfx_only' and isinstance(sampled_video_latent, dict) and bool(sampled_video_latent.get('is_vocal_scene', False)):
+            vault_aud_mode = 'sfx_and_speech'
+        has_wav = _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav, audio_win_latents=audio_win_latents, overlap_t=overlap_t, audio_soundtrack_mode=vault_aud_mode, target_duration_sec=vid_dur_sec, native_fps=float(native_fps))
+        if has_wav:
+            print(f'[EZ-VAULT] 🔊 Avkodade inbyggt MiniMax H3 Joint AV-ljudspår ({vault_aud_mode}, {vid_dur_sec:.2f}s) för muxning.')
+    return bool(has_wav)
 
-            def _frame_to_pil(idx_val: int):
-                return Image.fromarray((frames[idx_val] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy())
-            if io_workers > 1 and frames.shape[0] >= 8:
-                with ThreadPoolExecutor(max_workers=io_workers) as pool:
-                    pil_frames = list(pool.map(_frame_to_pil, range(frames.shape[0])))
-            else:
-                pil_frames = [_frame_to_pil(i) for i in range(frames.shape[0])]
-            duration_ms = max(10, int(round(1000.0 / max(1.0, final_fps))))
-            pil_frames[0].save(saved_manifest_path, save_all=True, append_images=pil_frames[1:], duration=duration_ms, loop=0, quality=webp_q)
-        else:
-            temp_wav = temp_dir / f'ez_audio_{ts_str}.wav'
-            vid_dur_sec = float(frames.shape[0]) / max(1.0, float(final_fps))
-            suno_cfg = sampled_video_latent.get('suno_music_studio') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_music_studio'), dict) else {}
-            suno_direct = sampled_video_latent.get('suno_direct_audio') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_direct_audio'), dict) else None
-            suno_src_str = str(suno_cfg.get('source_audio_path') or suno_cfg.get('master_wav_path') or '') if suno_cfg.get('active') else ''
-            suno_wav = Path(suno_src_str) if suno_src_str else None
-            suno_master_wav = Path(str(suno_cfg.get('master_wav_path', ''))) if suno_cfg.get('active') and suno_cfg.get('master_wav_path') else None
-            if (suno_wav is None or not suno_wav.exists()) and suno_master_wav is not None and suno_master_wav.exists():
-                suno_wav = suno_master_wav
-            if str(audio_codec).lower() != 'mute' and suno_wav is not None and suno_wav.exists() and suno_wav.stat().st_size > 1024:
-                ffmpeg_bin = _resolve_ffmpeg_binary()
-                start_off_s = float(suno_cfg.get('start_offset_sec', 0.0) or 0.0) if suno_wav != suno_master_wav else 0.0
-                fade_start = max(0.0, vid_dur_sec - 1.2)
-                if ffmpeg_bin:
+
+def _stream_rife_upscale_and_encode_vault(
+    base_frames,
+    enable_rife: bool,
+    rife_model: str,
+    rife_multiplier: str,
+    rife_strength: float,
+    hard_cut_pair_indices: set,
+    spandrel_bundle: tuple,
+    tile_sz: int,
+    upscale_chunk_t: int,
+    enable_rtx_lanczos_2x: bool,
+    pingpong: bool,
+    final_fps: float,
+    output_path: Path,
+    codec: str,
+    container: str,
+    bit_depth: str,
+    quality: int,
+    audio_wav_path: Path,
+    audio_codec: str,
+    audio_bitrate: str,
+    crop_to_audio: bool,
+    save_metadata: bool,
+    metadata_payload: dict,
+    tier_profile: dict = None,
+    auto_download: bool = True,
+) -> tuple:
+    (n_base, base_h, base_w, _) = _vault_frame_shape(base_frames)
+    mult_s = str(rife_multiplier or '2x').lower()
+    strength = max(0.0, min(1.0, float(rife_strength)))
+    mult = (4 if '4' in mult_s else 3 if '3' in mult_s else 2) if (enable_rife and n_base >= 2 and strength > 0.001) else 1
+    (up_model, up_dev, up_dt, raw_scale, up_name) = spandrel_bundle
+    use_spandrel_2x = (up_model is not None)
+    use_lanczos_2x = (not use_spandrel_2x) and bool(enable_rtx_lanczos_2x)
+    out_h = int(base_h * 2) if (use_spandrel_2x or use_lanczos_2x) else int(base_h)
+    out_w = int(base_w * 2) if (use_spandrel_2x or use_lanczos_2x) else int(base_w)
+    n_interp = ((n_base - 1) * mult + 1) if mult > 1 else n_base
+    do_pingpong = bool(pingpong and n_interp > 2)
+    total_out_frames = (n_interp + (n_interp - 2)) if do_pingpong else n_interp
+    dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
+    cut_pairs = set(int(x) for x in (hard_cut_pair_indices or set()))
+    rife_net = None
+    raft_net = None
+    if mult > 1:
+        rife_ckpt = _resolve_rife_checkpoint_path(rife_model, auto_download=auto_download)
+        if rife_ckpt is not None:
+            try:
+                rife_net = _build_and_load_rife_ifnet(rife_ckpt, dev)
+            except Exception:
+                rife_net = None
+        raft_net = None if rife_net is not None else _get_cached_vault_raft_model(dev)
+    max_flow_side = 1536 if rife_net is not None else 640
+    flow_scale = min(1.0, float(max_flow_side) / float(max(base_h, base_w, 1)))
+    pad_div = 32 if rife_net is not None else 8
+    fh = max(pad_div, int(round(base_h * flow_scale / pad_div)) * pad_div) if flow_scale < 0.999 else ((base_h + pad_div - 1) // pad_div) * pad_div
+    fw = max(pad_div, int(round(base_w * flow_scale / pad_div)) * pad_div) if flow_scale < 0.999 else ((base_w + pad_div - 1) // pad_div) * pad_div
+    base_y = torch.linspace(-1.0, 1.0, steps=base_h, device=dev, dtype=torch.float32).view(1, base_h, 1).expand(1, base_h, base_w)
+    base_x = torch.linspace(-1.0, 1.0, steps=base_w, device=dev, dtype=torch.float32).view(1, 1, base_w).expand(1, base_h, base_w)
+    base_grid = torch.stack([base_x, base_y], dim=-1)
+    rife_bs = 4 if (rife_net is not None or raft_net is not None) else 8
+    if max(base_h, base_w) > 1600:
+        rife_bs = min(rife_bs, 2)
+    elif max(base_h, base_w) > 1280:
+        rife_bs = min(rife_bs, 3)
+    sp_step_cur = max(1, min(4 if raw_scale >= 4 else 6, int(upscale_chunk_t or 4)))
+    eff_tile_cur = max(384, min(int(tile_sz or 768), 768 if max(base_h, base_w) <= 1024 else 512))
+    lz_step_cur = max(1, min(6 if max(out_h, out_w) >= 2560 else 8, int(upscale_chunk_t or 6)))
+    preview_idx_set = set(np.linspace(0, max(0, total_out_frames - 1), num=min(total_out_frames, 48), dtype=np.int64).tolist())
+    capture_state = {'first_u8': None, 'last_u8': None, 'preview_map': {}, 'emitted': 0}
+    print(
+        f'[EZ-VAULT-STREAM] ⚡ Direktströmmar {n_base} basrutor -> {total_out_frames} slutrutor ({out_w}x{out_h} @ {final_fps:.2f}fps | '
+        f"RIFE={'ON ' + str(mult) + 'x' if mult > 1 else 'OFF'} | 2xUpscale={up_name if use_spandrel_2x else ('RTX-Lanczos' if use_lanczos_2x else 'OFF')}) "
+        'direkt till FFmpeg med 0 GB extra RAM/disk-buffert!'
+    )
+
+    def _spatial_post_to_u8(batch_cpu_f32: torch.Tensor) -> np.ndarray:
+        nonlocal sp_step_cur, eff_tile_cur, lz_step_cur
+        n_in = int(batch_cpu_f32.shape[0])
+        if n_in <= 0:
+            return np.zeros((0, out_h, out_w, 3), dtype=np.uint8)
+        if use_spandrel_2x:
+            u8_parts = []
+            si = 0
+            while si < n_in:
+                se = min(n_in, si + sp_step_cur)
+                try:
+                    with torch.inference_mode():
+                        up_f = _upscale_spandrel_microbatch(
+                            batch_cpu_f32[si:se],
+                            up_model,
+                            up_dev,
+                            up_dt,
+                            scale_f=float(max(1, raw_scale)),
+                            target_h=out_h,
+                            target_w=out_w,
+                            eff_tile=eff_tile_cur,
+                            is_inplace_1x=False,
+                        )
+                        u8_parts.append((up_f * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy())
+                    si = se
+                except (torch.OutOfMemoryError, RuntimeError) as oom_e:
+                    if 'out of memory' in str(oom_e).lower() and (sp_step_cur > 1 or eff_tile_cur > 256):
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                        if sp_step_cur > 1:
+                            sp_step_cur = max(1, sp_step_cur // 2)
+                        else:
+                            eff_tile_cur = max(256, eff_tile_cur // 2)
+                        continue
+                    fb_u = comfy.utils.common_upscale(batch_cpu_f32[si:se, :, :, :3].movedim(-1, 1).contiguous(), out_w, out_h, 'lanczos', 'disabled').movedim(1, -1).detach().cpu()
+                    u8_parts.append((fb_u * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy())
+                    si = se
+            return np.concatenate(u8_parts, axis=0) if len(u8_parts) > 1 else u8_parts[0]
+        if use_lanczos_2x:
+            u8_parts = []
+            si = 0
+            while si < n_in:
+                se = min(n_in, si + lz_step_cur)
+                try:
+                    with torch.inference_mode():
+                        up_f = _upscale_lanczos_2x_microbatch(batch_cpu_f32[si:se], dev)
+                        u8_parts.append((up_f * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy())
+                    si = se
+                except RuntimeError as oom_e:
+                    if 'out of memory' in str(oom_e).lower() and lz_step_cur > 1:
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                        lz_step_cur = max(1, lz_step_cur // 2)
+                        continue
+                    fb_u = comfy.utils.common_upscale(batch_cpu_f32[si:se, :, :, :3].movedim(-1, 1).contiguous(), out_w, out_h, 'lanczos', 'disabled').movedim(1, -1).detach().cpu()
+                    u8_parts.append((fb_u * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy())
+                    si = se
+            return np.concatenate(u8_parts, axis=0) if len(u8_parts) > 1 else u8_parts[0]
+        return (batch_cpu_f32[:, :, :, :3] * 255.0).clamp(0.0, 255.0).to(torch.uint8).contiguous().numpy()
+
+    def _record_and_return(u8_arr: np.ndarray) -> np.ndarray:
+        b_len = int(u8_arr.shape[0])
+        if b_len <= 0:
+            return u8_arr
+        cur_p = int(capture_state['emitted'])
+        if cur_p == 0:
+            capture_state['first_u8'] = u8_arr[0].copy()
+        capture_state['last_u8'] = u8_arr[-1].copy()
+        for off_i in range(b_len):
+            g_idx = cur_p + off_i
+            if g_idx in preview_idx_set:
+                capture_state['preview_map'][g_idx] = u8_arr[off_i].copy()
+        capture_state['emitted'] = cur_p + b_len
+        return u8_arr
+
+    def _iter_u8_batches():
+        nonlocal rife_bs, rife_net, raft_net
+        capture_state['first_u8'] = None
+        capture_state['last_u8'] = None
+        capture_state['preview_map'] = {}
+        capture_state['emitted'] = 0
+        tot_steps_est = max(1, (n_base + rife_bs - 1) // max(1, rife_bs))
+        if mult > 1:
+            idx = 0
+            while idx < n_base - 1:
+                if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                b_num = idx // max(1, rife_bs)
+                if b_num == 0 or b_num % 16 == 0:
                     try:
-                        trim_cmd = [ffmpeg_bin, '-y', '-ss', f'{max(0.0, start_off_s):.3f}', '-i', str(suno_wav), '-t', f'{vid_dur_sec:.3f}', '-af', f'aresample=async=1:first_pts=0,afade=t=out:st={fade_start:.2f}:d=1.2', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', str(temp_wav)]
-                        subprocess.run(trim_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                        from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+                        enforce_cinematrix_thermal_shield('Vault-Stream-RIFE-Encode', tier_profile=tier_profile, step_idx=b_num, total_steps=tot_steps_est, force_inter_stage_pause=False)
                     except Exception:
                         pass
-                if not temp_wav.exists() or temp_wav.stat().st_size < 1024:
-                    shutil.copy2(str(suno_master_wav if (suno_master_wav and suno_master_wav.exists()) else suno_wav), str(temp_wav))
-                has_wav = True
-                print(f"[EZ-VAULT] 🎵 Muxar 48kHz Studio Master Suno-ljudspår ({suno_cfg.get('bpm', 124.0)} BPM, {vid_dur_sec:.2f}s) i exakt A/V-synk till slutvideon!")
-            elif str(audio_codec).lower() != 'mute' and isinstance(suno_direct, dict) and isinstance(suno_direct.get('waveform'), torch.Tensor):
-                w_np = _normalize_single_audio_tensor_to_np(suno_direct['waveform'])
-                sr_d = int(suno_direct.get('sample_rate', 32000) or 32000)
-                if w_np is not None and w_np.size > 0:
-                    tgt_s = int(round(vid_dur_sec * float(sr_d)))
-                    if w_np.shape[0] > tgt_s and tgt_s > 32:
-                        w_np = w_np[:tgt_s]
-                    pcm16 = np.clip(w_np * 32767.0, -32768, 32767).astype(np.int16)
-                    ch_d = int(pcm16.shape[1]) if pcm16.ndim == 2 else 1
-                    with wave.open(str(temp_wav), 'wb') as wf:
-                        wf.setnchannels(ch_d)
-                        wf.setsampwidth(2)
-                        wf.setframerate(sr_d)
-                        wf.writeframes(pcm16.tobytes())
-                has_wav = temp_wav.exists() and temp_wav.stat().st_size > 1024
+                end_i = min(n_base - 1, idx + rife_bs)
+                try:
+                    with torch.inference_mode():
+                        cpu_f0 = _vault_read_frames_float(base_frames, idx, end_i)
+                        cpu_f1 = _vault_read_frames_float(base_frames, idx + 1, end_i + 1)
+                        b_cur = int(cpu_f0.shape[0])
+                        mids_cpu = _compute_rife_pair_intermediates_cpu(
+                            cpu_f0,
+                            cpu_f1,
+                            pair_start_idx=idx,
+                            mult=mult,
+                            strength=strength,
+                            cut_pairs=cut_pairs,
+                            dev=dev,
+                            rife_net=rife_net,
+                            raft_net=raft_net,
+                            fh=fh,
+                            fw=fw,
+                            flow_scale=flow_scale,
+                            base_grid=base_grid,
+                        )
+                        stacked = torch.stack([cpu_f0[:, :, :, :3]] + mids_cpu, dim=1).reshape(b_cur * mult, base_h, base_w, 3)
+                    idx = end_i
+                except (torch.OutOfMemoryError, RuntimeError):
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                    if rife_bs > 1:
+                        rife_bs = max(1, rife_bs // 2)
+                        continue
+                    rife_net = None
+                    raft_net = None
+                    continue
+                yield _record_and_return(_spatial_post_to_u8(stacked))
+            last_cpu = _vault_read_frames_float(base_frames, n_base - 1, n_base)
+            yield _record_and_return(_spatial_post_to_u8(last_cpu))
+            if do_pingpong:
+                rev_end = n_base - 1
+                while rev_end > 0:
+                    if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                        comfy.model_management.throw_exception_if_processing_interrupted()
+                    rev_start = max(0, rev_end - rife_bs)
+                    try:
+                        with torch.inference_mode():
+                            cpu_f0 = _vault_read_frames_float(base_frames, rev_start, rev_end)
+                            cpu_f1 = _vault_read_frames_float(base_frames, rev_start + 1, rev_end + 1)
+                            b_cur = int(cpu_f0.shape[0])
+                            mids_cpu = _compute_rife_pair_intermediates_cpu(
+                                cpu_f0,
+                                cpu_f1,
+                                pair_start_idx=rev_start,
+                                mult=mult,
+                                strength=strength,
+                                cut_pairs=cut_pairs,
+                                dev=dev,
+                                rife_net=rife_net,
+                                raft_net=raft_net,
+                                fh=fh,
+                                fw=fw,
+                                flow_scale=flow_scale,
+                                base_grid=base_grid,
+                            )
+                            rev_slices = []
+                            for bi in range(b_cur - 1, -1, -1):
+                                pair_k = rev_start + bi
+                                for m_idx in range(len(mids_cpu) - 1, -1, -1):
+                                    rev_slices.append(mids_cpu[m_idx][bi:bi + 1])
+                                if pair_k >= 1:
+                                    rev_slices.append(cpu_f0[bi:bi + 1, :, :, :3])
+                            rev_batch = torch.cat(rev_slices, dim=0) if rev_slices else torch.zeros((0, base_h, base_w, 3), dtype=torch.float32)
+                        rev_end = rev_start
+                    except (torch.OutOfMemoryError, RuntimeError):
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                        if rife_bs > 1:
+                            rife_bs = max(1, rife_bs // 2)
+                            continue
+                        rife_net = None
+                        raft_net = None
+                        continue
+                    if int(rev_batch.shape[0]) > 0:
+                        yield _record_and_return(_spatial_post_to_u8(rev_batch))
+        else:
+            step_plain = max(1, min(8, int(upscale_chunk_t or 8)))
+            for s_i in range(0, n_base, step_plain):
+                if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                e_i = min(n_base, s_i + step_plain)
+                sub_cpu = _vault_read_frames_float(base_frames, s_i, e_i)
+                yield _record_and_return(_spatial_post_to_u8(sub_cpu))
+            if do_pingpong:
+                rev_hi = n_base - 1
+                while rev_hi > 1:
+                    if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                        comfy.model_management.throw_exception_if_processing_interrupted()
+                    rev_lo = max(1, rev_hi - step_plain)
+                    sub_rev = torch.flip(_vault_read_frames_float(base_frames, rev_lo, rev_hi), dims=[0])
+                    rev_hi = rev_lo
+                    yield _record_and_return(_spatial_post_to_u8(sub_rev))
+
+    try:
+        enc_ok = _encode_video_with_ffmpeg(
+            frames_bhwc=None,
+            fps=final_fps,
+            output_path=output_path,
+            codec=codec,
+            container=container,
+            bit_depth=bit_depth,
+            quality=quality,
+            audio_wav_path=audio_wav_path,
+            audio_codec=audio_codec,
+            audio_bitrate=audio_bitrate,
+            crop_to_audio=crop_to_audio,
+            save_metadata=save_metadata,
+            metadata_payload=metadata_payload,
+            frame_u8_batch_iter_fn=_iter_u8_batches,
+            total_frames=total_out_frames,
+            frame_h=out_h,
+            frame_w=out_w,
+        )
+    finally:
+        if rife_net is not None:
+            try:
+                rife_net.to('cpu')
+            except Exception:
+                pass
+        if raft_net is not None:
+            try:
+                raft_net.to('cpu')
+            except Exception:
+                pass
+        if up_model is not None:
+            try:
+                up_model.to('cpu')
+            except Exception:
+                pass
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        gc.collect()
+    prev_items = [arr for (_, arr) in sorted(capture_state['preview_map'].items(), key=lambda kv: kv[0])]
+    if prev_items:
+        prev_np = np.stack(prev_items, axis=0)
+        preview_tensor = torch.from_numpy(prev_np).to(dtype=torch.float32).div_(255.0)
+        print(
+            f"[EZ-VAULT-MEMGUARD] 🛡️ Direktström klar ({int(capture_state['emitted'])}/{total_out_frames} rutor kodade) — "
+            f'returnerar {len(prev_items)} preview-rutor på video_frames-utgången för att skydda Windows RAM.'
+        )
+    else:
+        preview_tensor = torch.zeros((1, out_h, out_w, 3), dtype=torch.float32)
+    return (bool(enc_ok), capture_state['first_u8'], capture_state['last_u8'], preview_tensor, int(capture_state['emitted'] or total_out_frames))
+
+
+def _compute_anchor_exposure_drift_plan(
+    frame_luma_means: list,
+    continuity_mode: str = 'locked_stage_environment',
+    drift_threshold: float = 0.055,
+    max_y_shift: float = 0.14,
+    pullback_ratio: float = 0.78,
+) -> dict:
+    """Compute a strictly non-destructive per-frame luminance anchor curve against Frame 0.
+
+    Returns exact zero-touch bypass (active=False) whenever:
+    - continuity_mode is not 'locked_stage_environment' (preserves intentional lighting transitions & scene cuts),
+    - clip has fewer than 8 frames, or
+    - abs(body_y_mean - f0_y_mean) <= drift_threshold (preserves normal motion/lighting variation bit-for-bit).
+    """
+    n_f = len(frame_luma_means) if frame_luma_means else 0
+    mode_low = str(continuity_mode or 'locked_stage_environment').strip().lower()
+    if mode_low != 'locked_stage_environment' or n_f < 8:
+        return {'active': False, 'f0_y_mean': 0.0, 'body_y_mean': 0.0, 'raw_drift': 0.0, 'per_frame_y_shift': [0.0] * n_f}
+    vals = [float(v) for v in frame_luma_means]
+    n_anchor = min(3, n_f)
+    f0_y = sum(vals[:n_anchor]) / float(n_anchor)
+    body_start = min(4, n_f - 1)
+    body_vals = vals[body_start:]
+    body_y = sum(body_vals) / float(len(body_vals))
+    raw_drift = body_y - f0_y
+    if abs(raw_drift) <= float(drift_threshold):
+        return {'active': False, 'f0_y_mean': f0_y, 'body_y_mean': body_y, 'raw_drift': raw_drift, 'per_frame_y_shift': [0.0] * n_f}
+    rad = 4
+    smooth_y = []
+    for i in range(n_f):
+        lo = max(0, i - rad)
+        hi = min(n_f, i + rad + 1)
+        smooth_y.append(sum(vals[lo:hi]) / float(hi - lo))
+    ramp_len = min(16, max(4, n_f // 4))
+    cap = abs(float(max_y_shift))
+    ratio = max(0.0, min(1.0, float(pullback_ratio)))
+    shifts = []
+    for i in range(n_f):
+        if i == 0:
+            shifts.append(0.0)
+            continue
+        t = min(1.0, float(i) / float(ramp_len))
+        ramp_w = 0.5 * (1.0 - math.cos(math.pi * t))
+        drift_i = smooth_y[i] - f0_y
+        # Only pull back drift that runs in the same direction as the sustained window drift
+        if (raw_drift > 0.0 and drift_i <= 0.0) or (raw_drift < 0.0 and drift_i >= 0.0):
+            shifts.append(0.0)
+            continue
+        req = -drift_i * ratio * ramp_w
+        if req > cap:
+            req = cap
+        elif req < -cap:
+            req = -cap
+        shifts.append(req)
+    return {'active': True, 'f0_y_mean': f0_y, 'body_y_mean': body_y, 'raw_drift': raw_drift, 'per_frame_y_shift': shifts}
+
+
+def _apply_anchor_exposure_drift_guard(
+    win_bhwc: torch.Tensor,
+    continuity_mode: str = 'locked_stage_environment',
+    drift_threshold: float = 0.055,
+    max_y_shift: float = 0.14,
+) -> tuple:
+    """Apply highlight/chroma-preserving Frame-0 exposure stabilization when runaway brightness drift occurs."""
+    if not isinstance(win_bhwc, torch.Tensor) or win_bhwc.ndim != 4 or int(win_bhwc.shape[0]) < 8:
+        return (win_bhwc, False)
+    n_f = int(win_bhwc.shape[0])
+    luma_w = torch.tensor([0.299, 0.587, 0.114], dtype=torch.float32).view(1, 1, 1, 3)
+    frame_y_means = []
+    for c0 in range(0, n_f, 32):
+        c1 = min(n_f, c0 + 32)
+        sl = win_bhwc[c0:c1, :, :, :3].detach().cpu().float()
+        y_m = (sl * luma_w).sum(dim=-1).mean(dim=(1, 2))
+        frame_y_means.extend(float(v) for v in y_m.tolist())
+    plan = _compute_anchor_exposure_drift_plan(
+        frame_y_means,
+        continuity_mode=continuity_mode,
+        drift_threshold=drift_threshold,
+        max_y_shift=max_y_shift,
+    )
+    if not plan.get('active', False):
+        return (win_bhwc, False)
+    shifts_t = torch.tensor(plan['per_frame_y_shift'], dtype=torch.float32).view(n_f, 1, 1, 1)
+    out_w = win_bhwc.clone()
+    for c0 in range(0, n_f, 32):
+        c1 = min(n_f, c0 + 32)
+        sl_rgb = out_w[c0:c1, :, :, :3].float()
+        dev = sl_rgb.device
+        sl_y = (sl_rgb * luma_w.to(device=dev, dtype=sl_rgb.dtype)).sum(dim=-1, keepdim=True)
+        sl_chr = sl_rgb - sl_y
+        sh = shifts_t[c0:c1].to(device=dev, dtype=sl_rgb.dtype)
+        # Preserve specular/neon highlights when pulling bright drift down, and deep blacks when lifting dark drift
+        hi_prot = torch.clamp((1.0 - sl_y) / 0.15, 0.25, 1.0)
+        lo_prot = torch.clamp(sl_y / 0.12, 0.25, 1.0)
+        prot = torch.where(sh < 0.0, hi_prot, lo_prot)
+        y_corr = torch.clamp(sl_y + sh * prot, 0.0, 1.0)
+        out_w[c0:c1, :, :, :3] = torch.clamp(y_corr + sl_chr, 0.0, 1.0).to(dtype=out_w.dtype)
+    print(
+        f"[EZ-VAULT-EXP-GUARD] 🛡️ Frame-0 exponeringsankare aktiverat (locked_stage_environment): "
+        f"F0_Y={plan['f0_y_mean']:.3f} → Body_Y={plan['body_y_mean']:.3f} (drift={plan['raw_drift']:+.3f}, "
+        f"mjuk luma-återställning utan att röra F0 eller färgmättnad)."
+    )
+    return (out_w, True)
+
+
+def decode_and_postprocess_cinema_stream(sampled_video_latent: dict, video_vae, frame_rate, enable_2x_frame_interpolation: bool, enable_rtx_lanczos_2x: bool, filename_prefix: str, save_frames_to_disk: bool, tier_profile: dict=None, audio_vae=None, codec: str='H.264', container: str='MP4', bit_depth: str='Auto', quality=18, pingpong: bool=False, save_metadata='Save With Metadata (With_Metadata/)', date_folder_format: str='YYYY-MM-DD', save_first_and_last_frame: bool=False, crop_to_audio: bool=False, audio_codec: str='Auto', audio_bitrate: str='192k', enable_frequency_polish: bool=False, skin_blur_radius: float=2.5, skin_texture_strength: float=1.06, skin_polish_opacity: float=0.55, dock_cfg: dict=None, custom_frame_rate: float=24.0, custom_quality_crf: int=18, upscale_model_name: str='None', rife_model: str='rife49.pth', rife_multiplier: str='2x', rife_strength: float=1.0, detailer_1x_model_name: str='None', vault_metadata: dict=None, seedvr2_resolution: int=1080, seedvr2_batch_size: int=9, seedvr2_color_correction: str='wavelet', seedvr2_blocks_to_swap: int=-1, auto_download_missing_models: bool=True, metadata_storage: str='Embedded + JSON & Text (.json + .txt)'):
+    from concurrent.futures import ThreadPoolExecutor
+    active_stores = []
+
+    def _track_store(obj):
+        if isinstance(obj, _EZVaultFrameStore) and (obj not in active_stores):
+            active_stores.append(obj)
+        return obj
+
+    try:
+        _ensure_portable_vault_torch_hub()
+        frame_rate = _resolve_vault_frame_rate(frame_rate, custom_frame_rate)
+        quality = _resolve_vault_quality_crf(quality, custom_quality_crf)
+        prof = dict(tier_profile) if isinstance(tier_profile, dict) else dict(sampled_video_latent.get('hardware_tier_profile', {})) if isinstance(sampled_video_latent.get('hardware_tier_profile'), dict) else {}
+        tile_sz = max(256, int(prof.get('tile_size', 512) or 512))
+        io_workers = max(1, int(prof.get('io_workers', 4) or 4))
+        aggressive_purge = bool(prof.get('aggressive_vram_purge', True))
+        if hasattr(comfy.model_management, 'EXTRA_RESERVED_VRAM'):
+            comfy.model_management.EXTRA_RESERVED_VRAM = min(int(getattr(comfy.model_management, 'EXTRA_RESERVED_VRAM', 0) or 0), 600 * 1024 * 1024)
+        if aggressive_purge:
+            _purge_vault_vram_and_ram()
+        if _is_audio_vae_instance(video_vae):
+            if audio_vae is not None and (not _is_audio_vae_instance(audio_vae)):
+                (video_vae, audio_vae) = (audio_vae, video_vae)
+            elif isinstance(sampled_video_latent, dict) and sampled_video_latent.get('video_vae_obj') is not None and (not _is_audio_vae_instance(sampled_video_latent.get('video_vae_obj'))):
+                if audio_vae is None or not _is_audio_vae_instance(audio_vae):
+                    audio_vae = video_vae
+                video_vae = sampled_video_latent['video_vae_obj']
+        if (audio_vae is None or not _is_audio_vae_instance(audio_vae)) and isinstance(sampled_video_latent, dict) and _is_audio_vae_instance(sampled_video_latent.get('audio_vae_obj')):
+            audio_vae = sampled_video_latent['audio_vae_obj']
+        raw_av = sampled_video_latent['samples']
+        audio_latent = None
+        macro_segs = sampled_video_latent.get('ez_macro_segment_latents') if isinstance(sampled_video_latent.get('ez_macro_segment_latents'), list) else None
+        audio_win_latents = sampled_video_latent.get('ez_audio_window_latents') if isinstance(sampled_video_latent.get('ez_audio_window_latents'), list) else None
+        if macro_segs and len(macro_segs) >= 2 and (not audio_win_latents):
+            extracted_aud_wins = []
+            for (seg_lat_item, seg_pf_item) in macro_segs:
+                if getattr(seg_lat_item, 'is_nested', False) or hasattr(seg_lat_item, 'tensors'):
+                    tl_item = list(seg_lat_item.tensors) if hasattr(seg_lat_item, 'tensors') else list(seg_lat_item.unbind())
+                    if len(tl_item) > 1 and isinstance(tl_item[1], torch.Tensor):
+                        extracted_aud_wins.append((tl_item[1].detach().cpu(), seg_pf_item))
+            audio_win_latents = extracted_aud_wins if len(extracted_aud_wins) >= 2 else macro_segs
+        overlap_t = int(sampled_video_latent.get('ez_overlap_t', 2) or 2)
+        target_total_frames = int(sampled_video_latent.get('total_frames', 0) or 0)
+        if getattr(raw_av, 'is_nested', False) or hasattr(raw_av, 'tensors'):
+            av_list = list(raw_av.tensors) if hasattr(raw_av, 'tensors') else list(raw_av.unbind())
+            samples = av_list[0].detach().cpu()
+            if len(av_list) > 1 and isinstance(av_list[1], torch.Tensor):
+                audio_latent = av_list[1].detach().cpu()
+        else:
+            samples = raw_av.detach().cpu()
+            audio_latent = samples
+        hard_cut_pair_indices = set()
+        vault_cont_ctx = sampled_video_latent.get('ez_continuation_ctx') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('ez_continuation_ctx'), dict) else {}
+        cut_set_08 = set(int(x) for x in ((sampled_video_latent.get('editorial_scenecut_indices') if isinstance(sampled_video_latent, dict) else None) or vault_cont_ctx.get('editorial_scenecut_indices') or []))
+        use_16b_vault = ('10-bit' in str(bit_depth or '').lower()) or ('prores' in str(codec or '').lower())
+        vault_cont_mode = str(vault_cont_ctx.get('resolved_scene_continuity_mode') or (sampled_video_latent.get('resolved_scene_continuity_mode') if isinstance(sampled_video_latent, dict) else '') or 'locked_stage_environment').strip().lower()
+        if macro_segs and len(macro_segs) >= 2:
+            is_h3_lat = isinstance(samples, torch.Tensor) and samples.ndim == 5 and int(samples.shape[1]) == 24
+            ov_t_val = max(1, overlap_t)
+            ov_px = 1 if is_h3_lat else max(1, (ov_t_val - 1) * 4 + 1)
+            stitched_store = None
+            w0_color_anchor = None
+            luma_w_vec = torch.tensor([0.299, 0.587, 0.114], dtype=torch.float32).view(1, 1, 1, 3)
+
+            def _measure_window_color_stats(win_bhwc: torch.Tensor) -> dict:
+                step_s = max(1, int(win_bhwc.shape[0]) // 24)
+                sub = win_bhwc[::step_s, :, :, :3].detach().cpu().float()
+                y_v = (sub * luma_w_vec).sum(dim=-1, keepdim=True)
+                chr_v = sub - y_v
+                return {
+                    'y_mean': y_v.mean(dim=(0, 1, 2), keepdim=True),
+                    'y_std': torch.clamp(y_v.std(dim=(0, 1, 2), keepdim=True), min=1e-04),
+                    'chr_mean': chr_v.mean(dim=(0, 1, 2), keepdim=True),
+                    'chr_std': torch.clamp(chr_v.std(dim=(0, 1, 2), keepdim=True), min=1e-04),
+                }
+
+            def _apply_full_window_drift_lock(win_bhwc: torch.Tensor, ref_stats: dict) -> torch.Tensor:
+                cur_stats = _measure_window_color_stats(win_bhwc)
+                cur_y_m = cur_stats['y_mean']
+                cur_y_s = cur_stats['y_std']
+                cur_c_m = cur_stats['chr_mean']
+                cur_c_s = cur_stats['chr_std']
+                ref_y_m = ref_stats['y_mean']
+                ref_y_s = ref_stats['y_std']
+                ref_c_m = ref_stats['chr_mean']
+                ref_c_s = ref_stats['chr_std']
+                y_shift = torch.clamp(ref_y_m - cur_y_m, -0.16, 0.16) * 0.88
+                y_scale = (
+                    1.0 + (torch.clamp(ref_y_s / cur_y_s, 0.65, 1.45) - 1.0) * 0.88
+                    if (float(cur_y_s.mean().item()) > 0.025 and float(ref_y_s.mean().item()) > 0.025)
+                    else torch.ones_like(cur_y_s)
+                )
+                c_shift = torch.clamp(ref_c_m - cur_c_m, -0.08, 0.08) * 0.85
+                c_scale = (
+                    1.0 + (torch.clamp(ref_c_s / cur_c_s, 0.72, 1.35) - 1.0) * 0.82
+                    if (float(cur_c_s.mean().item()) > 0.015 and float(ref_c_s.mean().item()) > 0.015)
+                    else torch.ones_like(cur_c_s)
+                )
+                out_w = win_bhwc.clone()
+                n_tot_w = int(out_w.shape[0])
+                for c0 in range(0, n_tot_w, 32):
+                    c1 = min(n_tot_w, c0 + 32)
+                    sl_rgb = out_w[c0:c1, :, :, :3].float()
+                    sl_y = (sl_rgb * luma_w_vec.to(device=sl_rgb.device, dtype=sl_rgb.dtype)).sum(dim=-1, keepdim=True)
+                    sl_chr = sl_rgb - sl_y
+                    y_l = (sl_y - cur_y_m.to(sl_rgb.device)) * y_scale.to(sl_rgb.device) + cur_y_m.to(sl_rgb.device) + y_shift.to(sl_rgb.device)
+                    c_l = (sl_chr - cur_c_m.to(sl_rgb.device)) * c_scale.to(sl_rgb.device) + cur_c_m.to(sl_rgb.device) + c_shift.to(sl_rgb.device)
+                    out_w[c0:c1, :, :, :3] = torch.clamp(y_l + c_l, 0.0, 1.0).to(dtype=out_w.dtype)
+                return out_w
+
+            for (s_idx, (seg_lat, seg_p_frames)) in enumerate(macro_segs):
+                if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                is_cut_seg = (s_idx >= 1) and (int(s_idx) in cut_set_08)
+                try:
+                    from .engine_ez_01_cinematrix_canvas_ingest import enforce_cinematrix_thermal_shield
+                    sh_vae = enforce_cinematrix_thermal_shield(f'Vault-VAE-Decode-Win{s_idx + 1}/{len(macro_segs)}', tier_profile=prof, force_inter_stage_pause=True)
+                    rt_ov = sh_vae.get('runtime_overrides') if isinstance(sh_vae, dict) and isinstance(sh_vae.get('runtime_overrides'), dict) else {}
+                    if bool(rt_ov.get('is_warm', False)) and rt_ov.get('tile_size'):
+                        tile_sz = max(256, min(tile_sz, int(rt_ov['tile_size'])))
+                except Exception:
+                    pass
+                v_in = seg_lat.tensors[0] if getattr(seg_lat, 'is_nested', False) or hasattr(seg_lat, 'tensors') else seg_lat
+                seg_f = _decode_single_vae_chunk(video_vae, v_in, tile_sz=tile_sz, aggressive_purge=False, target_pixel_frames=int(seg_p_frames or 0))
+                if isinstance(seg_f, torch.Tensor) and seg_f.ndim == 4 and seg_f.shape[0] >= 1:
+                    if stitched_store is None:
+                        est_tot = target_total_frames if target_total_frames > 0 else sum(max(1, int(p or seg_f.shape[0])) for (_, p) in macro_segs)
+                        stitched_store = _track_store(_EZVaultFrameStore(est_tot + 32, int(seg_f.shape[1]), int(seg_f.shape[2]), 3, use_16bit=use_16b_vault))
+                    if s_idx == 0 or is_cut_seg or w0_color_anchor is None:
+                        try:
+                            w0_guard_fired = False
+                            if s_idx == 0 and (not is_cut_seg) and vault_cont_mode == 'locked_stage_environment' and int(seg_f.shape[0]) >= 8:
+                                (seg_f, w0_guard_fired) = _apply_anchor_exposure_drift_guard(seg_f, continuity_mode=vault_cont_mode)
+                            if w0_guard_fired:
+                                f0_anchor_stats = _measure_window_color_stats(seg_f[:min(3, int(seg_f.shape[0]))])
+                                w0_corr_stats = _measure_window_color_stats(seg_f)
+                                w0_color_anchor = {
+                                    k_st: f0_anchor_stats[k_st] * 0.65 + w0_corr_stats[k_st] * 0.35
+                                    for k_st in f0_anchor_stats
+                                }
+                            else:
+                                w0_color_anchor = _measure_window_color_stats(seg_f)
+                        except Exception:
+                            pass
+                    elif s_idx >= 1 and (not is_cut_seg) and stitched_store.count >= 2:
+                        try:
+                            seg_rgb = seg_f[:, :, :, :3].float()
+                            f_cnt = int(seg_rgb.shape[0])
+                            if (stitched_store.h, stitched_store.w) == tuple(int(x) for x in seg_rgb.shape[1:3]) and f_cnt >= 2:
+                                n_seam = min(4, int(stitched_store.count), f_cnt)
+                                prev_tail_rgb = stitched_store.read_float(stitched_store.count - n_seam, stitched_store.count)[:, :, :, :3]
+                                cur_head_rgb = seg_rgb[:n_seam]
+                                seam_photo_gap = float((cur_head_rgb.mean(dim=0) - prev_tail_rgb.mean(dim=0)).abs().mean().item())
+                                if seam_photo_gap >= 0.180:
+                                    w0_color_anchor = _measure_window_color_stats(seg_f)
+                                else:
+                                    if isinstance(w0_color_anchor, dict):
+                                        seg_f = _apply_full_window_drift_lock(seg_f, w0_color_anchor)
+                                        seg_rgb = seg_f[:, :, :, :3].float()
+                                        cur_head_rgb = seg_rgb[:n_seam]
+                                    seam_delta = torch.clamp(
+                                        prev_tail_rgb.mean(dim=(0, 1, 2), keepdim=True) - cur_head_rgb.mean(dim=(0, 1, 2), keepdim=True),
+                                        -0.045,
+                                        0.045,
+                                    )
+                                    fade_len = min(12, f_cnt)
+                                    t_ramp = torch.linspace(0.0, 1.0, steps=fade_len, device=seg_rgb.device, dtype=seg_rgb.dtype).view(fade_len, 1, 1, 1)
+                                    cos_decay = 0.5 * (1.0 + torch.cos(math.pi * t_ramp))
+                                    seg_f = seg_f.clone()
+                                    seg_f[:fade_len, :, :, :3] = torch.clamp(seg_rgb[:fade_len] + seam_delta * cos_decay, 0.0, 1.0).to(dtype=seg_f.dtype)
+                        except Exception:
+                            pass
+                    cut_idx = stitched_store.append_seam_segment(seg_f[:, :, :, :3], ov_px, is_hard_cut=is_cut_seg)
+                    if cut_idx >= 0:
+                        hard_cut_pair_indices.add(cut_idx)
+                del seg_f
+            if stitched_store is not None:
+                if target_total_frames > 0 and stitched_store.count > target_total_frames:
+                    stitched_store.truncate(target_total_frames)
+                frames = stitched_store
             else:
-                vault_aud_mode = str(sampled_video_latent.get('audio_soundtrack_mode', '') if isinstance(sampled_video_latent, dict) else '').strip() or 'sfx_only'
-                has_wav = _decode_audio_latent_to_wav(audio_vae, audio_latent, temp_wav, audio_win_latents=audio_win_latents, overlap_t=overlap_t, audio_soundtrack_mode=vault_aud_mode, target_duration_sec=vid_dur_sec, native_fps=float(frame_rate)) if str(audio_codec).lower() != 'mute' else False
-            _encode_video_with_ffmpeg(frames_bhwc=frames, fps=final_fps, output_path=Path(saved_manifest_path), codec=codec, container=container, bit_depth=bit_depth, quality=quality, audio_wav_path=temp_wav if has_wav else None, audio_codec=audio_codec, audio_bitrate=audio_bitrate, crop_to_audio=crop_to_audio, save_metadata=save_metadata, metadata_payload=full_vault_meta)
+                frames = torch.zeros((0, 512, 512, 3), dtype=torch.float32)
+        else:
+            frames = _decode_single_vae_chunk(video_vae, samples, tile_sz=tile_sz, aggressive_purge=False, target_pixel_frames=target_total_frames)
+            if isinstance(frames, torch.Tensor) and frames.ndim == 4 and int(frames.shape[0]) >= 8 and vault_cont_mode == 'locked_stage_environment':
+                try:
+                    (frames, _) = _apply_anchor_exposure_drift_guard(frames, continuity_mode=vault_cont_mode)
+                except Exception:
+                    pass
+        if aggressive_purge:
+            _purge_vault_vram_and_ram()
+        up_str = str(upscale_model_name or 'None')
+        det_str = str(detailer_1x_model_name or 'None')
+        is_seedvr2_sel = _is_seedvr2_upscale_selection(up_str)
+        is_up_1x = (not is_seedvr2_sel) and up_str != 'None' and (up_str.lower().startswith('1x') or 'skindiff' in up_str.lower() or 'skincontrast' in up_str.lower())
+        eff_up_model = up_str if (up_str != 'None' and (is_seedvr2_sel or not is_up_1x or enable_rtx_lanczos_2x)) else 'None'
+        eff_1x_model = det_str if det_str != 'None' else (up_str if (is_up_1x and eff_up_model == 'None') else 'None')
+        tier_chunk_t = max(2, min(32, int(prof.get('upscale_chunk_t', 8) or 8)))
+        if str(prof.get('thermal_protection_mode', '')) == 'cool_quiet_safe':
+            tier_chunk_t = min(tier_chunk_t, 4)
+        identity_anchor = sampled_video_latent.get('ez_character_identity_anchor') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('ez_character_identity_anchor'), dict) else (sampled_video_latent.get('anatomical_latent_zones') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('anatomical_latent_zones'), dict) else None)
+        (n_f_cur, _, _, _) = _vault_frame_shape(frames)
+        if n_f_cur > 0:
+            if eff_1x_model != 'None':
+                prev_f = frames
+                frames = _track_store(_apply_real_upscale_model(frames, eff_1x_model, tile_sz=tile_sz, target_scale_cap=1, batch_step=tier_chunk_t, auto_download=bool(auto_download_missing_models)))
+                if isinstance(prev_f, _EZVaultFrameStore) and (prev_f is not frames):
+                    prev_f.close()
+            vault_style_low = str((dock_cfg or {}).get('style_target') or (vault_metadata or {}).get('style_target') or 'realism').strip().lower()
+            if enable_frequency_polish and vault_style_low not in ('anime', 'cartoonish'):
+                eff_pol_op = float(skin_polish_opacity) * 0.45 if eff_1x_model != 'None' else float(skin_polish_opacity)
+                frames = _track_store(_apply_vault_frequency_polish(frames, skin_blur_radius, skin_texture_strength, eff_pol_op, dock_cfg=dock_cfg, batch_step=tier_chunk_t, identity_anchor=identity_anchor))
+        anatomy_preview = _vault_read_frames_float(frames, 0, 1) if n_f_cur > 0 else torch.zeros((1, 512, 512, 3), dtype=torch.float32)
+        if n_f_cur > 0:
+            try:
+                dev_p = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
+                f0_bchw = anatomy_preview[:1].to(device=dev_p, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
+                use_rcnn_kp = bool(isinstance(dock_cfg, dict) and dock_cfg.get('enable_rcnn_keypoints', False))
+                z0 = _compute_vault_anatomy_zones(f0_bchw, dock_cfg=dock_cfg, use_keypoint_detector=use_rcnn_kp)
+                anatomy_preview = _render_vault_anatomy_preview(f0_bchw, z0)
+            except Exception:
+                pass
+        seedvr2_meta_info = {}
+        seedvr2_applied = False
+        if n_f_cur > 0 and is_seedvr2_sel:
+            seed_for_vr2 = int((vault_metadata or {}).get('video_sampler_seed') or (sampled_video_latent.get('seed_bus', {}) if isinstance(sampled_video_latent, dict) else {}).get('video_sampler_seed') or 42)
+            prev_f = frames
+            (frames, seedvr2_meta_info) = _apply_seedvr2_temporal_upscaler(
+                frames,
+                upscale_model_name=eff_up_model,
+                seedvr2_resolution=seedvr2_resolution,
+                seedvr2_batch_size=seedvr2_batch_size,
+                seedvr2_color_correction=seedvr2_color_correction,
+                seedvr2_blocks_to_swap=seedvr2_blocks_to_swap,
+                hard_cut_pair_indices=hard_cut_pair_indices,
+                tier_profile=prof,
+                seed_val=seed_for_vr2,
+                auto_download=bool(auto_download_missing_models),
+            )
+            _track_store(frames)
+            if isinstance(prev_f, _EZVaultFrameStore) and (prev_f is not frames):
+                prev_f.close()
+            seedvr2_applied = True
+        out_dir = Path(folder_paths.get_output_directory())
+        temp_dir = Path(folder_paths.get_temp_directory())
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        now_dt = datetime.now()
+        ts_str = now_dt.strftime('%Y-%m-%d_%H-%M-%S')
+        raw_prefix_expanded = re.sub(r'\[time\(([^)]+)\)\]', lambda m: now_dt.strftime(m.group(1)), str(filename_prefix or 'EZ_Cinematrix'))
+        safe_prefix = raw_prefix_expanded.replace('\\', '/').strip('/')
+        date_root_folder = _resolve_vault_date_subfolder(out_dir, date_folder_format, now_dt=now_dt)
+        prefix_parent = Path(safe_prefix).parent
+        if str(prefix_parent) not in ('', '.'):
+            rel_parts = [p for p in prefix_parent.parts if p not in ('', '.') and p != date_root_folder.name]
+            target_folder = date_root_folder.joinpath(*rel_parts) if rel_parts else date_root_folder
+        else:
+            target_folder = date_root_folder
+        target_folder.mkdir(parents=True, exist_ok=True)
+        meta_policy = _resolve_metadata_export_policy(save_metadata, metadata_storage)
+        with_meta_folder = target_folder / meta_policy['with_meta_dirname']
+        without_meta_folder = target_folder / meta_policy['without_meta_dirname']
+        if meta_policy['save_with_meta']:
+            with_meta_folder.mkdir(parents=True, exist_ok=True)
+        if meta_policy['save_without_meta']:
+            without_meta_folder.mkdir(parents=True, exist_ok=True)
+        primary_save_folder = with_meta_folder if meta_policy['save_with_meta'] else without_meta_folder
+        embed_primary_meta = bool(meta_policy['embed_in_file'])
+        stem_name = Path(safe_prefix).name or 'EZ_Cinematrix'
+        cont_ext_map = {'mp4': 'mp4', 'mkv': 'mkv', 'mov': 'mov', 'webm': 'webm', 'webp': 'webp'}
+        ext = cont_ext_map.get(str(container or 'MP4').lower(), 'mp4')
+        if 'webp' in str(codec or '').lower():
+            ext = 'webp'
+        video_filename = f'{stem_name}_{ts_str}_video.{ext}'
+        saved_manifest_path = str(primary_save_folder / video_filename)
+
+        def _save_vault_first_last_frames(f_u8, l_u8, meta_dict: dict):
+            if f_u8 is None or l_u8 is None:
+                return
+            if meta_policy['save_with_meta']:
+                if meta_policy['embed_in_file']:
+                    fl_info = PngImagePlugin.PngInfo()
+                    fl_info.add_text('prompt', meta_dict['h3_video_timeline_prompt'] or meta_dict['krea2_image_prompt'])
+                    fl_info.add_text('negative_prompt', meta_dict['adaptive_negative_prompt'])
+                    fl_info.add_text('cinematrix_metadata', json.dumps(meta_dict, ensure_ascii=False))
+                    Image.fromarray(f_u8).save(str(with_meta_folder / f'{stem_name}_{ts_str}_first_frame.png'), pnginfo=fl_info)
+                    Image.fromarray(l_u8).save(str(with_meta_folder / f'{stem_name}_{ts_str}_last_frame.png'), pnginfo=fl_info)
+                else:
+                    Image.fromarray(f_u8).save(str(with_meta_folder / f'{stem_name}_{ts_str}_first_frame.png'))
+                    Image.fromarray(l_u8).save(str(with_meta_folder / f'{stem_name}_{ts_str}_last_frame.png'))
+            if meta_policy['save_without_meta']:
+                Image.fromarray(f_u8).save(str(without_meta_folder / f'{stem_name}_{ts_str}_first_frame.png'))
+                Image.fromarray(l_u8).save(str(without_meta_folder / f'{stem_name}_{ts_str}_last_frame.png'))
+        lat_vmeta = dict(sampled_video_latent.get('ez_vault_metadata', {})) if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('ez_vault_metadata'), dict) else {}
+        seed_b = dict(sampled_video_latent.get('seed_bus', {})) if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('seed_bus'), dict) else {}
+        bus_vmeta = dict(vault_metadata) if isinstance(vault_metadata, dict) else {}
+        vae_meta_fb = getattr(video_vae, '_ez_video_model_meta', None) or getattr(audio_vae, '_ez_video_model_meta', None) or {}
+        merged_meta = {**(vae_meta_fb if isinstance(vae_meta_fb, dict) else {}), **seed_b, **lat_vmeta, **bus_vmeta}
+        kf_sub_meta = dict(merged_meta.get('krea2_saved_metadata', {})) if isinstance(merged_meta.get('krea2_saved_metadata'), dict) else {}
+        res_vid_unet = str(merged_meta.get('active_video_unet') or merged_meta.get('video_unet_fl2va') or kf_sub_meta.get('active_video_unet') or kf_sub_meta.get('video_unet_fl2va') or '')
+        if not res_vid_unet:
+            try:
+                from .engine_ez_04_cinematrix_krea2_sampler import _resolve_pipeline_video_model_metadata
+                fb_vm = _resolve_pipeline_video_model_metadata(merged_meta)
+                for fbk, fbv in fb_vm.items():
+                    if fbv and not merged_meta.get(fbk):
+                        merged_meta[fbk] = fbv
+                res_vid_unet = str(merged_meta.get('active_video_unet') or merged_meta.get('video_unet_fl2va') or '')
+            except Exception:
+                pass
+        if kf_sub_meta and res_vid_unet and not kf_sub_meta.get('active_video_unet'):
+            kf_sub_meta['video_model'] = res_vid_unet
+            kf_sub_meta['active_video_unet'] = res_vid_unet
+            kf_sub_meta['video_unet_fl2va'] = str(merged_meta.get('video_unet_fl2va') or res_vid_unet)
+            kf_sub_meta['active_video_loras'] = merged_meta.get('active_video_loras', [])
+        (cur_n, cur_h, cur_w, _) = _vault_frame_shape(frames)
+        mult_s = str(rife_multiplier or '2x').lower()
+        planned_mult = (4 if '4' in mult_s else 3 if '3' in mult_s else 2) if (enable_2x_frame_interpolation and cur_n >= 2 and float(rife_strength) > 0.001) else 1
+        n_after_rife = ((cur_n - 1) * planned_mult + 1) if planned_mult > 1 else cur_n
+        n_final_planned = (n_after_rife + max(0, n_after_rife - 2)) if (pingpong and n_after_rife > 2) else n_after_rife
+        est_out_scale = 2 if ((not seedvr2_applied) and (eff_up_model != 'None' or enable_rtx_lanczos_2x)) else 1
+        est_final_bytes = int(n_final_planned) * int(cur_h * est_out_scale) * int(cur_w * est_out_scale) * 12
+        use_fused_stream_encode = bool(
+            save_frames_to_disk
+            and ext != 'webp'
+            and cur_n > 0
+            and (getattr(frames, 'is_disk_backed', False) or est_final_bytes > 1_100_000_000)
+            and (planned_mult > 1 or est_out_scale > 1 or (pingpong and n_after_rife > 2))
+        )
+        ui_images = []
+        if use_fused_stream_encode:
+            temp_wav = temp_dir / f'ez_audio_{ts_str}.wav'
+            has_wav = False
+            is_muted = str(audio_codec).lower() == 'mute'
+            if not is_muted:
+                pre_dur_sec = float(n_final_planned) / max(1.0, float(frame_rate) * float(planned_mult))
+                has_wav = _prepare_vault_mux_audio_wav(
+                    sampled_video_latent=sampled_video_latent,
+                    audio_vae=audio_vae,
+                    audio_latent=audio_latent,
+                    audio_win_latents=audio_win_latents,
+                    overlap_t=overlap_t,
+                    temp_wav=temp_wav,
+                    vid_dur_sec=pre_dur_sec,
+                    native_fps=float(frame_rate),
+                    audio_codec=audio_codec,
+                )
+                if aggressive_purge:
+                    _purge_vault_vram_and_ram()
+            spandrel_bundle = (None, None, None, 1, '')
+            if (not seedvr2_applied) and eff_up_model != 'None':
+                try:
+                    spandrel_bundle = _load_vault_spandrel_upscaler(eff_up_model, auto_download=bool(auto_download_missing_models))
+                except Exception as sp_load_err:
+                    print(f'[EZ-VAULT] Upscaler fallback notice ({eff_up_model}): {sp_load_err}')
+                    spandrel_bundle = (None, None, None, 1, '')
+            final_fps = float(frame_rate) * float(planned_mult)
+            actual_scale = 2 if (spandrel_bundle[0] is not None or ((not seedvr2_applied) and enable_rtx_lanczos_2x and eff_up_model == 'None')) else 1
+            fh_px = int(cur_h * actual_scale)
+            fw_px = int(cur_w * actual_scale)
+            full_vault_meta = {
+                'generator': 'EZ Cinematrix Studio v2.6 // Node [08] Cinema Vault',
+                'timestamp': now_dt.strftime('%Y-%m-%d %H:%M:%S'),
+                'video_filename': video_filename,
+                'date_folder_format': str(date_folder_format),
+                'resolution': f'{fw_px}x{fh_px}',
+                'frames': int(n_final_planned),
+                'native_fps': round(float(frame_rate), 3),
+                'final_fps': round(float(final_fps), 3),
+                'codec': str(codec),
+                'container': str(ext).upper(),
+                'bit_depth': str(bit_depth),
+                'quality_crf': int(quality),
+                'audio_codec': str(audio_codec),
+                'audio_bitrate': str(audio_bitrate),
+                'video_model': res_vid_unet,
+                'active_video_unet': res_vid_unet,
+                'video_unet_fl2va': str(merged_meta.get('video_unet_fl2va') or res_vid_unet),
+                'video_unet_ref2va': str(merged_meta.get('video_unet_ref2va', '')),
+                'video_clip_name': str(merged_meta.get('video_clip_name', '')),
+                'video_vae_name': str(merged_meta.get('video_vae_name', '')),
+                'audio_vae_name': str(merged_meta.get('audio_vae_name', '')),
+                'active_video_loras': merged_meta.get('active_video_loras', []),
+                'video_turbo_lora': str(merged_meta.get('video_turbo_lora', '')),
+                'shift_video': float(merged_meta.get('shift_video', 0.0) or 0.0),
+                'shift_audio': float(merged_meta.get('shift_audio', 0.0) or 0.0),
+                'active_image_unet': str(merged_meta.get('active_image_unet') or kf_sub_meta.get('active_image_unet') or ''),
+                'active_style_loras': merged_meta.get('active_style_loras') if merged_meta.get('active_style_loras') else kf_sub_meta.get('active_style_loras', []),
+                'upscale_model_name': str(upscale_model_name),
+                'seedvr2_active': bool(seedvr2_meta_info.get('seedvr2_active', False)),
+                'seedvr2_model': str(seedvr2_meta_info.get('seedvr2_model', '')),
+                'seedvr2_resolution': int(seedvr2_meta_info.get('seedvr2_resolution', 0) or 0),
+                'seedvr2_batch_size': int(seedvr2_meta_info.get('seedvr2_batch_size', 0) or 0),
+                'seedvr2_color_correction': str(seedvr2_meta_info.get('seedvr2_color_correction', '')),
+                'seedvr2_blocks_to_swap': int(seedvr2_meta_info.get('seedvr2_blocks_to_swap', 0) or 0),
+                'detailer_1x_model_name': str(detailer_1x_model_name),
+                'enable_2x_frame_interpolation': bool(enable_2x_frame_interpolation),
+                'rife_model': str(rife_model),
+                'rife_multiplier': str(rife_multiplier),
+                'rife_strength': round(float(rife_strength), 3),
+                'enable_rtx_lanczos_2x': bool(enable_rtx_lanczos_2x),
+                'enable_frequency_polish': bool(enable_frequency_polish),
+                'pingpong': bool(pingpong),
+                'style_target': str(merged_meta.get('style_target', '')),
+                'subject_1_age': str(merged_meta.get('subject_1_age', '')),
+                'canvas_seed': int(merged_meta.get('canvas_seed', 0) or 0),
+                'qwenvl_seed': int(merged_meta.get('qwenvl_seed', 0) or 0),
+                'image_sampler_seed': int(merged_meta.get('image_sampler_seed', 0) or 0),
+                'video_sampler_seed': int(merged_meta.get('video_sampler_seed', 0) or 0),
+                'video_steps': int(merged_meta.get('video_steps', 0) or 0),
+                'video_cfg': float(merged_meta.get('video_cfg', 0.0) or 0.0),
+                'video_nag_enabled': bool(merged_meta.get('video_nag_enabled', False)),
+                'video_nag_scale': float(merged_meta.get('video_nag_scale', 3.0) or 3.0),
+                'video_nag_tau': float(merged_meta.get('video_nag_tau', 2.5) or 2.5),
+                'video_nag_alpha': float(merged_meta.get('video_nag_alpha', 0.25) or 0.25),
+                'video_sampler_name': str(merged_meta.get('video_sampler_name', '')),
+                'video_scheduler': str(merged_meta.get('video_scheduler', '')),
+                'video_denoise': float(merged_meta.get('video_denoise', 1.0) or 1.0),
+                'krea2_image_prompt': str(merged_meta.get('krea2_image_prompt', '')),
+                'h3_video_timeline_prompt': str(merged_meta.get('h3_video_timeline_prompt', '')),
+                'image_negative_prompt': str(merged_meta.get('image_negative_prompt') or kf_sub_meta.get('image_negative_prompt') or ''),
+                'video_negative_prompt': str(merged_meta.get('video_negative_prompt') or merged_meta.get('adaptive_negative_prompt') or ''),
+                'adaptive_negative_prompt': str(merged_meta.get('adaptive_negative_prompt', '')),
+                'krea2_saved_metadata': kf_sub_meta,
+            }
+            (_enc_ok, first_u8, last_u8, out_frames_tensor, final_frame_cnt) = _stream_rife_upscale_and_encode_vault(
+                base_frames=frames,
+                enable_rife=bool(planned_mult > 1),
+                rife_model=rife_model,
+                rife_multiplier=rife_multiplier,
+                rife_strength=rife_strength,
+                hard_cut_pair_indices=hard_cut_pair_indices,
+                spandrel_bundle=spandrel_bundle,
+                tile_sz=tile_sz,
+                upscale_chunk_t=tier_chunk_t,
+                enable_rtx_lanczos_2x=bool((not seedvr2_applied) and enable_rtx_lanczos_2x and spandrel_bundle[0] is None),
+                pingpong=pingpong,
+                final_fps=final_fps,
+                output_path=Path(saved_manifest_path),
+                codec=codec,
+                container=container,
+                bit_depth=bit_depth,
+                quality=quality,
+                audio_wav_path=temp_wav if has_wav else None,
+                audio_codec=audio_codec,
+                audio_bitrate=audio_bitrate,
+                crop_to_audio=crop_to_audio,
+                save_metadata=embed_primary_meta,
+                metadata_payload=full_vault_meta,
+                tier_profile=prof,
+                auto_download=bool(auto_download_missing_models),
+            )
+            full_vault_meta['frames'] = int(final_frame_cnt)
+            if save_first_and_last_frame and first_u8 is not None and (last_u8 is not None):
+                _save_vault_first_last_frames(first_u8, last_u8, full_vault_meta)
+            if has_wav and (not is_muted):
+                if _verify_media_has_audio_stream(Path(saved_manifest_path)):
+                    print(f'[EZ-VAULT-MUX] ✅ Verifierad ljudström muxad i slutfilen: {Path(saved_manifest_path).name}')
+                else:
+                    print(f'[EZ-VAULT-MUX] ⚠️ VARNING: Slutfilen saknar verifierad ljudström trots aktivt WAV-spår: {Path(saved_manifest_path).name}')
             if temp_wav.exists():
                 try:
                     temp_wav.unlink()
                 except Exception:
                     pass
+        else:
+            final_fps = float(frame_rate)
+            if enable_2x_frame_interpolation and cur_n >= 2:
+                prev_f = frames
+                (frames, interp_mult) = _execute_optical_flow_rife_interpolation(frames, rife_model=rife_model, rife_multiplier=rife_multiplier, rife_strength=rife_strength, hard_cut_pair_indices=hard_cut_pair_indices, tier_profile=prof, auto_download=bool(auto_download_missing_models))
+                _track_store(frames)
+                if isinstance(prev_f, _EZVaultFrameStore) and (prev_f is not frames):
+                    prev_f.close()
+                final_fps = final_fps * float(interp_mult)
+            (cur_n, _, _, _) = _vault_frame_shape(frames)
+            if cur_n > 0 and (not seedvr2_applied):
+                if eff_up_model != 'None':
+                    prev_f = frames
+                    frames = _track_store(_apply_real_upscale_model(frames, eff_up_model, tile_sz=tile_sz, target_scale_cap=2, batch_step=tier_chunk_t, auto_download=bool(auto_download_missing_models)))
+                    if isinstance(prev_f, _EZVaultFrameStore) and (prev_f is not frames):
+                        prev_f.close()
+                elif enable_rtx_lanczos_2x:
+                    prev_f = frames
+                    frames = _track_store(_apply_edge_directed_lanczos_2x(frames, batch_step=tier_chunk_t, tier_profile=prof))
+                    if isinstance(prev_f, _EZVaultFrameStore) and (prev_f is not frames):
+                        prev_f.close()
+            (cur_n, _, _, _) = _vault_frame_shape(frames)
+            if pingpong and cur_n > 2:
+                if isinstance(frames, _EZVaultFrameStore):
+                    write_p = int(frames.count)
+                    rev_hi = cur_n - 1
+                    while rev_hi > 1:
+                        rev_lo = max(1, rev_hi - 16)
+                        rev_chunk = torch.flip(frames.read_float(rev_lo, rev_hi), dims=[0])
+                        frames.write_float(write_p, rev_chunk)
+                        write_p += int(rev_chunk.shape[0])
+                        rev_hi = rev_lo
+                else:
+                    rev_frames = torch.flip(frames[1:-1], dims=[0])
+                    frames = torch.cat([frames, rev_frames], dim=0)
+            (final_frame_cnt, fh_px, fw_px, _) = _vault_frame_shape(frames)
+            full_vault_meta = {
+                'generator': 'EZ Cinematrix Studio v2.6 // Node [08] Cinema Vault',
+                'timestamp': now_dt.strftime('%Y-%m-%d %H:%M:%S'),
+                'video_filename': video_filename,
+                'date_folder_format': str(date_folder_format),
+                'resolution': f'{fw_px}x{fh_px}',
+                'frames': int(final_frame_cnt),
+                'native_fps': round(float(frame_rate), 3),
+                'final_fps': round(float(final_fps), 3),
+                'codec': str(codec),
+                'container': str(ext).upper(),
+                'bit_depth': str(bit_depth),
+                'quality_crf': int(quality),
+                'audio_codec': str(audio_codec),
+                'audio_bitrate': str(audio_bitrate),
+                'video_model': res_vid_unet,
+                'active_video_unet': res_vid_unet,
+                'video_unet_fl2va': str(merged_meta.get('video_unet_fl2va') or res_vid_unet),
+                'video_unet_ref2va': str(merged_meta.get('video_unet_ref2va', '')),
+                'video_clip_name': str(merged_meta.get('video_clip_name', '')),
+                'video_vae_name': str(merged_meta.get('video_vae_name', '')),
+                'audio_vae_name': str(merged_meta.get('audio_vae_name', '')),
+                'active_video_loras': merged_meta.get('active_video_loras', []),
+                'video_turbo_lora': str(merged_meta.get('video_turbo_lora', '')),
+                'shift_video': float(merged_meta.get('shift_video', 0.0) or 0.0),
+                'shift_audio': float(merged_meta.get('shift_audio', 0.0) or 0.0),
+                'active_image_unet': str(merged_meta.get('active_image_unet') or kf_sub_meta.get('active_image_unet') or ''),
+                'active_style_loras': merged_meta.get('active_style_loras') if merged_meta.get('active_style_loras') else kf_sub_meta.get('active_style_loras', []),
+                'upscale_model_name': str(upscale_model_name),
+                'seedvr2_active': bool(seedvr2_meta_info.get('seedvr2_active', False)),
+                'seedvr2_model': str(seedvr2_meta_info.get('seedvr2_model', '')),
+                'seedvr2_resolution': int(seedvr2_meta_info.get('seedvr2_resolution', 0) or 0),
+                'seedvr2_batch_size': int(seedvr2_meta_info.get('seedvr2_batch_size', 0) or 0),
+                'seedvr2_color_correction': str(seedvr2_meta_info.get('seedvr2_color_correction', '')),
+                'seedvr2_blocks_to_swap': int(seedvr2_meta_info.get('seedvr2_blocks_to_swap', 0) or 0),
+                'detailer_1x_model_name': str(detailer_1x_model_name),
+                'enable_2x_frame_interpolation': bool(enable_2x_frame_interpolation),
+                'rife_model': str(rife_model),
+                'rife_multiplier': str(rife_multiplier),
+                'rife_strength': round(float(rife_strength), 3),
+                'enable_rtx_lanczos_2x': bool(enable_rtx_lanczos_2x),
+                'enable_frequency_polish': bool(enable_frequency_polish),
+                'pingpong': bool(pingpong),
+                'style_target': str(merged_meta.get('style_target', '')),
+                'subject_1_age': str(merged_meta.get('subject_1_age', '')),
+                'canvas_seed': int(merged_meta.get('canvas_seed', 0) or 0),
+                'qwenvl_seed': int(merged_meta.get('qwenvl_seed', 0) or 0),
+                'image_sampler_seed': int(merged_meta.get('image_sampler_seed', 0) or 0),
+                'video_sampler_seed': int(merged_meta.get('video_sampler_seed', 0) or 0),
+                'video_steps': int(merged_meta.get('video_steps', 0) or 0),
+                'video_cfg': float(merged_meta.get('video_cfg', 0.0) or 0.0),
+                'video_nag_enabled': bool(merged_meta.get('video_nag_enabled', False)),
+                'video_nag_scale': float(merged_meta.get('video_nag_scale', 3.0) or 3.0),
+                'video_nag_tau': float(merged_meta.get('video_nag_tau', 2.5) or 2.5),
+                'video_nag_alpha': float(merged_meta.get('video_nag_alpha', 0.25) or 0.25),
+                'video_sampler_name': str(merged_meta.get('video_sampler_name', '')),
+                'video_scheduler': str(merged_meta.get('video_scheduler', '')),
+                'video_denoise': float(merged_meta.get('video_denoise', 1.0) or 1.0),
+                'krea2_image_prompt': str(merged_meta.get('krea2_image_prompt', '')),
+                'h3_video_timeline_prompt': str(merged_meta.get('h3_video_timeline_prompt', '')),
+                'image_negative_prompt': str(merged_meta.get('image_negative_prompt') or kf_sub_meta.get('image_negative_prompt') or ''),
+                'video_negative_prompt': str(merged_meta.get('video_negative_prompt') or merged_meta.get('adaptive_negative_prompt') or ''),
+                'adaptive_negative_prompt': str(merged_meta.get('adaptive_negative_prompt', '')),
+                'krea2_saved_metadata': kf_sub_meta,
+            }
+            if save_frames_to_disk and final_frame_cnt > 0:
+                if save_first_and_last_frame:
+                    if isinstance(frames, _EZVaultFrameStore):
+                        first_u8 = frames.read_u8_numpy(0, 1)[0]
+                        last_u8 = frames.read_u8_numpy(final_frame_cnt - 1, final_frame_cnt)[0]
+                    else:
+                        first_u8 = (frames[0] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
+                        last_u8 = (frames[-1] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
+                    _save_vault_first_last_frames(first_u8, last_u8, full_vault_meta)
+                if ext == 'webp':
+                    webp_q = max(15, min(98, 100 - int(quality) * 2))
+
+                    def _frame_to_pil(idx_val: int):
+                        if isinstance(frames, _EZVaultFrameStore):
+                            return Image.fromarray(frames.read_u8_numpy(idx_val, idx_val + 1)[0])
+                        return Image.fromarray((frames[idx_val] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy())
+
+                    if io_workers > 1 and final_frame_cnt >= 8 and (not isinstance(frames, _EZVaultFrameStore)):
+                        with ThreadPoolExecutor(max_workers=io_workers) as pool:
+                            pil_frames = list(pool.map(_frame_to_pil, range(final_frame_cnt)))
+                    else:
+                        pil_frames = [_frame_to_pil(i) for i in range(final_frame_cnt)]
+                    duration_ms = max(10, int(round(1000.0 / max(1.0, final_fps))))
+                    pil_frames[0].save(saved_manifest_path, save_all=True, append_images=pil_frames[1:], duration=duration_ms, loop=0, quality=webp_q)
+                else:
+                    temp_wav = temp_dir / f'ez_audio_{ts_str}.wav'
+                    vid_dur_sec = float(final_frame_cnt) / max(1.0, float(final_fps))
+                    is_muted = str(audio_codec).lower() == 'mute'
+                    has_wav = _prepare_vault_mux_audio_wav(
+                        sampled_video_latent=sampled_video_latent,
+                        audio_vae=audio_vae,
+                        audio_latent=audio_latent,
+                        audio_win_latents=audio_win_latents,
+                        overlap_t=overlap_t,
+                        temp_wav=temp_wav,
+                        vid_dur_sec=vid_dur_sec,
+                        native_fps=float(frame_rate),
+                        audio_codec=audio_codec,
+                    )
+                    _encode_video_with_ffmpeg(frames_bhwc=frames, fps=final_fps, output_path=Path(saved_manifest_path), codec=codec, container=container, bit_depth=bit_depth, quality=quality, audio_wav_path=temp_wav if has_wav else None, audio_codec=audio_codec, audio_bitrate=audio_bitrate, crop_to_audio=crop_to_audio, save_metadata=embed_primary_meta, metadata_payload=full_vault_meta)
+                    if has_wav and (not is_muted):
+                        if _verify_media_has_audio_stream(Path(saved_manifest_path)):
+                            print(f'[EZ-VAULT-MUX] ✅ Verifierad ljudström muxad i slutfilen: {Path(saved_manifest_path).name}')
+                        else:
+                            print(f'[EZ-VAULT-MUX] ⚠️ VARNING: Slutfilen saknar verifierad ljudström trots aktivt WAV-spår: {Path(saved_manifest_path).name}')
+                    if temp_wav.exists():
+                        try:
+                            temp_wav.unlink()
+                        except Exception:
+                            pass
+            max_ret_b = 900_000_000 if save_frames_to_disk else 3_200_000_000
+            if isinstance(frames, _EZVaultFrameStore):
+                out_frames_tensor = frames.to_output_tensor(max_return_bytes=max_ret_b)
+            elif isinstance(frames, torch.Tensor) and frames.ndim == 4 and (int(frames.numel()) * 4 > max_ret_b):
+                idx_sub = np.linspace(0, max(0, int(frames.shape[0]) - 1), num=min(int(frames.shape[0]), 48), dtype=np.int64).tolist()
+                out_frames_tensor = frames[idx_sub, :, :, :3].contiguous()
+            else:
+                out_frames_tensor = frames
+        if save_frames_to_disk and final_frame_cnt > 0:
             stray_webp = target_folder / f'{stem_name}_{ts_str}_video.webp'
-            if stray_webp.exists():
+            if ext != 'webp' and stray_webp.exists():
                 try:
                     stray_webp.unlink()
                 except Exception:
@@ -1592,32 +3925,75 @@ def decode_and_postprocess_cinema_stream(sampled_video_latent: dict, video_vae, 
                     stale_tmp.unlink()
                 except Exception:
                     pass
-        if save_metadata:
+            if meta_policy['save_with_meta']:
+                if meta_policy['write_txt_sidecar']:
+                    try:
+                        sidecar_txt = with_meta_folder / f'{stem_name}_{ts_str}_video.txt'
+                        sidecar_txt.write_text(_format_metadata_as_text(full_vault_meta), encoding='utf-8')
+                    except Exception:
+                        pass
+                if meta_policy['write_json_sidecar']:
+                    try:
+                        sidecar_json = with_meta_folder / f'{stem_name}_{ts_str}_video.metadata.json'
+                        sidecar_json.write_text(json.dumps(full_vault_meta, indent=2, ensure_ascii=False), encoding='utf-8')
+                    except Exception:
+                        pass
+            if meta_policy['save_with_meta'] and meta_policy['save_without_meta']:
+                try:
+                    clean_vid_dst = without_meta_folder / video_filename
+                    _strip_video_metadata_stream_copy(Path(saved_manifest_path), clean_vid_dst)
+                except Exception as strip_err:
+                    print(f'[EZ-VAULT-META] ⚠️ Kunde inte skapa metadatafri kopia: {strip_err}')
             try:
-                sidecar_json = target_folder / f'{stem_name}_{ts_str}_video.metadata.json'
-                sidecar_json.write_text(json.dumps(full_vault_meta, indent=2, ensure_ascii=False), encoding='utf-8')
+                suno_sidecar_cfg = sampled_video_latent.get('suno_music_studio') if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_music_studio'), dict) else {}
+                if bool(suno_sidecar_cfg.get('auto_save_lyrics', False)):
+                    suno_lyr_txt = str(suno_sidecar_cfg.get('lyrics_or_prompt') or '').strip()
+                    suno_mv_txt = str(suno_sidecar_cfg.get('music_video_prompt') or '').strip()
+                    if suno_lyr_txt or suno_mv_txt:
+                        from .engine_ez_12_cinematrix_suno_music_studio import save_suno_lyrics_document, SUNO_LYRICS_EXPORT_FORMATS
+                        vid_out_p = Path(saved_manifest_path)
+                        sc_lyr_p = save_suno_lyrics_document(
+                            lyrics=suno_lyr_txt,
+                            tags=str(suno_sidecar_cfg.get('song_style_tags') or ''),
+                            title=str(suno_sidecar_cfg.get('song_title') or vid_out_p.stem),
+                            bpm=float(suno_sidecar_cfg.get('bpm') or 0.0),
+                            duration_sec=float(suno_sidecar_cfg.get('duration_sec') or 0.0),
+                            start_offset_sec=float(suno_sidecar_cfg.get('start_offset_sec') or 0.0),
+                            suno_url=str(suno_sidecar_cfg.get('suno_song_url_or_id') or ''),
+                            music_video_prompt=suno_mv_txt,
+                            export_format=str(suno_sidecar_cfg.get('lyrics_export_format') or SUNO_LYRICS_EXPORT_FORMATS[0]),
+                            output_dir=vid_out_p.parent,
+                            exact_stem=vid_out_p.stem,
+                        )
+                        print(f'[EZ-VAULT-LYRICS] 💾 Sparade synkad låttext-sidecar bredvid MP4 -> {sc_lyr_p.name}')
+            except Exception as lyr_sc_err:
+                print(f'[EZ-VAULT-LYRICS] ⚠️ Kunde inte skriva låttext-sidecar bredvid MP4: {lyr_sc_err}')
+            file_mb = round(Path(saved_manifest_path).stat().st_size / (1024.0 * 1024.0), 2) if Path(saved_manifest_path).exists() else 0.0
+            rel_sub = primary_save_folder.relative_to(out_dir).as_posix()
+            clean_sub = '' if rel_sub == '.' else rel_sub
+            anat_png_name = f'EZ_Vault_Anatomy_{ts_str}.png'
+            anat_png_path = temp_dir / anat_png_name
+            try:
+                if isinstance(anatomy_preview, torch.Tensor) and anatomy_preview.ndim == 4 and (anatomy_preview.shape[0] > 0):
+                    anat_u8 = (anatomy_preview[0] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
+                    Image.fromarray(anat_u8).save(str(anat_png_path))
             except Exception:
                 pass
-        file_mb = round(Path(saved_manifest_path).stat().st_size / (1024.0 * 1024.0), 2) if Path(saved_manifest_path).exists() else 0.0
-        rel_sub = target_folder.relative_to(out_dir).as_posix()
-        clean_sub = '' if rel_sub == '.' else rel_sub
-        anat_png_name = f'EZ_Vault_Anatomy_{ts_str}.png'
-        anat_png_path = temp_dir / anat_png_name
-        try:
-            if isinstance(anatomy_preview, torch.Tensor) and anatomy_preview.ndim == 4 and (anatomy_preview.shape[0] > 0):
-                anat_u8 = (anatomy_preview[0] * 255.0).clamp(0.0, 255.0).to(torch.uint8).numpy()
-                Image.fromarray(anat_u8).save(str(anat_png_path))
-        except Exception:
-            pass
-        v_meta = {'filename': video_filename, 'subfolder': clean_sub, 'type': 'output', 'preview_webp': '', 'anatomy_png': anat_png_name, 'fps': int(round(final_fps)), 'codec': str(codec), 'container': ext.upper(), 'quality': int(quality), 'size_mb': file_mb, 'frames': int(frames.shape[0]), 'format': ext}
-        ui_images.append(v_meta)
-        try:
-            from server import PromptServer
-            if getattr(PromptServer, 'instance', None) is not None:
-                PromptServer.instance.send_sync('ez_cinematrix_vault_ready', v_meta)
-        except Exception:
-            pass
-    if aggressive_purge or not bool(prof.get('persistent_vram_weights', False)):
-        comfy.model_management.soft_empty_cache()
-        gc.collect()
-    return (frames, final_fps, saved_manifest_path, ui_images, anatomy_preview)
+            v_meta = {'filename': video_filename, 'subfolder': clean_sub, 'type': 'output', 'preview_webp': '', 'anatomy_png': anat_png_name, 'fps': int(round(final_fps)), 'codec': str(codec), 'container': ext.upper(), 'quality': int(quality), 'size_mb': file_mb, 'frames': int(final_frame_cnt), 'format': ext}
+            ui_images.append(v_meta)
+            try:
+                from server import PromptServer
+                if getattr(PromptServer, 'instance', None) is not None:
+                    PromptServer.instance.send_sync('ez_cinematrix_vault_ready', v_meta)
+            except Exception:
+                pass
+        if aggressive_purge or not bool(prof.get('persistent_vram_weights', False)):
+            comfy.model_management.soft_empty_cache()
+            gc.collect()
+        return (out_frames_tensor, final_fps, saved_manifest_path, ui_images, anatomy_preview)
+    finally:
+        for st_item in active_stores:
+            try:
+                st_item.close()
+            except Exception:
+                pass
