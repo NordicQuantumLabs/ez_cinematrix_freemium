@@ -142,5 +142,11 @@ try:
 except Exception:
     pass
 
+try:
+    from .EZ_ENGINES.engine_ez_about_registry import register_ez_about_routes as _register_ez_about_routes
+    _register_ez_about_routes(suite_version=NODE_SUITE_VERSION, suite_tier=NODE_SUITE_TIER, suite_root=_EzPath(__file__).resolve().parent)
+except Exception:
+    pass
+
 WEB_DIRECTORY = './web/js'
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS', 'NODE_SUITE_VERSION', 'NODE_SUITE_TIER', 'WEB_DIRECTORY']
