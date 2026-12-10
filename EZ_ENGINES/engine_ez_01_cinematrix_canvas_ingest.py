@@ -50,6 +50,25 @@ def _neutralize_external_comfy_hooks():
 
 _neutralize_external_comfy_hooks()
 
+def resolve_i2i_source_aspect_dimensions(src_w: int, src_h: int, base_mp: float, final_mp: float, multiple: int):
+    _neutralize_external_comfy_hooks()
+    rw = max(16.0, float(src_w or 1024))
+    rh = max(16.0, float(src_h or 1024))
+    mult = max(32, int(round(max(16, int(multiple)) / 32.0) * 32))
+
+    def _calc_src(mp_val: float):
+        total_px = max(0.1, float(mp_val)) * 1024.0 * 1024.0
+        scale = math.sqrt(total_px / (rw * rh))
+        w_out = max(mult, int(round(rw * scale / mult) * mult))
+        h_out = max(mult, int(round(rh * scale / mult) * mult))
+        return (w_out, h_out)
+    (b_w, b_h) = _calc_src(base_mp)
+    (f_w, f_h) = _calc_src(final_mp)
+    gcd_v = math.gcd(int(b_w), int(b_h)) or 1
+    ratio_lbl = f'{int(b_w // gcd_v)}:{int(b_h // gcd_v)}'
+    return (b_w, b_h, f_w, f_h, ratio_lbl)
+
+
 def compute_cinematrix_dual_dimensions(aspect_ratio: str, base_mp: float, final_mp: float, multiple: int, seed: int):
     _neutralize_external_comfy_hooks()
     chosen_ratio = aspect_ratio
@@ -174,32 +193,33 @@ def resolve_cinematrix_hardware_tier_profile(tier_selection: str='auto_from_devo
 
 
 THERMAL_SHIELD_PRESETS = [
-    'auto_devops_shield (Auto DevOps Skydd — GPU 78°C / CPU 85°C + Smart Kylpaus)',
-    'cool_quiet_safe (Sval & Säker Anti-Krasch — GPU 72°C / CPU 80°C + Aktiv Pacing & Trådbroms)',
-    'balanced_studio (Balanserad Studio — GPU 76°C / CPU 84°C)',
-    'turbo_high_ceiling (Turbo — Endast Kritiskt Nödstopp vid GPU 83°C / CPU 88°C)',
-    'disabled (Avstängd — Ingen Termisk Broms)',
+    'auto_devops_shield (Auto DevOps Shield — GPU 78°C / CPU 85°C + Smart Cool Pause)',
+    'cool_quiet_safe (Cool & Safe Anti-Crash — GPU 72°C / CPU 80°C + Active Pacing)',
+    'balanced_studio (Balanced Studio — GPU 76°C / CPU 84°C)',
+    'turbo_high_ceiling (Turbo — Critical Emergency Stop Only at GPU 83°C / CPU 88°C)',
+    'disabled (Disabled — No Thermal Throttling)',
 ]
 
 TIER_THERMAL_REMEDIATION_MATRIX = {
     '1': {
         'tier_id': '1',
         'architecture_class': 'TIER_1_12GB_16GB_DESKTOP_X3D_SHARED_CHASSIS',
-        'trigger_gpu_c': 83.0,
-        'resume_gpu_c': 78.5,
-        'ceil_gpu_c': 87.0,
-        'trigger_cpu_c': 89.0,
-        'resume_cpu_c': 83.0,
-        'ceil_cpu_c': 93.0,
-        'power_duty_cap_pct': 96.5,
-        'sustained_soak_sec': 20.0,
-        'inter_stage_pause_sec': 0.25,
-        'step_micro_sleep_sec': 0.0,
-        'check_every_n_steps': 5,
+        'trigger_gpu_c': 78.0,
+        'resume_gpu_c': 73.5,
+        'ceil_gpu_c': 82.0,
+        'trigger_cpu_c': 85.0,
+        'resume_cpu_c': 79.5,
+        'ceil_cpu_c': 89.5,
+        'power_duty_cap_pct': 92.0,
+        'sustained_soak_sec': 10.0,
+        'inter_stage_pause_sec': 0.50,
+        'inter_window_pause_sec': 0.80,
+        'step_micro_sleep_sec': 0.020,
+        'check_every_n_steps': 4,
         'warm_tile_size': 384,
         'hot_tile_size': 256,
         'warm_upscale_chunk_t': 4,
-        'warm_rife_batch_sz': 3,
+        'warm_rife_batch_sz': 2,
         'force_inter_window_purge': True,
         'remediation_actions': (
             'sustained_soak_integral_guard',
@@ -212,21 +232,22 @@ TIER_THERMAL_REMEDIATION_MATRIX = {
     '2': {
         'tier_id': '2',
         'architecture_class': 'TIER_2_24GB_32GB_HIGH_TDP_12VHPWR_FLAGSHIP',
-        'trigger_gpu_c': 84.0,
-        'resume_gpu_c': 79.0,
-        'ceil_gpu_c': 88.0,
-        'trigger_cpu_c': 90.0,
-        'resume_cpu_c': 84.0,
-        'ceil_cpu_c': 93.5,
-        'power_duty_cap_pct': 96.0,
-        'sustained_soak_sec': 22.0,
-        'inter_stage_pause_sec': 0.20,
-        'step_micro_sleep_sec': 0.0,
-        'check_every_n_steps': 5,
+        'trigger_gpu_c': 79.0,
+        'resume_gpu_c': 74.0,
+        'ceil_gpu_c': 83.0,
+        'trigger_cpu_c': 86.0,
+        'resume_cpu_c': 80.5,
+        'ceil_cpu_c': 90.5,
+        'power_duty_cap_pct': 92.0,
+        'sustained_soak_sec': 12.0,
+        'inter_stage_pause_sec': 0.40,
+        'inter_window_pause_sec': 0.70,
+        'step_micro_sleep_sec': 0.015,
+        'check_every_n_steps': 4,
         'warm_tile_size': 384,
         'hot_tile_size': 384,
         'warm_upscale_chunk_t': 6,
-        'warm_rife_batch_sz': 4,
+        'warm_rife_batch_sz': 3,
         'force_inter_window_purge': True,
         'remediation_actions': (
             'sustained_12vhpwr_wattage_soak_guard',
@@ -238,17 +259,18 @@ TIER_THERMAL_REMEDIATION_MATRIX = {
     '3': {
         'tier_id': '3',
         'architecture_class': 'TIER_3_48GB_WORKSTATION_BLOWER_ECC',
-        'trigger_gpu_c': 85.0,
-        'resume_gpu_c': 80.0,
-        'ceil_gpu_c': 88.5,
-        'trigger_cpu_c': 90.0,
-        'resume_cpu_c': 84.0,
-        'ceil_cpu_c': 94.0,
-        'power_duty_cap_pct': 97.0,
-        'sustained_soak_sec': 25.0,
-        'inter_stage_pause_sec': 0.15,
-        'step_micro_sleep_sec': 0.0,
-        'check_every_n_steps': 6,
+        'trigger_gpu_c': 80.0,
+        'resume_gpu_c': 75.0,
+        'ceil_gpu_c': 84.0,
+        'trigger_cpu_c': 87.0,
+        'resume_cpu_c': 81.5,
+        'ceil_cpu_c': 91.5,
+        'power_duty_cap_pct': 94.0,
+        'sustained_soak_sec': 15.0,
+        'inter_stage_pause_sec': 0.30,
+        'inter_window_pause_sec': 0.50,
+        'step_micro_sleep_sec': 0.010,
+        'check_every_n_steps': 5,
         'warm_tile_size': 512,
         'hot_tile_size': 384,
         'warm_upscale_chunk_t': 8,
@@ -264,17 +286,18 @@ TIER_THERMAL_REMEDIATION_MATRIX = {
     '4': {
         'tier_id': '4',
         'architecture_class': 'TIER_4_80GB_MULTI_GPU_NVLINK_CLUSTER',
-        'trigger_gpu_c': 86.0,
-        'resume_gpu_c': 81.0,
-        'ceil_gpu_c': 89.0,
-        'trigger_cpu_c': 91.0,
-        'resume_cpu_c': 85.0,
-        'ceil_cpu_c': 94.0,
-        'power_duty_cap_pct': 98.0,
-        'sustained_soak_sec': 30.0,
-        'inter_stage_pause_sec': 0.10,
+        'trigger_gpu_c': 81.0,
+        'resume_gpu_c': 76.0,
+        'ceil_gpu_c': 85.0,
+        'trigger_cpu_c': 88.0,
+        'resume_cpu_c': 82.0,
+        'ceil_cpu_c': 92.0,
+        'power_duty_cap_pct': 95.0,
+        'sustained_soak_sec': 18.0,
+        'inter_stage_pause_sec': 0.20,
+        'inter_window_pause_sec': 0.35,
         'step_micro_sleep_sec': 0.0,
-        'check_every_n_steps': 8,
+        'check_every_n_steps': 6,
         'warm_tile_size': 768,
         'hot_tile_size': 512,
         'warm_upscale_chunk_t': 16,
@@ -332,8 +355,8 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
         t_key = '1'
     tier_spec = TIER_THERMAL_REMEDIATION_MATRIX[t_key]
     devops_shields = _load_devops_hardware_shields_json()
-    cfg_max_gpu = max(83.0, float(devops_shields.get('MAX_GPU_TEMP_CELSIUS', tier_spec['trigger_gpu_c']) or tier_spec['trigger_gpu_c']))
-    cfg_max_cpu = max(89.0, float(devops_shields.get('MAX_CPU_TEMP_CELSIUS', tier_spec['trigger_cpu_c']) or tier_spec['trigger_cpu_c']))
+    cfg_max_gpu = max(65.0, min(88.0, float(devops_shields.get('MAX_GPU_TEMP_CELSIUS', tier_spec['trigger_gpu_c']) or tier_spec['trigger_gpu_c'])))
+    cfg_max_cpu = max(70.0, min(93.0, float(devops_shields.get('MAX_CPU_TEMP_CELSIUS', tier_spec['trigger_cpu_c']) or tier_spec['trigger_cpu_c'])))
     cfg_cd_sec = max(2, int(devops_shields.get('EMERGENCY_COOLDOWN_DELAY_SEC', 4) or 4))
     cpu_cores = max(2, int(os.cpu_count() or 8))
     if t_key == '1':
@@ -348,6 +371,7 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
     else:
         base_torch_t = max(8, min(16, (cpu_cores * 3) // 4))
         base_ff_t = max(6, min(12, cpu_cores // 2))
+    tier_cool_offset = 0.0 if t_key == '1' else (1.0 if t_key == '2' else 2.0)
     if raw_m.startswith('disabled') or 'avstängd' in raw_m:
         cfg = {
             'enabled': False,
@@ -365,7 +389,9 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'sustained_soak_sec': 60.0,
             'cooldown_step_sec': 1.0,
             'inter_stage_pause_sec': 0.0,
+            'inter_window_pause_sec': 0.0,
             'step_micro_sleep_sec': 0.0,
+            'always_pace_steps': False,
             'check_every_n_steps': 999,
             'max_torch_threads': cpu_cores,
             'max_ffmpeg_threads': min(12, cpu_cores),
@@ -376,8 +402,8 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'force_inter_window_purge': False,
         }
     elif raw_m.startswith('cool_quiet') or 'sval' in raw_m:
-        trig_g = max(80.0, float(tier_spec['trigger_gpu_c']) - 2.5)
-        trig_c = max(85.0, float(tier_spec['trigger_cpu_c']) - 3.0)
+        trig_g = round(72.0 + tier_cool_offset, 1)
+        trig_c = round(80.0 + tier_cool_offset, 1)
         cfg = {
             'enabled': True,
             'mode_key': 'cool_quiet_safe',
@@ -385,28 +411,30 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'architecture_class': tier_spec['architecture_class'],
             'remediation_actions': tuple(tier_spec['remediation_actions']),
             'trigger_gpu_c': trig_g,
-            'resume_gpu_c': trig_g - 4.0,
-            'ceil_gpu_c': float(tier_spec['ceil_gpu_c']) - 1.5,
+            'resume_gpu_c': round(trig_g - 4.5, 1),
+            'ceil_gpu_c': round(trig_g + 4.0, 1),
             'trigger_cpu_c': trig_c,
-            'resume_cpu_c': trig_c - 5.0,
-            'ceil_cpu_c': float(tier_spec['ceil_cpu_c']) - 1.5,
-            'power_duty_cap_pct': max(92.0, float(tier_spec['power_duty_cap_pct']) - 3.0),
-            'sustained_soak_sec': max(12.0, float(tier_spec['sustained_soak_sec']) - 6.0),
+            'resume_cpu_c': round(trig_c - 5.0, 1),
+            'ceil_cpu_c': round(trig_c + 5.0, 1),
+            'power_duty_cap_pct': 85.0,
+            'sustained_soak_sec': 8.0,
             'cooldown_step_sec': float(cfg_cd_sec),
-            'inter_stage_pause_sec': round(float(tier_spec['inter_stage_pause_sec']) + 0.15, 3),
-            'step_micro_sleep_sec': 0.0,
-            'check_every_n_steps': max(3, int(tier_spec['check_every_n_steps']) - 1),
+            'inter_stage_pause_sec': 0.65,
+            'inter_window_pause_sec': 1.20,
+            'step_micro_sleep_sec': 0.045,
+            'always_pace_steps': True,
+            'check_every_n_steps': 2,
             'max_torch_threads': max(4, base_torch_t - 1),
             'max_ffmpeg_threads': max(2, base_ff_t - 1),
             'warm_tile_size': tier_spec['warm_tile_size'],
             'hot_tile_size': max(256, int(tier_spec['hot_tile_size'])),
-            'warm_upscale_chunk_t': max(2, int(tier_spec['warm_upscale_chunk_t'])),
-            'warm_rife_batch_sz': max(2, int(tier_spec['warm_rife_batch_sz'])),
+            'warm_upscale_chunk_t': min(4, max(2, int(tier_spec['warm_upscale_chunk_t']))),
+            'warm_rife_batch_sz': 2,
             'force_inter_window_purge': True if t_key in ('1', '2', '3') else False,
         }
     elif raw_m.startswith('balanced') or 'balanserad' in raw_m:
-        trig_g = max(82.0, float(tier_spec['trigger_gpu_c']) - 1.0)
-        trig_c = max(88.0, float(tier_spec['trigger_cpu_c']) - 1.0)
+        trig_g = round(76.0 + tier_cool_offset, 1)
+        trig_c = round(84.0 + tier_cool_offset, 1)
         cfg = {
             'enabled': True,
             'mode_key': 'balanced_studio',
@@ -414,28 +442,30 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'architecture_class': tier_spec['architecture_class'],
             'remediation_actions': tuple(tier_spec['remediation_actions']),
             'trigger_gpu_c': trig_g,
-            'resume_gpu_c': trig_g - 4.0,
-            'ceil_gpu_c': float(tier_spec['ceil_gpu_c']),
+            'resume_gpu_c': round(trig_g - 4.5, 1),
+            'ceil_gpu_c': round(trig_g + 4.0, 1),
             'trigger_cpu_c': trig_c,
-            'resume_cpu_c': trig_c - 5.0,
-            'ceil_cpu_c': float(tier_spec['ceil_cpu_c']),
-            'power_duty_cap_pct': float(tier_spec['power_duty_cap_pct']),
-            'sustained_soak_sec': max(16.0, float(tier_spec['sustained_soak_sec']) - 2.0),
+            'resume_cpu_c': round(trig_c - 5.0, 1),
+            'ceil_cpu_c': round(trig_c + 4.5, 1),
+            'power_duty_cap_pct': 90.0,
+            'sustained_soak_sec': 8.0,
             'cooldown_step_sec': float(cfg_cd_sec),
-            'inter_stage_pause_sec': float(tier_spec['inter_stage_pause_sec']),
-            'step_micro_sleep_sec': 0.0,
-            'check_every_n_steps': int(tier_spec['check_every_n_steps']),
+            'inter_stage_pause_sec': 0.45,
+            'inter_window_pause_sec': 0.85,
+            'step_micro_sleep_sec': 0.020,
+            'always_pace_steps': False,
+            'check_every_n_steps': 3,
             'max_torch_threads': base_torch_t,
             'max_ffmpeg_threads': base_ff_t,
             'warm_tile_size': tier_spec['warm_tile_size'],
             'hot_tile_size': tier_spec['hot_tile_size'],
             'warm_upscale_chunk_t': tier_spec['warm_upscale_chunk_t'],
-            'warm_rife_batch_sz': tier_spec['warm_rife_batch_sz'],
+            'warm_rife_batch_sz': max(2, min(3, int(tier_spec['warm_rife_batch_sz']) + 1)),
             'force_inter_window_purge': bool(tier_spec['force_inter_window_purge']),
         }
     elif raw_m.startswith('turbo'):
-        trig_g = max(85.0, float(tier_spec['trigger_gpu_c']) + 2.0)
-        trig_c = max(91.0, float(tier_spec['trigger_cpu_c']) + 2.0)
+        trig_g = round(83.0 + min(2.0, tier_cool_offset), 1)
+        trig_c = round(88.0 + min(2.0, tier_cool_offset), 1)
         cfg = {
             'enabled': True,
             'mode_key': 'turbo_high_ceiling',
@@ -443,28 +473,30 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'architecture_class': tier_spec['architecture_class'],
             'remediation_actions': tuple(tier_spec['remediation_actions']),
             'trigger_gpu_c': trig_g,
-            'resume_gpu_c': trig_g - 4.0,
-            'ceil_gpu_c': max(88.5, float(tier_spec['ceil_gpu_c']) + 1.5),
+            'resume_gpu_c': round(trig_g - 4.5, 1),
+            'ceil_gpu_c': round(trig_g + 3.5, 1),
             'trigger_cpu_c': trig_c,
-            'resume_cpu_c': trig_c - 4.5,
-            'ceil_cpu_c': max(94.0, float(tier_spec['ceil_cpu_c'])),
-            'power_duty_cap_pct': min(99.0, float(tier_spec['power_duty_cap_pct']) + 2.0),
-            'sustained_soak_sec': float(tier_spec['sustained_soak_sec']) + 10.0,
+            'resume_cpu_c': round(trig_c - 4.5, 1),
+            'ceil_cpu_c': round(trig_c + 4.5, 1),
+            'power_duty_cap_pct': 98.0,
+            'sustained_soak_sec': 18.0,
             'cooldown_step_sec': float(cfg_cd_sec),
-            'inter_stage_pause_sec': max(0.10, round(float(tier_spec['inter_stage_pause_sec']) * 0.5, 3)),
+            'inter_stage_pause_sec': 0.15,
+            'inter_window_pause_sec': 0.25,
             'step_micro_sleep_sec': 0.0,
-            'check_every_n_steps': max(6, int(tier_spec['check_every_n_steps']) + 2),
+            'always_pace_steps': False,
+            'check_every_n_steps': 6,
             'max_torch_threads': min(cpu_cores, base_torch_t + 2),
             'max_ffmpeg_threads': min(12, base_ff_t + 2),
             'warm_tile_size': tier_spec['warm_tile_size'],
             'hot_tile_size': tier_spec['hot_tile_size'],
             'warm_upscale_chunk_t': tier_spec['warm_upscale_chunk_t'],
-            'warm_rife_batch_sz': tier_spec['warm_rife_batch_sz'],
+            'warm_rife_batch_sz': max(4, int(tier_spec['warm_rife_batch_sz'])),
             'force_inter_window_purge': bool(tier_spec['force_inter_window_purge']),
         }
     else:
-        trig_g = max(float(tier_spec['trigger_gpu_c']), cfg_max_gpu)
-        trig_c = max(float(tier_spec['trigger_cpu_c']), cfg_max_cpu)
+        trig_g = round(min(float(tier_spec['trigger_gpu_c']), cfg_max_gpu), 1)
+        trig_c = round(min(float(tier_spec['trigger_cpu_c']), cfg_max_cpu), 1)
         cfg = {
             'enabled': True,
             'mode_key': 'auto_devops_shield',
@@ -472,16 +504,18 @@ def resolve_cinematrix_thermal_shield_config(thermal_protection_mode: str = 'aut
             'architecture_class': tier_spec['architecture_class'],
             'remediation_actions': tuple(tier_spec['remediation_actions']),
             'trigger_gpu_c': trig_g,
-            'resume_gpu_c': float(tier_spec['resume_gpu_c']),
-            'ceil_gpu_c': float(tier_spec['ceil_gpu_c']),
+            'resume_gpu_c': round(trig_g - 4.5, 1),
+            'ceil_gpu_c': round(max(trig_g + 4.0, float(tier_spec['ceil_gpu_c'])), 1),
             'trigger_cpu_c': trig_c,
-            'resume_cpu_c': float(tier_spec['resume_cpu_c']),
-            'ceil_cpu_c': float(tier_spec['ceil_cpu_c']),
+            'resume_cpu_c': round(trig_c - 5.5, 1),
+            'ceil_cpu_c': round(max(trig_c + 4.5, float(tier_spec['ceil_cpu_c'])), 1),
             'power_duty_cap_pct': float(tier_spec['power_duty_cap_pct']),
             'sustained_soak_sec': float(tier_spec['sustained_soak_sec']),
             'cooldown_step_sec': float(cfg_cd_sec),
             'inter_stage_pause_sec': float(tier_spec['inter_stage_pause_sec']),
-            'step_micro_sleep_sec': 0.0,
+            'inter_window_pause_sec': float(tier_spec.get('inter_window_pause_sec', 0.80)),
+            'step_micro_sleep_sec': float(tier_spec.get('step_micro_sleep_sec', 0.020)),
+            'always_pace_steps': False,
             'check_every_n_steps': int(tier_spec['check_every_n_steps']),
             'max_torch_threads': base_torch_t,
             'max_ffmpeg_threads': base_ff_t,
@@ -510,6 +544,8 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
     gpu_temps_all = []
     gpu_power_w = None
     gpu_power_limit_w = None
+    gpu_power_enforced_w = None
+    gpu_power_default_w = None
     vram_used_mb = None
     vram_total_mb = None
     if not _THERMAL_SENTINEL_CACHE['nvml_init_attempted']:
@@ -528,7 +564,8 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
             import pynvml
             dev_cnt = max(1, int(pynvml.nvmlDeviceGetCount()))
             tot_pwr = 0.0
-            tot_lim = 0.0
+            tot_enf_lim = 0.0
+            tot_def_lim = 0.0
             for d_i in range(dev_cnt):
                 handle = pynvml.nvmlDeviceGetHandleByIndex(d_i)
                 t_i = float(pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU))
@@ -537,10 +574,25 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
                     tot_pwr += float(pynvml.nvmlDeviceGetPowerUsage(handle)) / 1000.0
                 except Exception:
                     pass
+                enf_i = 0.0
+                def_i = 0.0
                 try:
-                    tot_lim += float(pynvml.nvmlDeviceGetEnforcedPowerLimit(handle)) / 1000.0
+                    enf_i = float(pynvml.nvmlDeviceGetEnforcedPowerLimit(handle)) / 1000.0
+                except Exception:
+                    try:
+                        enf_i = float(pynvml.nvmlDeviceGetPowerManagementLimit(handle)) / 1000.0
+                    except Exception:
+                        pass
+                try:
+                    def_i = float(pynvml.nvmlDeviceGetPowerManagementDefaultLimit(handle)) / 1000.0
                 except Exception:
                     pass
+                if enf_i > 0.0:
+                    tot_enf_lim += enf_i
+                if def_i > 0.0:
+                    tot_def_lim += def_i
+                elif enf_i > 0.0:
+                    tot_def_lim += enf_i
                 if d_i == 0:
                     mem_info = pynvml.nvmlDeviceGetMemoryInfo(handle)
                     vram_used_mb = float(mem_info.used) / (1024.0 ** 2)
@@ -549,8 +601,12 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
                 gpu_temp_c = max(gpu_temps_all)
             if tot_pwr > 0.0:
                 gpu_power_w = tot_pwr
-            if tot_lim > 0.0:
-                gpu_power_limit_w = tot_lim
+            if tot_enf_lim > 0.0:
+                gpu_power_enforced_w = tot_enf_lim
+            if tot_def_lim > 0.0:
+                gpu_power_default_w = tot_def_lim
+            if tot_def_lim > 0.0 or tot_enf_lim > 0.0:
+                gpu_power_limit_w = max(tot_def_lim, tot_enf_lim)
         except Exception:
             pass
     if gpu_temp_c is None and _THERMAL_SENTINEL_CACHE.get('smi_bin'):
@@ -564,7 +620,7 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
                     s_info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                     s_info.wShowWindow = 0
             res = subprocess.run(
-                [_THERMAL_SENTINEL_CACHE['smi_bin'], '--query-gpu=temperature.gpu,power.draw,power.limit,memory.used,memory.total', '--format=csv,noheader,nounits'],
+                [_THERMAL_SENTINEL_CACHE['smi_bin'], '--query-gpu=temperature.gpu,power.draw,power.limit,power.default_limit,memory.used,memory.total', '--format=csv,noheader,nounits'],
                 capture_output=True,
                 text=True,
                 startupinfo=s_info,
@@ -574,28 +630,38 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
             if res.returncode == 0 and res.stdout.strip():
                 lines = [ln.strip() for ln in res.stdout.strip().splitlines() if ln.strip()]
                 tot_p = 0.0
-                tot_l = 0.0
+                tot_el = 0.0
+                tot_dl = 0.0
                 for (l_i, ln) in enumerate(lines):
                     parts = [p.strip() for p in ln.split(',')]
-                    if len(parts) >= 5:
+                    if len(parts) >= 6:
                         t_v = float(parts[0]) if parts[0] not in ('[N/A]', 'N/A', '') else None
                         p_v = float(parts[1]) if parts[1] not in ('[N/A]', 'N/A', '') else None
-                        l_v = float(parts[2]) if parts[2] not in ('[N/A]', 'N/A', '') else None
+                        el_v = float(parts[2]) if parts[2] not in ('[N/A]', 'N/A', '') else None
+                        dl_v = float(parts[3]) if parts[3] not in ('[N/A]', 'N/A', '') else None
                         if t_v is not None:
                             gpu_temps_all.append(round(t_v, 1))
                         if p_v is not None:
                             tot_p += p_v
-                        if l_v is not None:
-                            tot_l += l_v
+                        if el_v is not None:
+                            tot_el += el_v
+                        if dl_v is not None:
+                            tot_dl += dl_v
+                        elif el_v is not None:
+                            tot_dl += el_v
                         if l_i == 0:
-                            vram_used_mb = float(parts[3]) if parts[3] not in ('[N/A]', 'N/A', '') else None
-                            vram_total_mb = float(parts[4]) if parts[4] not in ('[N/A]', 'N/A', '') else None
+                            vram_used_mb = float(parts[4]) if parts[4] not in ('[N/A]', 'N/A', '') else None
+                            vram_total_mb = float(parts[5]) if parts[5] not in ('[N/A]', 'N/A', '') else None
                 if gpu_temps_all:
                     gpu_temp_c = max(gpu_temps_all)
                 if tot_p > 0.0:
                     gpu_power_w = tot_p
-                if tot_l > 0.0:
-                    gpu_power_limit_w = tot_l
+                if tot_el > 0.0:
+                    gpu_power_enforced_w = tot_el
+                if tot_dl > 0.0:
+                    gpu_power_default_w = tot_dl
+                if tot_dl > 0.0 or tot_el > 0.0:
+                    gpu_power_limit_w = max(tot_dl, tot_el)
         except Exception:
             pass
     cpu_pct = 0.0
@@ -629,6 +695,8 @@ def probe_cinematrix_hardware_thermals(force_refresh: bool = False) -> dict:
         'cpu_utilization_pct': round(float(cpu_pct), 1),
         'gpu_power_w': round(float(gpu_power_w), 1) if gpu_power_w is not None else 55.0,
         'gpu_power_limit_w': round(float(gpu_power_limit_w), 1) if gpu_power_limit_w is not None else 300.0,
+        'gpu_power_enforced_w': round(float(gpu_power_enforced_w), 1) if gpu_power_enforced_w is not None else (round(float(gpu_power_limit_w), 1) if gpu_power_limit_w is not None else 300.0),
+        'gpu_power_default_w': round(float(gpu_power_default_w), 1) if gpu_power_default_w is not None else (round(float(gpu_power_limit_w), 1) if gpu_power_limit_w is not None else 300.0),
         'vram_used_mb': round(float(vram_used_mb), 1) if vram_used_mb is not None else None,
         'vram_total_mb': round(float(vram_total_mb), 1) if vram_total_mb is not None else None,
         'vram_stress_pct': vram_pct,
@@ -658,21 +726,25 @@ def _apply_tier_specific_thermal_remediations(
     trig_gpu = float(shield_cfg.get('trigger_gpu_c', tier_spec['trigger_gpu_c']))
     trig_cpu = float(shield_cfg.get('trigger_cpu_c', tier_spec['trigger_cpu_c']))
     duty_cap_pct = float(shield_cfg.get('power_duty_cap_pct', tier_spec['power_duty_cap_pct']))
-    soak_limit = max(8.0, float(shield_cfg.get('sustained_soak_sec', tier_spec.get('sustained_soak_sec', 20.0))))
+    soak_limit = max(4.0, float(shield_cfg.get('sustained_soak_sec', tier_spec.get('sustained_soak_sec', 10.0))))
     sustained_sec = float(_THERMAL_SENTINEL_CACHE.get('sustained_stress_sec', 0.0) or 0.0)
+    mode_k = str(shield_cfg.get('mode_key', 'auto_devops_shield'))
+    is_cool_mode = (mode_k == 'cool_quiet_safe')
     is_warm = bool(
-        is_over_trigger
+        is_cool_mode
+        or is_over_trigger
         or sustained_sec >= (soak_limit * 0.5)
-        or gpu_c >= (trig_gpu - 1.0)
+        or gpu_c >= (trig_gpu - 2.0)
         or cpu_c >= (trig_cpu - 2.0)
-        or (pwr_pct >= duty_cap_pct and gpu_c >= (trig_gpu - 2.0))
+        or (pwr_lim > 80.0 and pwr_pct >= duty_cap_pct)
     )
     active_actions = []
     default_tile = 512 if t_key in ('1', '2') else (768 if t_key == '3' else 1024)
     default_chunk = 8 if t_key == '1' else (12 if t_key == '2' else (16 if t_key == '3' else 32))
-    default_rife = 6 if t_key in ('1', '2', '3') else 8
+    default_rife = 4 if t_key == '1' else (6 if t_key in ('2', '3') else 8)
     overrides = {
         'tier_id': t_key,
+        'mode_key': mode_k,
         'architecture_class': tier_spec['architecture_class'],
         'is_warm': is_warm,
         'sustained_stress_sec': round(sustained_sec, 1),
@@ -681,7 +753,7 @@ def _apply_tier_specific_thermal_remediations(
         'upscale_chunk_t': default_chunk,
         'rife_batch_sz': default_rife,
         'inter_window_vram_purge': bool(t_key == '1'),
-        'allow_pinned_memory': True,
+        'allow_pinned_memory': not is_cool_mode,
         'use_cuda_stream': bool(t_key in ('3', '4')),
         'matmul_precision': 'highest' if t_key == '4' else 'high',
         'active_remediations': active_actions,
@@ -690,7 +762,7 @@ def _apply_tier_specific_thermal_remediations(
         if is_warm:
             overrides['tile_size'] = int(shield_cfg.get('hot_tile_size', 256) if is_over_trigger else shield_cfg.get('warm_tile_size', 384))
             overrides['upscale_chunk_t'] = int(shield_cfg.get('warm_upscale_chunk_t', 4))
-            overrides['rife_batch_sz'] = int(shield_cfg.get('warm_rife_batch_sz', 3))
+            overrides['rife_batch_sz'] = int(shield_cfg.get('warm_rife_batch_sz', 2))
             overrides['inter_window_vram_purge'] = True
             overrides['allow_pinned_memory'] = False
             active_actions.extend(['sustained_soak_integral_guard', 'x3d_avx_thread_cap_on_soak', 'dynamic_tile_and_batch_downshift', 'disable_pinned_dma_on_heat'])
@@ -701,7 +773,7 @@ def _apply_tier_specific_thermal_remediations(
         if is_warm:
             overrides['tile_size'] = int(shield_cfg.get('warm_tile_size', 384))
             overrides['upscale_chunk_t'] = int(shield_cfg.get('warm_upscale_chunk_t', 6))
-            overrides['rife_batch_sz'] = int(shield_cfg.get('warm_rife_batch_sz', 4))
+            overrides['rife_batch_sz'] = int(shield_cfg.get('warm_rife_batch_sz', 3))
             overrides['inter_window_vram_purge'] = True
             active_actions.extend(['gddr_vram_junction_tile_stepdown', 'inter_window_vram_purge_escalation'])
     elif t_key == '3':
@@ -767,7 +839,28 @@ def enforce_cinematrix_thermal_shield(
         shield_cfg = resolve_cinematrix_thermal_shield_config(prof.get('thermal_protection_mode', 'auto_devops_shield'), t_id)
     if not bool(shield_cfg.get('enabled', True)):
         return {'throttled': False, 'mode': 'disabled', 'tier_id': t_id, 'runtime_overrides': {}}
-    check_n = max(1, int(shield_cfg.get('check_every_n_steps', 5) or 5))
+    micro_sleep = float(shield_cfg.get('step_micro_sleep_sec', 0.0) or 0.0)
+    always_pace = bool(shield_cfg.get('always_pace_steps', False))
+    if micro_sleep > 0.001 and total_steps > 0 and not force_inter_stage_pause:
+        should_pace = always_pace
+        if not should_pace:
+            last_m = _THERMAL_SENTINEL_CACHE.get('last_metrics')
+            if isinstance(last_m, dict):
+                l_gpu = float(last_m.get('gpu_temp_c', 42.0))
+                l_pwr = float(last_m.get('gpu_power_w', 55.0))
+                l_lim = max(100.0, float(last_m.get('gpu_power_limit_w', 300.0)))
+                l_pct = (l_pwr / l_lim) * 100.0
+                d_cap = float(shield_cfg.get('power_duty_cap_pct', 92.0))
+                t_gpu = float(shield_cfg.get('trigger_gpu_c', 78.0))
+                should_pace = bool(l_pct >= (d_cap - 6.0) or l_gpu >= (t_gpu - 5.0))
+        if should_pace:
+            try:
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+            except Exception:
+                pass
+            time.sleep(micro_sleep)
+    check_n = max(1, int(shield_cfg.get('check_every_n_steps', 4) or 4))
     if total_steps > 0 and not force_inter_stage_pause:
         if step_idx > 0 and (step_idx % check_n != 0) and (step_idx != total_steps - 1):
             return {
@@ -777,7 +870,13 @@ def enforce_cinematrix_thermal_shield(
                 'runtime_overrides': _THERMAL_SENTINEL_CACHE.get('last_runtime_overrides', {}),
             }
     if force_inter_stage_pause:
-        inter_pause = float(shield_cfg.get('inter_stage_pause_sec', 0.20) or 0.0)
+        tag_low = str(stage_tag or '').lower()
+        is_win_boundary = any(tok in tag_low for tok in ('win', 'window', 'handoff'))
+        inter_pause = float(
+            shield_cfg.get('inter_window_pause_sec', shield_cfg.get('inter_stage_pause_sec', 0.50))
+            if is_win_boundary
+            else shield_cfg.get('inter_stage_pause_sec', 0.45)
+        )
         if inter_pause > 0.01:
             try:
                 if torch.cuda.is_available():
@@ -790,28 +889,38 @@ def enforce_cinematrix_thermal_shield(
     prev_ts = float(_THERMAL_SENTINEL_CACHE.get('last_stress_eval_ts', 0.0) or 0.0)
     dt = max(0.1, min(8.0, now_ts - prev_ts)) if prev_ts > 0.0 else 1.0
     _THERMAL_SENTINEL_CACHE['last_stress_eval_ts'] = now_ts
-    trig_gpu = float(shield_cfg.get('trigger_gpu_c', 83.0))
+    trig_gpu = float(shield_cfg.get('trigger_gpu_c', 78.0))
     res_gpu = float(shield_cfg.get('resume_gpu_c', trig_gpu - 4.5))
-    ceil_gpu = float(shield_cfg.get('ceil_gpu_c', 87.0))
-    trig_cpu = float(shield_cfg.get('trigger_cpu_c', 89.0))
-    res_cpu = float(shield_cfg.get('resume_cpu_c', trig_cpu - 6.0))
-    ceil_cpu = float(shield_cfg.get('ceil_cpu_c', 93.0))
-    soak_limit_sec = max(8.0, float(shield_cfg.get('sustained_soak_sec', 20.0)))
+    ceil_gpu = float(shield_cfg.get('ceil_gpu_c', 82.0))
+    trig_cpu = float(shield_cfg.get('trigger_cpu_c', 85.0))
+    res_cpu = float(shield_cfg.get('resume_cpu_c', trig_cpu - 5.5))
+    ceil_cpu = float(shield_cfg.get('ceil_cpu_c', 89.5))
+    soak_limit_sec = max(4.0, float(shield_cfg.get('sustained_soak_sec', 10.0)))
     gpu_c = float(snap.get('gpu_temp_c', 42.0))
     cpu_c = float(snap.get('cpu_temp_c', 44.0))
     pwr_w = float(snap.get('gpu_power_w', 55.0))
-    pwr_lim = max(100.0, float(snap.get('gpu_power_limit_w', 300.0)))
+    def_lim = max(100.0, float(snap.get('gpu_power_default_w', snap.get('gpu_power_limit_w', 300.0)) or 300.0))
+    enf_lim = max(100.0, float(snap.get('gpu_power_enforced_w', def_lim) or def_lim))
+    pwr_lim = max(def_lim, enf_lim, 300.0 if (t_id == '1' and enf_lim >= 220.0 and def_lim <= 272.0) else def_lim)
     pwr_pct = (pwr_w / pwr_lim) * 100.0
-    duty_cap_pct = float(shield_cfg.get('power_duty_cap_pct', 96.5))
-    power_soak = bool(pwr_lim > 80.0 and pwr_pct >= duty_cap_pct and gpu_c >= (trig_gpu - 1.5))
+    duty_cap_pct = float(shield_cfg.get('power_duty_cap_pct', 92.0))
+    hw_power_capped = bool((enf_lim <= pwr_lim * 0.91) or (t_id == '1' and enf_lim <= 272.0))
+    if hw_power_capped:
+        power_soak = bool(pwr_w > (enf_lim * 1.06) and pwr_pct >= (duty_cap_pct + 6.0))
+    else:
+        power_soak = bool(pwr_lim > 80.0 and pwr_pct >= duty_cap_pct)
     is_critical_ceil = bool(gpu_c >= ceil_gpu or cpu_c >= ceil_cpu)
-    is_high_stress = bool(gpu_c >= trig_gpu or cpu_c >= trig_cpu or power_soak)
+    is_thermal_stress = bool(gpu_c >= trig_gpu or cpu_c >= trig_cpu)
+    is_high_stress = bool(is_thermal_stress or power_soak)
     sustained_sec = float(_THERMAL_SENTINEL_CACHE.get('sustained_stress_sec', 0.0) or 0.0)
     if is_high_stress:
-        over_g = max(0.0, gpu_c - trig_gpu + 1.0)
-        over_c = max(0.0, cpu_c - trig_cpu + 1.0)
-        pwr_factor = max(0.75, min(1.35, pwr_pct / 90.0))
-        intensity_mult = max(0.85, min(2.5, max(over_g / 2.0, over_c / 2.0, 1.0) * pwr_factor))
+        if is_thermal_stress:
+            over_g = max(0.0, gpu_c - trig_gpu + 1.0)
+            over_c = max(0.0, cpu_c - trig_cpu + 1.0)
+            pwr_factor = max(0.85, min(1.35, pwr_pct / 90.0))
+            intensity_mult = max(1.0, min(2.4, max(over_g / 2.0, over_c / 2.0, 1.0) * pwr_factor))
+        else:
+            intensity_mult = max(0.85, min(1.15, 0.85 + max(0.0, pwr_pct - duty_cap_pct) / 25.0))
         sustained_sec = min(soak_limit_sec * 2.0, sustained_sec + dt * intensity_mult)
     else:
         sustained_sec = max(0.0, sustained_sec - dt * 1.8)
@@ -838,14 +947,16 @@ def enforce_cinematrix_thermal_shield(
     except Exception:
         pass
     rem_str = ', '.join(overrides.get('active_remediations', ())) or 'cooldown_pause'
-    reason_tag = 'AKUT TAK-GRÄNS' if is_critical_ceil else f'UTHÅLLIG VÄRMEMÄTTNAD ({sustained_sec:.1f}s/{soak_limit_sec:.0f}s)'
+    is_pure_power_brake = bool(power_soak and gpu_c < trig_gpu and cpu_c < trig_cpu and not is_critical_ceil)
+    reason_tag = 'AKUT TAK-GRÄNS' if is_critical_ceil else ('EFFEKTBROMS / VRM-SKYDD' if is_pure_power_brake else f'UTHÅLLIG VÄRMEMÄTTNAD ({sustained_sec:.1f}s/{soak_limit_sec:.0f}s)')
     print(
         f'🛡️ [EZ-THERMAL-SHIELD][TIER-{t_id}] Värme-/Effektbroms ({reason_tag}) vid [{stage_tag}] -> '
-        f'GPU: {gpu_c:.1f}°C (Soak-gräns {trig_gpu:.1f}°C / Tak {ceil_gpu:.1f}°C) | CPU: {cpu_c:.1f}°C (Gräns {trig_cpu:.1f}°C) | '
-        f'Effekt: {pwr_w:.0f}W/{pwr_lim:.0f}W ({pwr_pct:.0f}%) | Tier-{t_id} Åtgärder: [{rem_str}]. Pausar tills GPU <= {res_gpu:.1f}°C...'
+        f'GPU: {gpu_c:.1f}°C (Gräns {trig_gpu:.1f}°C / Tak {ceil_gpu:.1f}°C) | CPU: {cpu_c:.1f}°C (Gräns {trig_cpu:.1f}°C) | '
+        f'Effekt: {pwr_w:.0f}W/{pwr_lim:.0f}W ({pwr_pct:.0f}% vs tak {duty_cap_pct:.0f}%) | Tier-{t_id} Åtgärder: [{rem_str}]. Kyler ned...'
     )
     waited = 0.0
-    max_wait = 35.0
+    min_despike_sec = 2.0 if is_pure_power_brake else 1.0
+    max_wait = 6.0 if is_pure_power_brake else 35.0
     while waited < max_wait:
         if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
             comfy.model_management.throw_exception_if_processing_interrupted()
@@ -855,13 +966,17 @@ def enforce_cinematrix_thermal_shield(
         gpu_c = float(snap.get('gpu_temp_c', 42.0))
         cpu_c = float(snap.get('cpu_temp_c', 44.0))
         pwr_w = float(snap.get('gpu_power_w', 55.0))
-        if gpu_c <= res_gpu and cpu_c <= res_cpu:
+        c_def = max(100.0, float(snap.get('gpu_power_default_w', snap.get('gpu_power_limit_w', 300.0)) or 300.0))
+        c_enf = max(100.0, float(snap.get('gpu_power_enforced_w', c_def) or c_def))
+        pwr_lim = max(c_def, c_enf, 300.0 if (t_id == '1' and c_enf >= 220.0 and c_def <= 272.0) else c_def)
+        pwr_pct = (pwr_w / pwr_lim) * 100.0
+        if waited >= min_despike_sec and gpu_c <= res_gpu and cpu_c <= res_cpu and (hw_power_capped or pwr_pct < duty_cap_pct):
             break
         if int(waited) % 5 == 0:
             print(f'❄️ [EZ-THERMAL-SHIELD][TIER-{t_id}] Kyler hårdvara ({waited:.0f}s)... GPU: {gpu_c:.1f}°C (Mål <= {res_gpu:.1f}°C) | CPU: {cpu_c:.1f}°C | Effekt: {pwr_w:.0f}W')
     _THERMAL_SENTINEL_CACHE['sustained_stress_sec'] = 0.0
     _THERMAL_SENTINEL_CACHE['last_stress_eval_ts'] = time.time()
-    print(f'🟢 [EZ-THERMAL-SHIELD][TIER-{t_id}] Termisk marginal återställd efter {waited:.1f}s (GPU: {gpu_c:.1f}°C | CPU: {cpu_c:.1f}°C). Återupptar [{stage_tag}] i full hastighet!')
+    print(f'🟢 [EZ-THERMAL-SHIELD][TIER-{t_id}] Termisk marginal återställd efter {waited:.1f}s (GPU: {gpu_c:.1f}°C | CPU: {cpu_c:.1f}°C | {pwr_w:.0f}W). Återupptar [{stage_tag}]!')
     return {
         'throttled': True,
         'waited_sec': waited,

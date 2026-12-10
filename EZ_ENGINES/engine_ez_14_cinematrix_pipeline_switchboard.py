@@ -2,15 +2,24 @@
 from typing import Any, Dict, List, Tuple
 
 PIPELINE_EXECUTION_MODE_CHOICES: List[str] = [
-    "full_studio_image_and_video (Full Studio: Bild [03-04] + Video [05-08])",
-    "image_only_krea2_studio (Endast Bild: Kör Krea 2 [03-04] — Bypass Video [05-08])",
-    "video_only_direct_i2v (Endast Video: Kör Video [05-08] — Bypass Krea 2 [03-04])",
-    "custom_manual_switches (Manuella Modul-Switchar nedan)",
+    "full_studio_image_and_video (Full Studio: Image [03-04] + Video [05-08])",
+    "image_only_krea2_studio (Image Only: Run Krea 2 [03-04] — Bypass Video [05-08])",
+    "video_only_direct_i2v (Video Only: Run Video [05-08] — Bypass Krea 2 [03-04])",
+    "custom_manual_switches (Manual Module Switches Below)",
 ]
 
 BYPASS_BEHAVIOR_CHOICES: List[str] = [
-    "bypass_mode_4 (ComfyUI Bypass — Skicka data genom noden, 0s / 0 VRAM)",
-    "mute_mode_2 (ComfyUI Mute — Tysta noden helt)",
+    "bypass_mode_4 (ComfyUI Bypass — Pass data through node, 0s / 0 VRAM)",
+    "mute_mode_2 (ComfyUI Mute — Silence node completely)",
+]
+
+SWITCHBOARD_THERMAL_CHOICES: List[str] = [
+    "follow_01_canvas_shield (Follow [01] Canvas Thermal Guard — Recommended)",
+    "auto_devops_shield (Auto DevOps Shield — GPU 78°C / CPU 85°C + Smart Cool Pause)",
+    "cool_quiet_safe (Cool & Safe Anti-Crash — GPU 72°C / CPU 80°C + Active Pacing)",
+    "balanced_studio (Balanced Studio — GPU 76°C / CPU 84°C)",
+    "turbo_high_ceiling (Turbo — Critical Emergency Stop Only at GPU 83°C / CPU 88°C)",
+    "disabled (Disabled — No Thermal Throttling)",
 ]
 
 SWITCHBOARD_TARGET_NODE_GROUPS: Dict[str, Tuple[str, ...]] = {
@@ -99,8 +108,8 @@ def compile_pipeline_switchboard_state(
     enable_suno_music_12: bool = True,
     enable_omni_reference_13: bool = True,
     enable_anatomy_dock_09: bool = True,
-    bypass_behavior: str = "bypass_mode_4 (ComfyUI Bypass — Skicka data genom noden, 0s / 0 VRAM)",
-    thermal_protection_mode: str = "auto_devops_shield (Auto DevOps Skydd — GPU 78°C / CPU 85°C + Smart Kylpaus)",
+    bypass_behavior: str = BYPASS_BEHAVIOR_CHOICES[0],
+    thermal_protection_mode: str = SWITCHBOARD_THERMAL_CHOICES[0],
     cinematrix_bus: Dict[str, Any] | None = None,
 ) -> Tuple[Dict[str, Any], str, Dict[str, Any]]:
     flags = resolve_switchboard_execution_flags(
@@ -115,8 +124,33 @@ def compile_pipeline_switchboard_state(
     )
     updated_bus = dict(cinematrix_bus) if isinstance(cinematrix_bus, dict) else {}
     try:
-        from .engine_ez_01_cinematrix_canvas_ingest import resolve_cinematrix_thermal_shield_config
-        t_cfg = resolve_cinematrix_thermal_shield_config(thermal_protection_mode=thermal_protection_mode, tier_id=str(updated_bus.get("hardware_tier", "1")))
+        from .engine_ez_01_cinematrix_canvas_ingest import (
+            resolve_cinematrix_thermal_shield_config,
+            _THERMAL_SENTINEL_CACHE,
+        )
+        tier_str = str(updated_bus.get("hardware_tier", "1"))
+        upstream_cfg = updated_bus.get("thermal_shield") if isinstance(updated_bus.get("thermal_shield"), dict) else None
+        raw_sw_mode = str(thermal_protection_mode or "").strip().lower()
+        is_follow_01 = raw_sw_mode.startswith(("follow_01", "inherit")) or "följ [01]" in raw_sw_mode
+        if is_follow_01 and isinstance(upstream_cfg, dict):
+            t_cfg = dict(upstream_cfg)
+        else:
+            cand_cfg = resolve_cinematrix_thermal_shield_config(
+                thermal_protection_mode=("auto_devops_shield" if is_follow_01 else thermal_protection_mode),
+                tier_id=tier_str,
+            )
+            if (
+                isinstance(upstream_cfg, dict)
+                and bool(upstream_cfg.get("enabled", True))
+                and bool(cand_cfg.get("enabled", True))
+                and float(upstream_cfg.get("trigger_gpu_c", 99.0)) < float(cand_cfg.get("trigger_gpu_c", 99.0))
+            ):
+                t_cfg = dict(upstream_cfg)
+            else:
+                t_cfg = cand_cfg
+        _THERMAL_SENTINEL_CACHE["active_mode"] = str(t_cfg.get("mode_key", "auto_devops_shield"))
+        _THERMAL_SENTINEL_CACHE["active_tier_id"] = str(t_cfg.get("tier_id", tier_str))
+        _THERMAL_SENTINEL_CACHE["active_shield_cfg"] = t_cfg
         updated_bus["thermal_protection_mode"] = t_cfg["mode_key"]
         updated_bus["thermal_shield"] = t_cfg
         if isinstance(updated_bus.get("hardware_tier_profile"), dict):
@@ -131,6 +165,18 @@ def compile_pipeline_switchboard_state(
     updated_bus["bypass_minimax_video"] = not bool(flags["enable_minimax_video_05_08"])
     updated_bus["bypass_qwenvl_compiler"] = not bool(flags["enable_qwenvl_compiler_02"])
     updated_bus["bypass_suno_music"] = not bool(flags["enable_suno_music_12"])
+    if not bool(flags["enable_suno_music_12"]):
+        updated_bus["suno_bypassed"] = True
+        updated_bus.pop("suno_music_studio", None)
+        updated_bus.pop("suno_wired_active", None)
+        updated_bus.pop("suno_direct_audio", None)
+        try:
+            from .engine_ez_12_cinematrix_suno_music_studio import _ACTIVE_SUNO_SESSION_CACHE
+            _ACTIVE_SUNO_SESSION_CACHE["packet"] = None
+        except Exception:
+            pass
+    else:
+        updated_bus["suno_bypassed"] = False
     updated_bus["bypass_omni_reference"] = not bool(flags["enable_omni_reference_13"])
     updated_bus["bypass_anatomy_dock"] = not bool(flags["enable_anatomy_dock_09"])
 
