@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from ..EZ_ENGINES.engine_ez_02_cinematrix_qwenvl_timeline import _verify_cinematrix_license_active, _resolve_dropdown_custom_or_random, discover_dynamic_vlm_models, _tensor_to_pil_and_b64, _resolve_local_vlm_path, _run_local_transformers_vlm, _parse_subject_age_years, _build_age_authority_profile, _apply_age_override_to_text, _normalize_qwenvl_two_block_output, execute_qwenvl_story_compiler, _resolve_audio_soundtrack_mode, _resolve_content_rating_tier, _is_intentional_camera_movement_requested, _resolve_3axis_director_directives, _analyze_scene_cast_and_extras, MASTER_DURATION_PRESETS, STYLE_TARGET_PRESETS, CAMERA_ZOOM_PRESETS, LIGHTING_AMBIENT_PRESETS, SUBJECT_AGE_PRESETS, AGE_DIFFERENCE_PRESETS, CAMERA_MOVEMENT_PRESETS, AUDIO_SOUNDTRACK_MODE_PRESETS, CONTENT_RATING_MODE_PRESETS, SUBJECT_STANCE_POSTURE_PRESETS, BODY_CHOREOGRAPHY_PRESETS, CAMERA_TRAJECTORY_ARC_PRESETS, BACKGROUND_EXTRAS_CROWD_PRESETS
+from ..EZ_ENGINES.engine_ez_02_cinematrix_qwenvl_timeline import _verify_cinematrix_license_active, _resolve_dropdown_custom_or_random, _resolve_dynamic_prompt_wildcards, discover_dynamic_vlm_models, _tensor_to_pil_and_b64, _resolve_local_vlm_path, _run_local_transformers_vlm, _parse_subject_age_years, _build_age_authority_profile, _apply_age_override_to_text, _normalize_qwenvl_two_block_output, sanitize_modern_dit_negative_prompt, execute_qwenvl_story_compiler, _resolve_audio_soundtrack_mode, _resolve_content_rating_tier, _is_intentional_camera_movement_requested, _resolve_3axis_director_directives, _analyze_scene_cast_and_extras, resolve_scene_continuity_mode, MASTER_DURATION_PRESETS, STYLE_TARGET_PRESETS, CAMERA_ZOOM_PRESETS, LIGHTING_AMBIENT_PRESETS, SUBJECT_AGE_PRESETS, AGE_DIFFERENCE_PRESETS, CAMERA_MOVEMENT_PRESETS, AUDIO_SOUNDTRACK_MODE_PRESETS, CONTENT_RATING_MODE_PRESETS, SUBJECT_STANCE_POSTURE_PRESETS, BODY_CHOREOGRAPHY_PRESETS, CAMERA_TRAJECTORY_ARC_PRESETS, BACKGROUND_EXTRAS_CROWD_PRESETS, SCENE_CONTINUITY_MODES
 
 import base64
 import gc
@@ -22,7 +22,7 @@ class EzCinematrixQwenVLAdapter:
     """Adapter managing Qwen3-VL prompt splitting, dropdown/random/custom resolution, dynamic cast/extras, and VRAM reclamation."""
 
     @staticmethod
-    def run_compiler(user_input: str, vlm_model_name: str, master_duration: str, style_target: str, subject_1_age: str, age_difference: str, camera_movement: str, lm_studio_endpoint: str, vram_cleanup_after: bool, camera_zoom: str='medium-shot', lighting_ambient: str='auto', custom_subject_1_age: str='', custom_age_difference: str='', custom_camera_movement: str='', custom_style_or_lighting: str='', custom_duration_seconds: float=0.0, compiler_seed: int=42, seed_mode: str='auto_from_bus_or_local', content_rating_mode: str='Uncensored Artistic / Action (Ingen Censur — Följer Prompten)', audio_soundtrack_mode: str='sfx_only_no_music (Endast Ljudeffekter / Ingen Musik)', subject_stance_posture: str='auto_from_prompt (Auto från Prompt / Bild)', body_choreography_preset: str='auto_from_prompt_or_audio (Auto från Prompt / Ljud)', camera_trajectory_arc: str='follow_02_camera_setting (Följ [02] Kamerainställning / Auto)', background_extras_crowd: str='auto_from_prompt (Auto från Prompt — Slagsmål / Älskog / Barhäng / Stadsvy / Solo)', reference_image=None, cinematrix_bus=None, custom_negative_prompt: str=''):
+    def run_compiler(user_input: str, vlm_model_name: str, master_duration: str, style_target: str, subject_1_age: str, age_difference: str, camera_movement: str, lm_studio_endpoint: str, vram_cleanup_after: bool, camera_zoom: str='medium-shot', lighting_ambient: str='auto', custom_subject_1_age: str='', custom_age_difference: str='', custom_camera_movement: str='', custom_style_or_lighting: str='', custom_duration_seconds: float=0.0, compiler_seed: int=42, seed_mode: str='auto_from_bus_or_local', content_rating_mode: str=CONTENT_RATING_MODE_PRESETS[0], audio_soundtrack_mode: str=AUDIO_SOUNDTRACK_MODE_PRESETS[0], subject_stance_posture: str=SUBJECT_STANCE_POSTURE_PRESETS[0], body_choreography_preset: str=BODY_CHOREOGRAPHY_PRESETS[0], camera_trajectory_arc: str=CAMERA_TRAJECTORY_ARC_PRESETS[0], background_extras_crowd: str=BACKGROUND_EXTRAS_CROWD_PRESETS[0], reference_image=None, cinematrix_bus=None, custom_negative_prompt: str='', scene_continuity_mode: str=SCENE_CONTINUITY_MODES[0], custom_image_negative_prompt: str='', custom_video_negative_prompt: str=''):
         bus = dict(cinematrix_bus) if isinstance(cinematrix_bus, dict) else {}
         master_seed = int(bus.get('canvas_seed', bus.get('master_seed', compiler_seed)))
         sync_all = bool(bus.get('sync_all_seeds', False)) or str(bus.get('seed_sync_mode', '')).lower().startswith('sync_all')
@@ -33,51 +33,125 @@ class EzCinematrixQwenVLAdapter:
             eff_seed = int(compiler_seed)
         else:
             eff_seed = master_seed if sync_all or int(compiler_seed) == 0 else int(compiler_seed)
-        omni_b = bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {}
-        is_t2i_bus = str(bus.get('generation_mode', 'I2I') or 'I2I').upper().startswith('T2I') and not bool(bus.get('has_source_image', False))
-        has_vid_scene = bool(omni_b.get('has_video_scene_template', False))
+        raw_user_template_02 = str(user_input or '').strip()
+        wc_rng_02 = random.Random(int(eff_seed) ^ 0x5A17D7A1)
+        (user_input, wc_n_u) = _resolve_dynamic_prompt_wildcards(user_input, wc_rng_02)
+        (custom_subject_1_age, wc_n_1) = _resolve_dynamic_prompt_wildcards(custom_subject_1_age, wc_rng_02)
+        (custom_age_difference, wc_n_2) = _resolve_dynamic_prompt_wildcards(custom_age_difference, wc_rng_02)
+        (custom_camera_movement, wc_n_3) = _resolve_dynamic_prompt_wildcards(custom_camera_movement, wc_rng_02)
+        (custom_style_or_lighting, wc_n_4) = _resolve_dynamic_prompt_wildcards(custom_style_or_lighting, wc_rng_02)
+        (custom_negative_prompt, wc_n_5) = _resolve_dynamic_prompt_wildcards(custom_negative_prompt, wc_rng_02)
+        (custom_image_negative_prompt, wc_n_6) = _resolve_dynamic_prompt_wildcards(custom_image_negative_prompt, wc_rng_02)
+        (custom_video_negative_prompt, wc_n_7) = _resolve_dynamic_prompt_wildcards(custom_video_negative_prompt, wc_rng_02)
+        wc_total_02 = wc_n_u + wc_n_1 + wc_n_2 + wc_n_3 + wc_n_4 + wc_n_5 + wc_n_6 + wc_n_7
+        if wc_total_02 > 0:
+            bus['wildcard_template_prompt'] = raw_user_template_02
+            print(f"[EZ-QWEN3-VL] 🎲 Dynamic Prompt Wildcards lösta ({wc_total_02} slumpval | seed={eff_seed}): {str(user_input)[:260]}")
+        bypass_omni_02 = bool(bus.get('bypass_omni_reference', False))
+        omni_b = {} if bypass_omni_02 else (bus.get('omni_reference_bundle') if isinstance(bus.get('omni_reference_bundle'), dict) else {})
+        is_explicit_01_t2i = bool(bus.get('canvas_01_executed', False)) and str(bus.get('canvas_01_generation_mode', '') or '').strip().upper().startswith('T2I')
+        is_t2i_bus = is_explicit_01_t2i or (str(bus.get('generation_mode', 'I2I') or 'I2I').upper().startswith('T2I') and not bool(bus.get('has_source_image', False)))
+        has_vid_scene = bool(omni_b.get('has_video_scene_template', False)) and not is_explicit_01_t2i
+        s5_raw_focus_02 = str(omni_b.get('slot5_focus_mode') or bus.get('slot5_focus_mode') or '')
+        s5_raw_focus_low_02 = s5_raw_focus_02.strip().lower()
+        s5_is_strict_action_02 = s5_raw_focus_low_02.startswith('action_only_choreography_override') or s5_raw_focus_low_02.startswith('vlm_action_and_event_to_prompt_only')
         s1_char_crop = omni_b.get('slot1_character_ref_image')
         s5_scene_tmpl = omni_b.get('slot5_scene_template_image')
-        has_direct_ref = isinstance(reference_image, torch.Tensor) and reference_image.numel() > 0 and float(reference_image.detach().abs().item() if reference_image.numel() == 1 else reference_image.detach().abs().max().item()) > 1e-04
-        if has_direct_ref and not is_t2i_bus:
-            eff_ref_img = reference_image
-        elif has_vid_scene and isinstance(s1_char_crop, torch.Tensor):
-            eff_ref_img = s1_char_crop
-        elif omni_b.get('active') and omni_b.get('has_image_slots', True) and isinstance(omni_b.get('master_composite_image'), torch.Tensor) and not is_t2i_bus:
-            eff_ref_img = omni_b.get('master_composite_image')
+        def _valid_px_02(t_cand):
+            return t_cand if (isinstance(t_cand, torch.Tensor) and t_cand.numel() > 0 and float(t_cand.detach().abs().item() if t_cand.numel() == 1 else t_cand.detach().abs().max().item()) > 1e-04) else None
+        raw_s5_strip_02 = _valid_px_02(omni_b.get('slot5_motion_strip_image'))
+        raw_s5_kf_02 = _valid_px_02(omni_b.get('slot5_action_keyframes') if omni_b.get('slot5_action_keyframes') is not None else bus.get('slot5_action_keyframes'))
+        has_s5_motion_only = bool(
+            (omni_b.get('slot5_motion_only_guide', False) and not has_vid_scene)
+            or s5_is_strict_action_02
+            or (raw_s5_kf_02 is not None)
+            or (raw_s5_strip_02 is not None)
+        )
+        s5_motion_strip = raw_s5_strip_02 if has_s5_motion_only else None
+        s5_action_keyframes = raw_s5_kf_02 if has_s5_motion_only else None
+        s5_kin_telemetry = dict(omni_b.get('slot5_kinematic_telemetry') or bus.get('slot5_kinematic_telemetry') or {}) if has_s5_motion_only else {}
+        s5_entry_sec = max(0.0, float(omni_b.get('slot5_timeline_entry_sec', bus.get('slot5_timeline_entry_sec', 0.0)) or 0.0)) if has_s5_motion_only else 0.0
+        s5_actual_dur_02 = max(0.0, float(omni_b.get('slot5_actual_duration_sec', bus.get('slot5_actual_duration_sec', s5_kin_telemetry.get('actual_clip_duration_sec', 0.0))) or 0.0)) if has_s5_motion_only else 0.0
+        s5_focus_mode_02 = s5_raw_focus_02 if has_s5_motion_only else ''
+        has_direct_ref = _valid_px_02(reference_image) is not None
+        if is_explicit_01_t2i:
+            eff_ref_img = None
+            eff_ref2 = None
+            eff_ref3 = None
+            eff_ref4 = None
         else:
-            eff_ref_img = bus.get('ingest_image')
-        eff_ref2 = omni_b.get('slot2_person_image') if omni_b.get('active') and omni_b.get('slot2_person_image') is not None else bus.get('ref_image_2_person')
-        eff_ref3 = omni_b.get('slot3_clothing_image') if omni_b.get('active') and omni_b.get('slot3_clothing_image') is not None else bus.get('ref_image_3_clothing')
-        raw_ref4 = omni_b.get('slot4_background_image') if omni_b.get('active') and omni_b.get('slot4_background_image') is not None else bus.get('ref_image_4_background')
-        eff_ref4 = raw_ref4 if raw_ref4 is not None else (s5_scene_tmpl if (has_vid_scene and isinstance(s5_scene_tmpl, torch.Tensor) and isinstance(s1_char_crop, torch.Tensor)) else None)
-        has_any_ref = any(isinstance(x, torch.Tensor) and x.numel() > 0 and float(x.detach().abs().max().item()) > 1e-04 for x in (eff_ref_img, eff_ref2, eff_ref3, eff_ref4))
-        suno_explicit_bypass = bool(bus.get('suno_bypassed') or bus.get('bypass_suno_music'))
-        suno_cfg = dict(bus.get('suno_music_studio', {})) if (not suno_explicit_bypass and isinstance(bus.get('suno_music_studio'), dict)) else {}
+            eff_ref2 = _valid_px_02(omni_b.get('slot2_person_image')) if (omni_b.get('active') and _valid_px_02(omni_b.get('slot2_person_image')) is not None) else _valid_px_02(bus.get('ref_image_2_person'))
+            eff_ref3 = _valid_px_02(omni_b.get('slot3_clothing_image')) if (omni_b.get('active') and _valid_px_02(omni_b.get('slot3_clothing_image')) is not None) else _valid_px_02(bus.get('ref_image_3_clothing'))
+            raw_ref4 = _valid_px_02(omni_b.get('slot4_background_image')) if (omni_b.get('active') and _valid_px_02(omni_b.get('slot4_background_image')) is not None) else _valid_px_02(bus.get('ref_image_4_background'))
+            has_s1_omni_02 = bool(omni_b.get('has_slot1_image', True)) if omni_b.get('active') else True
+            if has_direct_ref and not is_t2i_bus:
+                eff_ref_img = reference_image
+            elif has_vid_scene and _valid_px_02(s1_char_crop) is not None and not s5_is_strict_action_02:
+                eff_ref_img = s1_char_crop
+            elif omni_b.get('active') and (not has_s1_omni_02) and raw_ref4 is not None:
+                eff_ref_img = None
+            elif omni_b.get('active') and omni_b.get('has_image_slots', True) and not omni_b.get('suppressed_by_01_t2i', False) and _valid_px_02(omni_b.get('master_composite_image')) is not None and not is_t2i_bus:
+                eff_ref_img = omni_b.get('master_composite_image')
+            else:
+                eff_ref_img = _valid_px_02(bus.get('ingest_image')) if not is_t2i_bus else None
+            eff_ref4 = raw_ref4 if raw_ref4 is not None else (s5_scene_tmpl if (has_vid_scene and (not s5_is_strict_action_02) and _valid_px_02(s5_scene_tmpl) is not None and _valid_px_02(s1_char_crop) is not None) else None)
+        has_any_ref = any(_valid_px_02(x) is not None for x in (eff_ref_img, eff_ref2, eff_ref3, eff_ref4))
+        suno_switchboard_off = bool(bus.get('bypass_suno_music', False))
+        raw_bus_suno = bus.get('suno_music_studio') if isinstance(bus.get('suno_music_studio'), dict) else {}
+        suno_explicit_bypass = suno_switchboard_off or (bool(bus.get('suno_bypassed', False)) and not bool(raw_bus_suno.get('active', False)))
+        suno_cfg = dict(raw_bus_suno) if (not suno_switchboard_off and bool(raw_bus_suno.get('active', False))) else {}
         aud_sel_low = str(audio_soundtrack_mode or '').strip().lower()
-        if not suno_cfg.get('active') and not suno_explicit_bypass and not aud_sel_low.startswith(('sfx_only', 'sfx_and_speech')):
+        bus['audio_soundtrack_mode'] = audio_soundtrack_mode
+        if not suno_cfg.get('active') and (not suno_switchboard_off) and (not suno_explicit_bypass or aud_sel_low.startswith(('bgm_with_vocals', 'instrumental_bgm', 'auto'))):
             try:
                 from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import resolve_or_preexecute_active_suno_packet
                 resolved_suno = resolve_or_preexecute_active_suno_packet(bus)
                 if isinstance(resolved_suno, dict) and resolved_suno.get('active'):
                     suno_cfg = dict(resolved_suno)
+                    suno_cfg['suno_wired_active'] = True
+                    suno_explicit_bypass = False
                     bus['suno_music_studio'] = suno_cfg
+                    bus['suno_wired_active'] = True
                     bus['suno_bypassed'] = False
                 elif bus.get('suno_bypassed'):
                     suno_explicit_bypass = True
             except Exception:
                 pass
-        if not suno_cfg.get('active') or suno_explicit_bypass or aud_sel_low.startswith(('sfx_only', 'sfx_and_speech')):
+        s5_focus_all_02 = str(omni_b.get('slot5_focus_mode') or bus.get('slot5_focus_mode') or '').strip().lower()
+        s5_prompt_or_frame_02 = bool(omni_b.get('slot5_prompt_only_zero_latent', bus.get('slot5_prompt_only_zero_latent', False))) or bool(omni_b.get('slot5_action_only_override', bus.get('slot5_action_only_override', False))) or s5_focus_all_02.startswith('vlm_action_and_event_to_prompt_only') or s5_focus_all_02.startswith('action_only_choreography_override') or ('first_video_frame_only' in s5_focus_all_02)
+        s5_vocal_focus_02 = ('facial_and_vocal' in s5_focus_all_02) and (not s5_prompt_or_frame_02)
+        allow_ref_vid_aud_02 = bool(suno_cfg.get('is_reference_video_audio', False)) and (not s5_prompt_or_frame_02) and (s5_vocal_focus_02 or aud_sel_low.startswith(('sfx_and_speech', 'bgm_with_vocals')))
+        suno_mod_02 = str(suno_cfg.get('audio_modality', '')).upper()
+        suno_is_inst_02 = bool(suno_cfg.get('instrumental_only', False)) or suno_mod_02 == 'INSTRUMENTAL_MUSIC'
+        suno_is_speech_or_ref_02 = (suno_mod_02 == 'SPOKEN_WORD') or allow_ref_vid_aud_02
+        suno_wired_active = (not suno_explicit_bypass) and bool(bus.get('suno_wired_active', False) or suno_cfg.get('suno_wired_active', False)) and bool(suno_cfg.get('active', False))
+        suno_allows_bgm_02 = suno_is_inst_02 or (not bool(suno_cfg.get('wants_lipsync', True))) or suno_wired_active or allow_ref_vid_aud_02
+        if (
+            not suno_cfg.get('active')
+            or suno_explicit_bypass
+            or (bool(suno_cfg.get('is_reference_video_audio', False)) and not allow_ref_vid_aud_02)
+            or (aud_sel_low.startswith('sfx_only') and not suno_wired_active and not allow_ref_vid_aud_02)
+            or (aud_sel_low.startswith('sfx_and_speech') and not suno_wired_active and not suno_is_speech_or_ref_02)
+            or (aud_sel_low.startswith('instrumental_bgm') and not suno_allows_bgm_02)
+        ):
             suno_cfg = {}
             bus['suno_bypassed'] = True
             bus.pop('suno_music_studio', None)
+            bus.pop('suno_wired_active', None)
+            bus.pop('suno_direct_audio', None)
         elif aud_sel_low.startswith('instrumental_bgm'):
             suno_cfg['wants_lipsync'] = False
+            if suno_is_inst_02:
+                suno_cfg['instrumental_only'] = True
+            bus['suno_music_studio'] = suno_cfg
+            bus['suno_wired_active'] = bool(suno_wired_active)
             bus['suno_bypassed'] = False
         else:
+            bus['suno_music_studio'] = suno_cfg
+            bus['suno_wired_active'] = bool(suno_wired_active)
             bus['suno_bypassed'] = False
         eff_user_input = str(user_input or '').strip()
-        if omni_b.get('active') and omni_b.get('prompt_directives'):
+        if omni_b.get('active') and omni_b.get('prompt_directives') and not (is_explicit_01_t2i and omni_b.get('slot5_reference_video') is None):
             raw_dir_txt = str(omni_b['prompt_directives']).strip()
             if raw_dir_txt:
                 eff_user_input = f"{eff_user_input}\n\n{raw_dir_txt}".strip()
@@ -87,19 +161,63 @@ class EzCinematrixQwenVLAdapter:
         eff_cam_move = camera_movement
         eff_audio_arg = audio_soundtrack_mode
         if not suno_cfg.get('active') and (suno_explicit_bypass or bus.get('suno_bypassed')):
-            if not aud_sel_low.startswith('sfx_and_speech'):
-                eff_audio_arg = 'sfx_only_no_music (Endast Ljudeffekter / Ingen Musik)'
+            if aud_sel_low.startswith('auto'):
+                eff_audio_arg = AUDIO_SOUNDTRACK_MODE_PRESETS[0]
         elif suno_cfg.get('active'):
+            s_mod = str(suno_cfg.get('audio_modality', 'VOCAL_SONG')).upper()
+            raw_u_sing_req = bool(re.search(r'(?i)\b(?:sings?|singing|lip[-\s]?sync(?:s|ing)?|sjunger|sång|läppsynk)\b', str(user_input or '')))
             if aud_sel_low.startswith(('auto', 'sfx_only', 'sfx_and_speech')):
-                s_mod = str(suno_cfg.get('audio_modality', 'VOCAL_SONG')).upper()
                 if s_mod == 'SPOKEN_WORD':
                     eff_audio_arg = 'sfx_and_speech_no_music'
-                elif s_mod == 'INSTRUMENTAL_MUSIC' or not suno_cfg.get('wants_lipsync'):
+                elif s_mod == 'INSTRUMENTAL_MUSIC' or not bool(suno_cfg.get('wants_lipsync', True)):
                     eff_audio_arg = 'instrumental_bgm_no_vocals'
                 else:
                     eff_audio_arg = 'bgm_with_vocals'
-            if has_any_ref and not str(user_input or '').strip():
+                bus['audio_soundtrack_mode'] = eff_audio_arg
+            elif aud_sel_low.startswith('bgm_with_vocals') and (s_mod == 'INSTRUMENTAL_MUSIC' or not bool(suno_cfg.get('wants_lipsync', True))) and not raw_u_sing_req:
+                eff_audio_arg = 'instrumental_bgm_no_vocals'
+                bus['audio_soundtrack_mode'] = eff_audio_arg
+            suno_mv_mode = str(suno_cfg.get('lyrics_to_mv_prompt_mode', 'Auto') or 'Auto').strip().lower()
+            suno_mv_prompt = str(suno_cfg.get('music_video_prompt') or '').strip()
+            raw_u_trimmed = str(user_input or '').strip()
+            has_s5_choreo_02 = bool(has_s5_motion_only or has_vid_scene)
+            if suno_mv_mode.startswith('always') and suno_mv_prompt:
+                if not raw_u_trimmed and not has_s5_choreo_02:
+                    if has_any_ref:
+                        eff_user_input = (
+                            f"Preserve the exact character identity, face, species, and outfit from the provided reference image(s) while staging this music video narrative:\n"
+                            f"{suno_mv_prompt}\n\n{eff_user_input}"
+                        ).strip()
+                    else:
+                        eff_user_input = f"{suno_mv_prompt}\n\n{eff_user_input}".strip()
+                elif suno_mv_prompt[:48].lower() not in eff_user_input.lower():
+                    eff_user_input = f"{eff_user_input}\n\n[SUNO LYRICS MUSIC-VIDEO STORYBOARD]:\n{suno_mv_prompt}".strip()
+                if (not has_s5_choreo_02) and has_any_ref and 'reference image' not in eff_user_input.lower() and 'reference slot' not in eff_user_input.lower():
+                    eff_user_input = (
+                        f"Preserve the exact character identity, face, species, and outfit from the provided reference image(s) while staging this music video narrative:\n"
+                        f"{eff_user_input}"
+                    ).strip()
+            elif (not has_s5_choreo_02) and (not suno_mv_mode.startswith('off')) and suno_mv_prompt:
+                if not raw_u_trimmed:
+                    if has_any_ref:
+                        eff_user_input = (
+                            f"Preserve the exact character identity, face, species, and outfit from the provided reference image(s) while staging this music video narrative:\n"
+                            f"{suno_mv_prompt}\n\n{eff_user_input}"
+                        ).strip()
+                    else:
+                        eff_user_input = f"{suno_mv_prompt}\n\n{eff_user_input}".strip()
+                if has_any_ref and 'reference image' not in eff_user_input.lower() and 'reference slot' not in eff_user_input.lower():
+                    eff_user_input = (
+                        f"Preserve the exact character identity, face, species, and outfit from the provided reference image(s) while staging this music video narrative:\n"
+                        f"{eff_user_input}"
+                    ).strip()
+            elif (not has_s5_choreo_02) and has_any_ref and not raw_u_trimmed:
                 eff_user_input = f"Preserve the exact character identity, face, outfit, environment, and visual composition from the provided reference image(s) while synchronizing motion to the music.\n\n{eff_user_input}".strip()
+            elif (not has_s5_choreo_02) and has_any_ref and 'reference image' not in eff_user_input.lower() and 'reference slot' not in eff_user_input.lower():
+                eff_user_input = (
+                    f"Preserve the exact character identity, face, species, and outfit from the provided reference image(s) while staging this music video narrative:\n"
+                    f"{eff_user_input}"
+                ).strip()
             if bool(suno_cfg.get('lock_video_duration')) and float(suno_cfg.get('duration_sec', 0.0) or 0.0) > 0.0:
                 eff_custom_dur = float(suno_cfg['duration_sec'])
                 eff_master_dur = 'custom'
@@ -110,9 +228,30 @@ class EzCinematrixQwenVLAdapter:
                     eff_cam_move = 'steady locked-off cinema lens maintaining constant camera distance'
         slot2_dual = bool(omni_b.get('slot2_is_dual_subject', False))
         clean_custom_neg = str(custom_negative_prompt or '').strip()
+        clean_custom_img_neg = str(custom_image_negative_prompt or '').strip()
+        clean_custom_vid_neg = str(custom_video_negative_prompt or '').strip()
+        eff_cont_mode_raw = str(scene_continuity_mode or SCENE_CONTINUITY_MODES[0]).strip()
+        resolved_cont_sig = resolve_scene_continuity_mode(
+            scene_continuity_mode=eff_cont_mode_raw,
+            user_scene_input=eff_user_input,
+            subject_stance_posture=subject_stance_posture,
+            body_choreography_preset=body_choreography_preset,
+            camera_trajectory_arc=camera_trajectory_arc,
+        )
         dir_3ax_sig = _resolve_3axis_director_directives(subject_stance_posture, body_choreography_preset, camera_trajectory_arc, user_scene_input=eff_user_input, background_extras_crowd=background_extras_crowd, slot2_is_dual_subject=slot2_dual, age_difference=age_difference)
+        suno_music_summary = ''
+        if suno_cfg.get('active'):
+            s_bpm_val = float(suno_cfg.get('bpm') or suno_cfg.get('detected_bpm') or 0.0)
+            s_style_raw = str(suno_cfg.get('style_prompt') or suno_cfg.get('tags') or suno_cfg.get('genre') or suno_cfg.get('title') or '').strip()
+            s_style_short = re.sub(r'\s+', ' ', s_style_raw)[:96].strip(' ,;:-')
+            if s_bpm_val > 0.0 and s_style_short:
+                suno_music_summary = f'{int(round(s_bpm_val))} BPM {s_style_short}'
+            elif s_bpm_val > 0.0:
+                suno_music_summary = f'{int(round(s_bpm_val))} BPM electronic/cinematic rhythm'
+            elif s_style_short:
+                suno_music_summary = s_style_short
         img_sig_parts = [
-            'v29_clean_2d_anime_no_tusk_poison',
+            'v146_large_vlm_loader_and_pose_orientation_slot5_img',
             str(eff_user_input).strip(),
             str(style_target).strip().lower(),
             str(eff_zoom).strip().lower(),
@@ -122,21 +261,31 @@ class EzCinematrixQwenVLAdapter:
             str(content_rating_mode).strip().lower(),
             ('i2i_initial_pose' if has_any_ref else str(subject_stance_posture).strip().lower()),
             str(background_extras_crowd).strip().lower(),
+            str(resolved_cont_sig).strip().lower(),
             str(custom_subject_1_age).strip(),
             str(custom_age_difference).strip(),
             str(custom_style_or_lighting).strip(),
             str(slot2_dual),
             clean_custom_neg,
+            clean_custom_img_neg,
         ]
         for ref_t in (eff_ref_img, eff_ref2, eff_ref3, eff_ref4):
             if isinstance(ref_t, torch.Tensor) and ref_t.numel() > 0:
                 img_sig_parts.append(f'{tuple(ref_t.shape)}:{float(ref_t.float().mean().item()):.5f}')
             else:
                 img_sig_parts.append('none')
+        if eff_ref_img is None and (s5_motion_strip is not None or s5_action_keyframes is not None):
+            img_sig_parts.append(
+                f's5_b1:{s5_focus_mode_02.strip().lower()}:{float(s5_entry_sec):.2f}:'
+                + (f'{tuple(s5_motion_strip.shape)}:{float(s5_motion_strip.float().mean().item()):.5f}' if s5_motion_strip is not None else 'nom5')
+                + ':'
+                + (f'{tuple(s5_action_keyframes.shape)}:{float(s5_action_keyframes.float().mean().item()):.5f}' if s5_action_keyframes is not None else 'nokf')
+            )
         img_config_sig = hashlib.sha256('|'.join(img_sig_parts).encode('utf-8')).hexdigest()[:24]
-        allow_cam_move_sig = _is_intentional_camera_movement_requested(camera_movement, custom_camera_movement, user_input) or bool(dir_3ax_sig['force_camera_move'])
+        allow_cam_move_sig = _is_intentional_camera_movement_requested(camera_movement, custom_camera_movement, user_input) or bool(dir_3ax_sig['force_camera_move']) or (resolved_cont_sig != 'locked_stage_environment')
+        s5_div_sig = float((s5_kin_telemetry.get('cross_slot_geometry') or {}).get('cross_slot_pose_divergence', 0.0) or 0.0)
         vid_sig_parts = [
-            'v29_clean_2d_anime_no_tusk_poison',
+            'v146_large_vlm_loader_and_pose_orientation_slot5_vid',
             img_config_sig,
             str(eff_master_dur).strip().lower(),
             f'{float(eff_custom_dur):.2f}',
@@ -146,10 +295,17 @@ class EzCinematrixQwenVLAdapter:
             str(body_choreography_preset).strip().lower(),
             str(camera_trajectory_arc).strip().lower(),
             str(background_extras_crowd).strip().lower(),
+            str(eff_cont_mode_raw).strip().lower(),
+            str(resolved_cont_sig).strip().lower(),
             str(bool(allow_cam_move_sig)),
             str(eff_audio_arg).strip().lower(),
             str(suno_cfg.get('audio_hash', '') if isinstance(suno_cfg, dict) else ''),
+            suno_music_summary,
+            (f'{tuple(s5_motion_strip.shape)}:{float(s5_motion_strip.float().mean().item()):.5f}:{s5_div_sig:.3f}' if s5_motion_strip is not None else f'no_s5_motion_strip:{s5_div_sig:.3f}'),
+            (f'kf:{tuple(s5_action_keyframes.shape)}:{float(s5_action_keyframes.float().mean().item()):.5f}' if s5_action_keyframes is not None else 'no_s5_kf'),
+            f'{float(s5_entry_sec):.2f}:{float(s5_actual_dur_02):.2f}:{s5_focus_mode_02.strip().lower()}',
             clean_custom_neg,
+            clean_custom_vid_neg,
         ]
         full_qwen_sig = hashlib.sha256('|'.join(vid_sig_parts).encode('utf-8')).hexdigest()[:24]
         qwen_cache_path = Path(folder_paths.get_temp_directory()) / 'ez_qwenvl_last_cache.json'
@@ -168,25 +324,28 @@ class EzCinematrixQwenVLAdapter:
         if (not use_locked_seed) and getattr(EzCinematrixQwenVLAdapter, '_last_full_sig', None) == full_qwen_sig and getattr(EzCinematrixQwenVLAdapter, '_last_b1', '') and getattr(EzCinematrixQwenVLAdapter, '_last_b2', ''):
             b1 = EzCinematrixQwenVLAdapter._last_b1
             b2 = EzCinematrixQwenVLAdapter._last_b2
-            neg = clean_custom_neg if clean_custom_neg else EzCinematrixQwenVLAdapter._last_neg
+            neg = clean_custom_vid_neg if clean_custom_vid_neg else (clean_custom_neg if clean_custom_neg else EzCinematrixQwenVLAdapter._last_neg)
             resolved_meta = dict(getattr(EzCinematrixQwenVLAdapter, '_last_meta', {}) or {})
             print('[EZ-QWENVL-CACHE] ⚡ Ingen ändring i prompt/kamera/ljud -> Återanvänder cachad Qwen3-VL tidslinje direkt!')
         else:
-            (b1, b2, neg, resolved_meta) = execute_qwenvl_story_compiler(user_scene_input=eff_user_input, vlm_model_name=vlm_model_name, master_duration=eff_master_dur, style_target=style_target, subject_1_age=subject_1_age, age_difference=age_difference, camera_movement=eff_cam_move, lm_studio_endpoint=lm_studio_endpoint, vram_cleanup_after=vram_cleanup_after, camera_zoom=eff_zoom, lighting_ambient=lighting_ambient, custom_subject_1_age=custom_subject_1_age, custom_age_difference=custom_age_difference, custom_camera_movement=custom_camera_movement, custom_style_or_lighting=custom_style_or_lighting, custom_duration_seconds=eff_custom_dur, compiler_seed=eff_seed, reference_image=eff_ref_img, content_rating_mode=content_rating_mode, ref_image_2_person=eff_ref2, ref_image_3_clothing=eff_ref3, ref_image_4_background=eff_ref4, slot2_is_dual_subject=slot2_dual, audio_soundtrack_mode=eff_audio_arg, subject_stance_posture=subject_stance_posture, body_choreography_preset=body_choreography_preset, camera_trajectory_arc=camera_trajectory_arc, background_extras_crowd=background_extras_crowd, custom_negative_prompt=clean_custom_neg)
+            (b1, b2, neg, resolved_meta) = execute_qwenvl_story_compiler(user_scene_input=eff_user_input, vlm_model_name=vlm_model_name, master_duration=eff_master_dur, style_target=style_target, subject_1_age=subject_1_age, age_difference=age_difference, camera_movement=eff_cam_move, lm_studio_endpoint=lm_studio_endpoint, vram_cleanup_after=vram_cleanup_after, camera_zoom=eff_zoom, lighting_ambient=lighting_ambient, custom_subject_1_age=custom_subject_1_age, custom_age_difference=custom_age_difference, custom_camera_movement=custom_camera_movement, custom_style_or_lighting=custom_style_or_lighting, custom_duration_seconds=eff_custom_dur, compiler_seed=eff_seed, reference_image=eff_ref_img, content_rating_mode=content_rating_mode, ref_image_2_person=eff_ref2, ref_image_3_clothing=eff_ref3, ref_image_4_background=eff_ref4, slot2_is_dual_subject=slot2_dual, audio_soundtrack_mode=eff_audio_arg, subject_stance_posture=subject_stance_posture, body_choreography_preset=body_choreography_preset, camera_trajectory_arc=camera_trajectory_arc, background_extras_crowd=background_extras_crowd, custom_negative_prompt=clean_custom_neg, scene_continuity_mode=eff_cont_mode_raw, ref_motion_strip=s5_motion_strip, slot5_kinematic_telemetry=s5_kin_telemetry, slot5_timeline_entry_sec=s5_entry_sec, suno_music_summary=suno_music_summary, slot5_actual_duration_sec=s5_actual_dur_02, custom_image_negative_prompt=clean_custom_img_neg, custom_video_negative_prompt=clean_custom_vid_neg, slot5_focus_mode=s5_focus_mode_02, ref_motion_keyframes=s5_action_keyframes)
             if (not use_locked_seed) and getattr(EzCinematrixQwenVLAdapter, '_last_img_sig', None) == img_config_sig and getattr(EzCinematrixQwenVLAdapter, '_last_b1', ''):
                 b1 = EzCinematrixQwenVLAdapter._last_b1
             else:
                 EzCinematrixQwenVLAdapter._last_img_sig = img_config_sig
                 EzCinematrixQwenVLAdapter._last_b1 = b1
-            EzCinematrixQwenVLAdapter._last_full_sig = full_qwen_sig
-            EzCinematrixQwenVLAdapter._last_b2 = b2
-            EzCinematrixQwenVLAdapter._last_neg = neg
-            EzCinematrixQwenVLAdapter._last_meta = dict(resolved_meta or {})
-            try:
-                qwen_cache_path.parent.mkdir(parents=True, exist_ok=True)
-                qwen_cache_path.write_text(json.dumps({'img_sig': img_config_sig, 'full_sig': full_qwen_sig, 'b1': b1, 'b2': b2, 'neg': neg, 'meta': resolved_meta}, ensure_ascii=False), encoding='utf-8')
-            except Exception:
-                pass
+            pass_a_st_02 = str((resolved_meta or {}).get('slot5_pass_a_status', 'not_active') or 'not_active')
+            can_cache_run_02 = pass_a_st_02 not in ('vlm_refused', 'vlm_error_fallback', 'vlm_parse_fallback', 'gguf_no_vision_projector', 'pending')
+            if can_cache_run_02:
+                EzCinematrixQwenVLAdapter._last_full_sig = full_qwen_sig
+                EzCinematrixQwenVLAdapter._last_b2 = b2
+                EzCinematrixQwenVLAdapter._last_neg = neg
+                EzCinematrixQwenVLAdapter._last_meta = dict(resolved_meta or {})
+                try:
+                    qwen_cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    qwen_cache_path.write_text(json.dumps({'img_sig': img_config_sig, 'full_sig': full_qwen_sig, 'b1': b1, 'b2': b2, 'neg': neg, 'meta': resolved_meta}, ensure_ascii=False), encoding='utf-8')
+                except Exception:
+                    pass
         if suno_cfg.get('active') and not bool(suno_cfg.get('lock_video_duration')):
             try:
                 from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import reslice_suno_packet_to_duration
@@ -194,21 +353,58 @@ class EzCinematrixQwenVLAdapter:
                 bus['suno_music_studio'] = suno_cfg
             except Exception:
                 pass
-        if suno_cfg.get('active') and suno_cfg.get('wants_lipsync') and resolved_meta.get('audio_soundtrack_mode') == 'bgm_with_vocals' and not clean_custom_neg:
-            neg = re.sub(r'(?i)\b(?:singing|vocals|lyrics|choir|ballad|voiceover|spoken\s+dialogue),\s*', '', str(neg or ''))
-            if 'closed mouth' not in neg.lower():
-                neg = f'(closed mouth, static mouth, sealed lips, mute face, spoken narration, text-to-speech monologue, turned back, spinning around, jumping out of frame, walking away from camera, rear view:1.5), {neg}'
-            if not has_any_ref and 'facing the camera' not in b1.lower():
-                b1 = f'{b1} Framed as a front-facing medium close-up portrait facing the camera directly with clear mouth visibility and expressive parted lips singing toward the lens.'.strip()
-            for idx in range(3):
-                s_tag = f'[Shot {idx + 1}]'
-                lip_cue = f'Maintaining the exact constant medium-wide camera distance, full posture scale, and anatomy of <Picture 1> with zero zoom-in or close-up cuts, <Subject 1> remains facing the camera lens while singing naturally in synchronization with the conditioned 32kHz vocal waveform.'
-                if s_tag in b2 and 'singing naturally in synchronization with the conditioned 32kHz vocal waveform' not in b2:
-                    b2 = b2.replace(s_tag + '\n', f'{s_tag}\n{lip_cue} ', 1)
+        is_locked_stage_suno = str(resolved_meta.get('resolved_scene_continuity_mode', resolved_cont_sig)).strip().lower() == 'locked_stage_environment'
+        meta_aud_02 = str(resolved_meta.get('audio_soundtrack_mode', '') or '').strip().lower()
+        is_suno_spoken_02 = str(suno_cfg.get('audio_modality', '')).upper() == 'SPOKEN_WORD'
+        if suno_cfg.get('active') and suno_cfg.get('wants_lipsync') and meta_aud_02 in ('bgm_with_vocals', 'sfx_and_speech') and not (clean_custom_vid_neg or clean_custom_neg):
+            if meta_aud_02 == 'bgm_with_vocals':
+                neg = re.sub(
+                    r'(?i)\b(?:open\s+mouth\s+singing|spoken\s+voiceover\s+narration|spoken\s+dialogue|lead\s+vocals|song\s+lyrics|musical\s+ballad|singing|vocals|lyrics|choir|ballad|opera|chanting|voiceover)\b\s*,?\s*',
+                    '',
+                    str(neg or ''),
+                )
+            else:
+                neg = re.sub(
+                    r'(?i)\b(?:spoken\s+voiceover\s+narration|spoken\s+dialogue|voiceover)\b\s*,?\s*',
+                    '',
+                    str(neg or ''),
+                )
+            p_follow_02 = bool(resolved_meta.get('prompted_posture_follow_active', False))
+            allows_turn_02 = bool(resolved_meta.get('allows_turn_or_rear_view', False))
+            s5_bridge_02 = bool(resolved_meta.get('slot5_pose_bridge_active', False)) or p_follow_02
+            s5_follow_02 = bool(resolved_meta.get('slot5_requires_framing_follow', False)) or p_follow_02
+            eff_entry_idx_02 = int(resolved_meta.get('slot5_entry_shot_idx', 0) or 0) if bool(resolved_meta.get('slot5_requires_framing_follow', False)) else int(resolved_meta.get('prompted_posture_entry_shot_idx', 0) or 0)
+            s5_entry_num_02 = eff_entry_idx_02 + 1
+            if 'text-to-speech monologue' not in neg.lower():
+                if is_locked_stage_suno and not (s5_bridge_02 or allows_turn_02):
+                    neg = f'spoken narration, text-to-speech monologue, turned back, spinning around, jumping out of frame, walking away from camera, rear view, {neg}'
+                elif is_locked_stage_suno:
+                    neg = f'spoken narration, text-to-speech monologue, jumping out of frame, {neg}'
+                else:
+                    neg = f'spoken narration, text-to-speech monologue, {neg}'
+            neg = sanitize_modern_dit_negative_prompt(neg, strip_audio_video=False, strip_cjk=True)
+            if is_locked_stage_suno and not has_any_ref and 'facing the camera' not in b1.lower():
+                verb_b1 = 'speaking' if is_suno_spoken_02 else 'singing'
+                b1 = f'{b1} Framed as a front-facing medium close-up portrait facing the camera directly with clear mouth visibility {verb_b1} naturally toward the lens.'.strip()
+            if is_locked_stage_suno and 'conditioned 32kHz' not in b2:
+                shot_nums = sorted({int(m_s) for m_s in re.findall(r'\[Shot\s+(\d+)\]', b2, flags=re.IGNORECASE)})
+                lip_verb = 'speaks with natural phoneme articulation' if is_suno_spoken_02 else 'sings naturally'
+                lip_cue_static = f'Maintaining the constant camera distance and anatomical proportions of <Picture 1> without unrequested zoom-in cuts, <Subject 1> {lip_verb} in synchronization with the conditioned 32kHz audio waveform (keeping lips naturally closed in silent pauses).'
+                lip_cue_follow = f'Preserving <Subject 1>\'s exact facial identity and room continuity from <Picture 1> while smoothly tracking <Subject 1>\'s shifting 3D center-of-mass framing without jump cuts, <Subject 1> {lip_verb} in synchronization with the conditioned 32kHz audio waveform (keeping lips naturally closed in silent pauses).'
+                for s_num in shot_nums:
+                    s_tag = f'[Shot {s_num}]'
+                    if s_tag in b2:
+                        eff_lip_cue = lip_cue_follow if (s5_follow_02 and s_num >= s5_entry_num_02) else lip_cue_static
+                        b2 = b2.replace(s_tag + '\n', f'{s_tag}\n{eff_lip_cue} ', 1)
             if '[Overall Soundscape]' in b2:
+                snd_line = (
+                    'Clear, natural studio dialogue and authentic vocal articulation locked strictly to the conditioned 32kHz spoken audio waveform (zero non-diegetic music and zero synthetic TTS narration).'
+                    if is_suno_spoken_02 else
+                    'Clear, upfront studio lead vocals and expressive singing locked strictly to the conditioned 32kHz Suno audio waveform (zero spoken TTS narration).'
+                )
                 b2 = re.sub(
                     r'(\[Overall Soundscape\]\s*\n)([^\n]+)',
-                    lambda m: f"{m.group(1)}Clear, upfront studio lead vocals and expressive singing locked strictly to the conditioned 32kHz Suno audio waveform from 0.0s (zero spoken TTS narration).",
+                    lambda m: f"{m.group(1)}{snd_line}",
                     b2,
                     count=1,
                 )
@@ -216,15 +412,32 @@ class EzCinematrixQwenVLAdapter:
             resolved_meta['duration_seconds'] = float(suno_cfg['duration_sec'])
             resolved_meta['master_duration'] = f"{int(round(float(suno_cfg['duration_sec'])))}-second"
         resolved_meta['allow_camera_movement'] = bool(resolved_meta.get('allow_camera_movement', allow_cam_move_sig))
-        bus.update({'raw_user_scene_input': str(user_input or '').strip(), 'krea2_image_prompt': b1, 'krea2_image_config_sig': img_config_sig, 'h3_video_timeline_prompt': b2, 'adaptive_negative_prompt': neg, 'qwenvl_seed': int(eff_seed), **resolved_meta})
+        resolved_meta['scene_continuity_mode'] = str(resolved_meta.get('scene_continuity_mode', eff_cont_mode_raw))
+        resolved_meta['resolved_scene_continuity_mode'] = str(resolved_meta.get('resolved_scene_continuity_mode', resolved_cont_sig))
+        img_neg_out = str(resolved_meta.get('image_negative_prompt') or sanitize_modern_dit_negative_prompt(neg, strip_audio_video=True, strip_cjk=True)).strip()
+        vid_neg_out = str(neg or resolved_meta.get('video_negative_prompt') or '').strip()
+        resolved_meta['image_negative_prompt'] = img_neg_out
+        resolved_meta['video_negative_prompt'] = vid_neg_out
+        if not resolved_meta.get('auto_image_negative_prompt'):
+            resolved_meta['auto_image_negative_prompt'] = img_neg_out
+        if not resolved_meta.get('auto_video_negative_prompt'):
+            resolved_meta['auto_video_negative_prompt'] = vid_neg_out
+        bus.update({'raw_user_scene_input': str(user_input or '').strip(), 'user_scene_input': str(eff_user_input or '').strip(), 'krea2_image_prompt': b1, 'krea2_image_config_sig': img_config_sig, 'h3_video_timeline_prompt': b2, 'adaptive_negative_prompt': vid_neg_out, 'image_negative_prompt': img_neg_out, 'video_negative_prompt': vid_neg_out, 'qwenvl_seed': int(eff_seed), **resolved_meta})
+        if suno_cfg.get('active'):
+            bus['suno_music_studio'] = suno_cfg
+            bus['suno_wired_active'] = bool(suno_wired_active or suno_cfg.get('suno_wired_active', False))
+            bus['suno_bypassed'] = False
         globals()['_ACTIVE_QWENVL_SCENE_STATE'] = {
             'style_target': str(resolved_meta.get('style_target', style_target) or 'realism'),
-            'subject_1_age': str(resolved_meta.get('subject_1_age', subject_1_age) or '25-year-old'),
+            'subject_1_age': str(resolved_meta.get('subject_1_age', '') if 'subject_1_age' in resolved_meta else (subject_1_age or '25-year-old')),
             'subject_1_age_num': int(resolved_meta.get('subject_1_age_num', _parse_subject_age_years(subject_1_age)) or 25),
+            'is_non_human_subject': bool(resolved_meta.get('is_non_human_subject', False)),
             'krea2_image_prompt': b1,
             'krea2_image_config_sig': img_config_sig,
-            'adaptive_negative_prompt': neg,
+            'adaptive_negative_prompt': vid_neg_out,
+            'image_negative_prompt': img_neg_out,
+            'video_negative_prompt': vid_neg_out,
             'content_rating_tier': str(resolved_meta.get('content_rating_tier', 'uncensored_action')),
         }
-        return (b1, b2, neg, bus)
+        return (b1, b2, vid_neg_out, bus)
 
