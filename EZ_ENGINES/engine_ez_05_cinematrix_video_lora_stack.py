@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import gc
 from pathlib import Path
 import torch
@@ -125,8 +126,15 @@ def _inspect_safetensors_header(fpath: str) -> dict:
                             pass
                         cq_checked += 1
         res['needs_convrot_dequant'] = needs_convrot
-        has_lora = any(('.lora_up' in k or '.lora_down' in k or '.lora_A' in k or '.hada_w1' in k for k in t_keys[:64]))
-        has_diff = any(('double_blocks.' in k or 'single_blocks.' in k or 'patch_embedding.' in k or 'joint_blocks.' in k or 'down_blocks.' in k or 'input_blocks.' in k or 'condition_proj.' in k or 'audio_in.' in k or 'transformer_blocks.' in k for k in t_keys))
+        has_any_cq = any(tk.endswith('.comfy_quant') for tk in t_keys)
+        has_scaled_fp8_marker = ('scaled_fp8' in h_obj) or any(tk.endswith('.scaled_fp8') for tk in t_keys[:64])
+        has_f8_weights = any(isinstance(h_obj.get(tk), dict) and h_obj[tk].get('dtype') == 'F8_E4M3' for tk in t_keys[:256])
+        has_w_scale = any(tk.endswith(('.weight_scale', '.scale_weight')) for tk in t_keys[:256])
+        res['has_unmarked_scaled_fp8'] = bool(
+            has_f8_weights and has_w_scale and ('_quantization_metadata' not in meta) and (not has_any_cq) and (not has_scaled_fp8_marker)
+        )
+        has_lora = any(('.lora_up' in k or '.lora_down' in k or '.lora.up' in k or '.lora.down' in k or '.lora_A' in k or '.lora_B' in k or '.hada_w1' in k for k in t_keys[:64]))
+        has_diff = any(('double_blocks.' in k or 'single_blocks.' in k or 'patch_embedding.' in k or 'joint_blocks.' in k or 'down_blocks.' in k or 'input_blocks.' in k or 'condition_proj.' in k or 'audio_in.' in k or 'transformer_blocks.' in k or 'video_embedder.' in k or 'shared_block_modulation' in k or 'layers.0.proj.' in k or 'llm_adapter.' in k or 'img_in.' in k or 'blocks.0.self_attn' in k or 'blocks.0.attn' in k for k in t_keys))
         has_vae = any(('decoder.conv_in' in k or 'encoder.conv_in' in k or 'first_stage_model.decoder' in k for k in t_keys))
         has_te = any(('text_model.' in k or 'model.layers.0.self_attn' in k or 'visual.blocks.0' in k or 'encoder.block.0.layer.0' in k or 'token_embd.weight' in k for k in t_keys))
         if has_lora and not has_diff:
@@ -136,15 +144,51 @@ def _inspect_safetensors_header(fpath: str) -> dict:
         elif has_te and not has_diff:
             res['role'] = 'text_encoder'
         elif has_diff:
-            has_h3 = any(('condition_proj.' in k or 'audio_in.' in k or 'vid_in.' in k for k in t_keys))
+            full_path_low = str(fpath or '').replace('\\', '/').lower()
+            has_anima = any('llm_adapter.' in k for k in t_keys)
+            has_moss_image = (not has_anima) and (
+                any(('shared_block_modulation' in k or 'video_head_modulation' in k or 'proj.ffn_up_gate' in k for k in t_keys))
+                or (any('video_embedder.' in k for k in t_keys) and any('final_linear_video.' in k for k in t_keys))
+            )
+            has_h3_core = any(('condition_proj.' in k or 'vid_in.' in k or 'joint_blocks.' in k for k in t_keys))
+            has_h3_audio = any(('audio_in.' in k or 'audio_out.' in k or 'audio_blocks.' in k or 'audio_patch_proj' in k for k in t_keys))
+            is_h3_vid_name = any(vt in fn_low for vt in ('fl2va', 'ref2va', 'i2va', 't2va', 'video'))
+            is_h3_img_name = (
+                ('minimax' in full_path_low or 'hailuo' in full_path_low or bool(re.search(r'(?:^|[/\s_\-.])h3(?:[/\s_\-.]|$|\d)', full_path_low)))
+                and ('image' in full_path_low or bool(re.search(r'(?:^|[/\s_\-.])(?:img|t2i|i2i)(?:[/\s_\-.]|$)', full_path_low)))
+                and (not is_h3_vid_name)
+                and not any(nt in fn_low for nt in ('_vae', 'vae.', 'video_vae', 'audio_vae', 'image_vae', 'text_encoder', 'qwen3vl', 'image_pe', 'image-pe'))
+            )
+            has_h3_image = (not has_anima) and (not has_moss_image) and (
+                is_h3_img_name
+                or (has_h3_core and not has_h3_audio and not is_h3_vid_name)
+            )
+            has_h3 = (not has_anima) and (not has_moss_image) and (not has_h3_image) and (has_h3_core or has_h3_audio)
             patch_5d_ch = 0
             for pk in ('patch_embedding.weight', 'model.diffusion_model.patch_embedding.weight', 'diffusion_model.patch_embedding.weight', 'img_in.proj.weight'):
                 if pk in h_obj and isinstance(h_obj[pk], dict) and isinstance(h_obj[pk].get('shape'), list) and len(h_obj[pk]['shape']) == 5:
                     patch_5d_ch = int(h_obj[pk]['shape'][1])
                     break
             has_vid_attn = any(('temporal_transformer' in k or 'temp_attentions' in k or 'spatio_temporal' in k or 'txt_in.individual_token_refiner' in k or 'caption_projection' in k for k in t_keys))
-            has_sdxl_unet = any(('model.diffusion_model.input_blocks.' in k or k.startswith('input_blocks.') or 'conditioner.embedders.1.' in k) for k in t_keys)
-            if has_h3:
+            has_sdxl_unet = any((
+                'model.diffusion_model.input_blocks.' in k
+                or 'diffusion_model.input_blocks.' in k
+                or k.startswith('input_blocks.')
+                or 'label_emb.0.0.weight' in k
+                or 'conditioner.embedders.1.' in k
+            ) for k in t_keys)
+            res['has_embedded_clip'] = bool(has_te)
+            res['has_embedded_vae'] = bool(has_vae)
+            if has_anima:
+                res['role'] = 'image_unet'
+                res['arch'] = 'anima'
+            elif has_moss_image:
+                res['role'] = 'image_unet'
+                res['arch'] = 'moss_image'
+            elif has_h3_image:
+                res['role'] = 'image_unet'
+                res['arch'] = 'minimax_image'
+            elif has_h3:
                 res['role'] = 'video_unet'
                 res['arch'] = 'minimax_h3'
             elif patch_5d_ch > 0:
@@ -156,7 +200,7 @@ def _inspect_safetensors_header(fpath: str) -> dict:
             elif has_sdxl_unet:
                 res['role'] = 'image_unet'
                 meta_blob = json.dumps(meta, ensure_ascii=False).lower() if isinstance(meta, dict) else ''
-                if any((ik in fn_low or ik in meta_blob for ik in ('illustrious', 'ilxl', 'noobai', 'noob', 'wai-nsfw', 'wai_nsfw'))):
+                if any((ik in fn_low or ik in meta_blob for ik in ('illustrious', 'ilxl', 'noobai', 'noob', 'wai-nsfw', 'wai_nsfw', 'oneobsession', 'obsessed', 'hassaku', 'novaanime', 'nova_anime', 'prefect', 'miaomiao', 'amanatsu', 'cyberillustrious'))):
                     res['arch'] = 'illustrious'
                 elif any((pk in fn_low or pk in meta_blob for pk in ('pony', 'pdxl', 'autismmix'))):
                     res['arch'] = 'pony'
@@ -194,7 +238,12 @@ def _is_non_unet_or_image_only_for_video(rel_name: str) -> bool:
         return True
     if b_low in ('ae.safetensors', 'ae.sft', 'qwen_image_vae.safetensors', 'wan_2.1_vae.safetensors', 'wan_2.2_vae.safetensors', 'sdxl_vae.safetensors'):
         return True
-    if any((ik in b_low for ik in ('krea', 'flux', 'sdxl', 'pony', 'illustrious', 'juggernaut', 'qwen_image', 'qwen-image'))) and not any((vk in r_low for vk in ('minimax', 'h3', 'fl2va', 'ref2va', 'singularity', 'prism', 'wan', 'ltx'))):
+    if any((ik in b_low for ik in ('krea', 'flux', 'sdxl', 'pony', 'illustrious', 'juggernaut', 'qwen_image', 'qwen-image', 'moss_image', 'moss-image', 'mossimage'))) and not any((vk in r_low for vk in ('minimax', 'h3', 'fl2va', 'ref2va', 'singularity', 'prism', 'wan', 'ltx'))):
+        return True
+    if ('animatediff' not in r_low and 'inanime' not in r_low) and (bool(re.search(r'(?:^|[/\s_\-.])anima(?:[/\s_\-.]|$|v\d|\d)', r_low.replace('\\', '/'))) or 'circlestone' in r_low):
+        return True
+    r_norm_v = r_low.replace('\\', '/')
+    if ('minimax' in r_norm_v or 'hailuo' in r_norm_v or bool(re.search(r'(?:^|[/\s_\-.])h3(?:[/\s_\-.]|$|\d)', r_norm_v))) and ('image' in r_norm_v or bool(re.search(r'(?:^|[/\s_\-.])(?:img|t2i|i2i)(?:[/\s_\-.]|$)', r_norm_v))) and not any((vk in b_low for vk in ('fl2va', 'ref2va', 'i2va', 't2va', 'video'))):
         return True
     return False
 
@@ -628,8 +677,59 @@ def _ensure_video_quant_compat(tier_profile: dict=None):
     except Exception:
         pass
 
-def _load_video_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None):
+def _heal_unmarked_scaled_fp8_state_dict(sd: dict, metadata: dict = None) -> tuple:
+    if not isinstance(sd, dict):
+        return (metadata if isinstance(metadata, dict) else {}, 0)
+    fp8_dt = getattr(torch, 'float8_e4m3fn', None)
+    if fp8_dt is None:
+        return (metadata if isinstance(metadata, dict) else {}, 0)
+    import importlib as _il
+    try:
+        q_ops_mod = _il.import_module('comfy.quant_ops')
+        has_native_fp8_ops = 'float8_e4m3fn' in getattr(q_ops_mod, 'QUANT_ALGOS', {})
+    except Exception:
+        has_native_fp8_ops = False
+    use_bf16 = hasattr(comfy.model_management, 'should_use_bf16') and comfy.model_management.should_use_bf16()
+    fb_dt = torch.bfloat16 if use_bf16 else torch.float16
+    cq_tensor = torch.tensor(list(b'{"format":"float8_e4m3fn"}'), dtype=torch.uint8)
+    healed_layers = {}
+    healed_cnt = 0
+    for w_key in list(sd.keys()):
+        if not w_key.endswith('.weight'):
+            continue
+        w_t = sd.get(w_key)
+        if not isinstance(w_t, torch.Tensor) or w_t.dtype != fp8_dt:
+            continue
+        prefix = w_key[:-len('weight')]
+        sc_key = None
+        for sc_sfx in ('weight_scale', 'scale_weight'):
+            if prefix + sc_sfx in sd and isinstance(sd[prefix + sc_sfx], torch.Tensor):
+                sc_key = prefix + sc_sfx
+                break
+        if sc_key is None or (prefix + 'comfy_quant' in sd):
+            continue
+        if has_native_fp8_ops:
+            if sc_key != prefix + 'weight_scale':
+                sd[prefix + 'weight_scale'] = sd.pop(sc_key)
+            sd[prefix + 'comfy_quant'] = cq_tensor.clone()
+            clean_ln = prefix[:-1] if prefix.endswith('.') else prefix
+            for pfx in ('model.diffusion_model.', 'diffusion_model.'):
+                if clean_ln.startswith(pfx):
+                    clean_ln = clean_ln[len(pfx):]
+            healed_layers[clean_ln] = {'format': 'float8_e4m3fn'}
+        else:
+            sc_t = sd.pop(sc_key).detach().to(dtype=torch.float32)
+            sd[w_key] = (w_t.detach().to(dtype=torch.float32) * sc_t).to(dtype=fb_dt)
+        healed_cnt += 1
+    out_meta = dict(metadata) if isinstance(metadata, dict) else {}
+    if healed_layers:
+        out_meta['_quantization_metadata'] = json.dumps({'format_version': 1, 'layers': healed_layers}, separators=(',', ':'))
+    return (out_meta, healed_cnt)
+
+
+def _load_video_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=None, model_options: dict=None):
     _ensure_video_quant_compat(tier_profile)
+    m_opts = dict(model_options) if isinstance(model_options, dict) else None
     p_orig = Path(str(unet_path))
     for cache_tag in ('_ez_fp8_e4m3fn_cache', '_ez_hadamard_v2_fp8'):
         if p_orig.stem.endswith(cache_tag):
@@ -646,8 +746,10 @@ def _load_video_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=
             except Exception:
                 pass
     hdr_info = _inspect_safetensors_header(str(unet_path))
-    if not hdr_info.get('needs_convrot_dequant', False):
+    if not hdr_info.get('needs_convrot_dequant', False) and not hdr_info.get('has_unmarked_scaled_fp8', False):
         try:
+            if m_opts is not None:
+                return comfy.sd.load_diffusion_model(str(unet_path), model_options=m_opts)
             return comfy.sd.load_diffusion_model(str(unet_path))
         except Exception:
             pass
@@ -664,13 +766,29 @@ def _load_video_diffusion_model_convrot_safe(unet_path: str, tier_profile: dict=
     except TypeError:
         sd = comfy.utils.load_torch_file(str(unet_path))
         metadata = None
+    if hdr_info.get('has_unmarked_scaled_fp8', False):
+        metadata, healed_fp8_cnt = _heal_unmarked_scaled_fp8_state_dict(sd, metadata=metadata)
+        if healed_fp8_cnt > 0:
+            print(f'[EZ-05-FP8-GUARD] 🛡️ Räddade {healed_fp8_cnt} omarkerade scaled-FP8-lager i "{os.path.basename(str(unet_path))}" genom att injicera comfy_quant/_quantization_metadata i RAM (förhindrar schackrutekollaps).')
     was_dequantized = _pre_dequantize_video_convrot_state_dict(sd, metadata=metadata, model_path=str(unet_path), allow_fp8_cast=allow_fp8)
     has_rem_meta = isinstance(metadata, dict) and '_quantization_metadata' in metadata
     if was_dequantized and not has_rem_meta:
+        if m_opts is not None:
+            try:
+                return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts)
+            except TypeError:
+                pass
         return comfy.sd.load_diffusion_model_state_dict(sd)
     try:
+        if m_opts is not None:
+            return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts, metadata=metadata)
         return comfy.sd.load_diffusion_model_state_dict(sd, metadata=metadata)
     except TypeError:
+        if m_opts is not None:
+            try:
+                return comfy.sd.load_diffusion_model_state_dict(sd, model_options=m_opts)
+            except TypeError:
+                pass
         return comfy.sd.load_diffusion_model_state_dict(sd)
 
 def _load_video_vae_convrot_safe(vae_path: str):
@@ -714,6 +832,24 @@ def _load_video_vae_convrot_safe(vae_path: str):
 
 _PRISM_VIDEO_LORA_CACHE: dict = {}
 
+_EZ05_AUDIO_SUBMODULE_TOKENS: tuple = (
+    'audio', '.aud_', '_aud_', '.aud.',
+    '.a_block', '_a_block',
+    'attn_a', 'ff_a', 'mlp_a', 'norm_a', 'proj_a', 'mod_a', 'adaln_a',
+    '.a_attn', '_a_attn', '.a_mlp', '_a_mlp', '.a_ff', '_a_ff',
+    '.a_norm', '_a_norm', '.a_mod', '_a_mod', '.a_proj', '_a_proj',
+    '.a_in.', '_a_in_', '.a_out.', '_a_out_', '.a_embed', '_a_embed',
+    '.q_a.', '_q_a_', '.k_a.', '_k_a_', '.v_a.', '_v_a_', '.out_a.', '_out_a_',
+    'to_q_a', 'to_k_a', 'to_v_a', 'to_out_a',
+    'a_to_v', 'v_to_a', 'ax_to_vx', 'vx_to_ax',
+    'vocoder', 'mel_', 'sound', 'speaker',
+)
+
+
+def _is_av_audio_lora_key(key_str: str) -> bool:
+    low_k = str(key_str or '').lower()
+    return any((tok in low_k for tok in _EZ05_AUDIO_SUBMODULE_TOKENS))
+
 
 def _ez_prism_process_video_lora_sd(
     lora_sd: dict,
@@ -722,29 +858,34 @@ def _ez_prism_process_video_lora_sd(
     is_turbo: bool = False,
     tail_threshold: float = 0.065,
     orth_strength: float = 0.68,
+    skip_audio: bool = False,
 ) -> dict:
     if not isinstance(lora_sd, dict) or not lora_sd:
         return lora_sd
     out_sd = dict(lora_sd)
-    down_suffixes = ('.lora_down.weight', '.lora_a.weight', '_lora.down.weight')
+    down_suffixes = ('.lora_down.weight', '.lora.down.weight', '.lora_a.weight', '_lora.down.weight')
     up_map = {
         '.lora_down.weight': '.lora_up.weight',
+        '.lora.down.weight': '.lora.up.weight',
         '.lora_a.weight': '.lora_b.weight',
         '_lora.down.weight': '_lora.up.weight',
     }
-    audio_tokens = ('audio', 'aud_', '_aud', 'attn_a', 'ff_a', 'norm_a', 'proj_a', 'mod_a', 'q_a', 'k_a', 'v_a', 'out_a', 'a_embed', 'audio_vae', 'vocoder')
+    low_key_lookup = {str(k).lower(): k for k in lora_sd.keys()}
     try:
         with torch.no_grad():
             for k_down, v_down in list(lora_sd.items()):
                 if not isinstance(v_down, torch.Tensor) or v_down.ndim != 2:
                     continue
-                matched_sfx = next((sfx for sfx in down_suffixes if str(k_down).endswith(sfx)), None)
+                k_down_low = str(k_down).lower()
+                matched_sfx = next((sfx for sfx in down_suffixes if k_down_low.endswith(sfx)), None)
                 if not matched_sfx:
                     continue
                 stem = str(k_down)[:-len(matched_sfx)]
-                if is_turbo and any((at in stem.lower() for at in audio_tokens)):
+                if (is_turbo or skip_audio) and _is_av_audio_lora_key(stem):
                     continue
-                k_up = stem + up_map[matched_sfx]
+                k_up = low_key_lookup.get((stem + up_map[matched_sfx]).lower())
+                if not k_up:
+                    continue
                 v_up = lora_sd.get(k_up)
                 if not isinstance(v_up, torch.Tensor) or v_up.ndim != 2:
                     continue
@@ -788,7 +929,7 @@ def _ez_prism_process_video_lora_sd(
                                 s_clean = torch.where(keep_m, s_vals, torch.zeros_like(s_vals))
                                 e_clean = float(torch.linalg.norm(s_clean).item())
                                 if e_clean > 1e-8 and e_orig > e_clean:
-                                    s_clean = s_clean * (e_orig / e_clean)
+                                    s_clean = s_clean * min(1.03, e_orig / e_clean)
                                 sqrt_s = torch.sqrt(torch.clamp(s_clean, min=0.0))
                                 b_f32 = torch.matmul(qb, u_c) * sqrt_s.unsqueeze(0)
                                 a_f32 = sqrt_s.unsqueeze(1) * torch.matmul(vh_c, qa.t())
@@ -801,57 +942,484 @@ def _ez_prism_process_video_lora_sd(
     return out_sd
 
 
-def _apply_modality_separated_av_lora(model, clip, lora_sd: dict, video_strength: float, audio_strength: float, vis_strength: float=1.0, clip_strength: float=0.0, lora_name: str='', primary_basis_map: dict=None, is_primary_slot: bool=False):
+def _remap_video_lora_for_live_model(model, lora_sd: dict, lora_name: str = '') -> dict:
+    """
+    Live-model-introspecting Diffusers/PEFT -> ComfyUI LoRA normalizer & remapper.
+    - Normalizes .lora.down/.lora.up, _lora.down/_lora.up, .lora_A/.lora_B -> ComfyUI .lora_down/.lora_up
+    - Inspects live diffusion_model.named_modules() so native ComfyUI LoRAs pass untouched while
+      unfused Diffusers MiniMax-H3 LoRAs (to_q/k/v, to_out.0, ff.net.0.proj, ff.net.2 across both
+      transformer_blocks.* and token_refiner.refiner_blocks.*) are losslessly mapped via exact
+      block-diagonal QKV fusion and SwiGLU gate/up half-swapping.
+    """
+    if not isinstance(lora_sd, dict) or not lora_sd or model is None:
+        return lora_sd
+    diff_m = getattr(getattr(model, 'model', None), 'diffusion_model', None)
+    live_modules = {}
+    if diff_m is not None and hasattr(diff_m, 'named_modules'):
+        try:
+            for m_name, m_obj in diff_m.named_modules():
+                if m_name:
+                    clean_mn = str(m_name)
+                    if clean_mn.startswith('_orig_mod.'):
+                        clean_mn = clean_mn[len('_orig_mod.'):]
+                    live_modules[clean_mn] = m_obj
+        except Exception:
+            live_modules = {}
+    if not live_modules:
+        return lora_sd
+
+    discovered_main_bases = []
+    discovered_ref_bases = []
+    seen_bases = set()
+    for mn in live_modules.keys():
+        m_b = re.match(r'^([A-Za-z0-9_.]*?)\.0\.(?:attn|self_attn|attn1|audio_attn|attn_a|mlp|ff|ffn|norm1)\b', mn)
+        if m_b:
+            b_root = m_b.group(1)
+            if b_root not in seen_bases:
+                seen_bases.add(b_root)
+                if 'refiner' in b_root.lower():
+                    discovered_ref_bases.append(b_root)
+                else:
+                    discovered_main_bases.append(b_root)
+
+    ref_base_candidates = tuple(dict.fromkeys(
+        discovered_ref_bases + [
+            'token_refiner.blocks',
+            'txt_in.individual_token_refiner.blocks',
+            'token_refiner.refiner_blocks',
+            'text_refiner.blocks',
+            'refiner_blocks',
+        ]
+    ))
+    main_base_candidates = tuple(dict.fromkeys(
+        discovered_main_bases + [
+            'blocks',
+            'transformer_blocks',
+            'joint_blocks',
+            'single_transformer_blocks',
+            'single_blocks',
+            'double_blocks',
+            'layers',
+        ]
+    ))
+
+    def _strip_diff_pfx(k: str) -> str:
+        s = str(k)
+        changed = True
+        while changed:
+            changed = False
+            for pfx in ('base_model.model.', 'model.diffusion_model.', 'diffusion_model.', 'transformer.', '_orig_mod.'):
+                if s.startswith(pfx):
+                    s = s[len(pfx):]
+                    changed = True
+        return s
+
+    def _exists_live_prefix(cand_p: str) -> bool:
+        return (cand_p in live_modules) or any(m.startswith(cand_p + '.') for m in live_modules)
+
+    def _resolve_block_prefix(blk_pfx: str) -> str:
+        if _exists_live_prefix(blk_pfx):
+            return blk_pfx
+        m_ref = re.match(
+            r'^(?:token_refiner\.refiner_blocks|token_refiner\.blocks|txt_in\.individual_token_refiner\.blocks|text_refiner\.blocks|refiner_blocks)\.(\d+)(.*)$',
+            blk_pfx,
+        )
+        if m_ref:
+            idx, tail = m_ref.group(1), m_ref.group(2)
+            for alt_root in ref_base_candidates:
+                cand = f'{alt_root}.{idx}{tail}'
+                if _exists_live_prefix(cand):
+                    return cand
+        m_main = re.match(
+            r'^(?:transformer_blocks|blocks|joint_blocks|single_transformer_blocks|single_blocks|double_blocks|layers)\.(\d+)(.*)$',
+            blk_pfx,
+        )
+        if m_main:
+            idx, tail = m_main.group(1), m_main.group(2)
+            for alt_root in main_base_candidates:
+                cand = f'{alt_root}.{idx}{tail}'
+                if _exists_live_prefix(cand):
+                    return cand
+                if tail.startswith('.attn'):
+                    rest_t = tail[len('.attn'):]
+                    for alt_attn in ('.self_attn', '.attn1', '.cross_attn'):
+                        cand_a = f'{alt_root}.{idx}{alt_attn}{rest_t}'
+                        if _exists_live_prefix(cand_a):
+                            return cand_a
+                elif tail.startswith('.self_attn'):
+                    rest_t = tail[len('.self_attn'):]
+                    for alt_attn in ('.attn', '.attn1'):
+                        cand_a = f'{alt_root}.{idx}{alt_attn}{rest_t}'
+                        if _exists_live_prefix(cand_a):
+                            return cand_a
+                elif tail.startswith('.audio_attn'):
+                    rest_t = tail[len('.audio_attn'):]
+                    for alt_attn in ('.attn_a', '.a_attn'):
+                        cand_a = f'{alt_root}.{idx}{alt_attn}{rest_t}'
+                        if _exists_live_prefix(cand_a):
+                            return cand_a
+        return blk_pfx
+
+    def _pick_live_target(base_pfx: str, leaf_candidates: tuple) -> str:
+        resolved = _resolve_block_prefix(base_pfx)
+        for leaf in leaf_candidates:
+            cand = f'{resolved}.{leaf}' if resolved else leaf
+            if cand in live_modules:
+                return cand
+        return ''
+
+    def _mod_shape_ok(mod_name: str, out_dim: int, in_dim: int) -> bool:
+        mod = live_modules.get(mod_name)
+        if mod is None:
+            return True
+        w_obj = getattr(mod, 'weight', None)
+        orig_sh = getattr(w_obj, 'orig_shape', None) or getattr(mod, 'orig_shape', None)
+        if isinstance(orig_sh, (tuple, list, torch.Size)) and len(orig_sh) == 2:
+            return (int(orig_sh[0]) == out_dim) and (int(orig_sh[1]) == in_dim)
+        m_out = getattr(mod, 'out_features', None)
+        m_in = getattr(mod, 'in_features', None)
+        if isinstance(m_out, int) and isinstance(m_in, int) and m_out > 0 and m_in > 0:
+            if (m_out == out_dim) and (m_in in (in_dim, in_dim // 2)):
+                return True
+            if (m_in == in_dim) and (m_out in (out_dim, out_dim // 2)):
+                return True
+            return False
+        return True
+
+    suffix_re = re.compile(
+        r'^(.+?)(?:\.lora[._](down|up)|_lora\.(down|up)|\.lora_([ab])(?:\.default)?|\.(alpha))(?:\.weight)?$',
+        flags=re.IGNORECASE,
+    )
+
+    parsed_entries = {}
+    passthrough = {}
+    needs_rewrite = False
+    for raw_k, val in lora_sd.items():
+        k_str = str(raw_k)
+        k_low = k_str.lower()
+        if any(tok in k_low for tok in ('lora_te', 'text_encoder', 'text_model', 'r_embedder', 'r_embed.', 'time_embedder')) or k_low == 'gate' or k_low.endswith('.gate'):
+            passthrough[raw_k] = val
+            continue
+        if any(tok in k_low for tok in ('.hada_', '.lokr_', '.dora_scale')):
+            passthrough[raw_k] = val
+            continue
+        m = suffix_re.match(k_str)
+        if not m:
+            passthrough[raw_k] = val
+            continue
+        raw_stem = m.group(1)
+        clean_stem = _strip_diff_pfx(raw_stem)
+        part_tok = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or '').lower()
+        if part_tok in ('down', 'a'):
+            part = 'down'
+        elif part_tok in ('up', 'b'):
+            part = 'up'
+        else:
+            part = 'alpha'
+        if ('.lora.down' in k_low) or ('.lora.up' in k_low) or (not k_str.startswith('diffusion_model.')) or (clean_stem not in live_modules):
+            needs_rewrite = True
+        parsed_entries.setdefault(clean_stem, {})[part] = (raw_k, val)
+
+    if not needs_rewrite or not parsed_entries:
+        return lora_sd
+
+    out_sd = dict(passthrough)
+    qkv_buckets = {}
+    stats = {'qkv_fused': 0, 'swiglu_swapped': 0, 'direct': 0, 'unmatched': 0}
+    unmatched_samples = []
+
+    def _emit_pair(target_stem: str, pair_d: dict, swap_swiglu: bool = False):
+        if 'down' in pair_d:
+            out_sd[f'diffusion_model.{target_stem}.lora_down.weight'] = pair_d['down'][1]
+        if 'up' in pair_d:
+            up_t = pair_d['up'][1]
+            if swap_swiglu and isinstance(up_t, torch.Tensor) and up_t.ndim == 2 and (up_t.shape[0] % 2 == 0):
+                half = up_t.shape[0] // 2
+                up_t = torch.cat([up_t[half:], up_t[:half]], dim=0).contiguous()
+                stats['swiglu_swapped'] += 1
+            out_sd[f'diffusion_model.{target_stem}.lora_up.weight'] = up_t
+        if 'alpha' in pair_d:
+            out_sd[f'diffusion_model.{target_stem}.alpha'] = pair_d['alpha'][1]
+
+    for stem, pair_d in parsed_entries.items():
+        if stem in live_modules:
+            _emit_pair(stem, pair_d, swap_swiglu=False)
+            stats['direct'] += 1
+            continue
+
+        resolved_direct = _resolve_block_prefix(stem)
+        if resolved_direct != stem and resolved_direct in live_modules:
+            _emit_pair(resolved_direct, pair_d, swap_swiglu=False)
+            stats['direct'] += 1
+            continue
+
+        m_qkv = re.match(r'^(.+)\.to_([qkv])$', stem)
+        if m_qkv:
+            attn_pfx, qkv_c = m_qkv.group(1), m_qkv.group(2)
+            fused_target = _pick_live_target(attn_pfx, ('qkv_proj', 'qkv', 'to_qkv', 'wqkv'))
+            if fused_target:
+                qkv_buckets.setdefault(fused_target, {})[qkv_c] = pair_d
+                continue
+            sep_map = {'q': ('q_proj', 'to_q', 'q'), 'k': ('k_proj', 'to_k', 'k'), 'v': ('v_proj', 'to_v', 'v')}
+            sep_target = _pick_live_target(attn_pfx, sep_map[qkv_c])
+            if sep_target:
+                _emit_pair(sep_target, pair_d, swap_swiglu=False)
+                stats['direct'] += 1
+                continue
+
+        for out_sfx in ('.to_out.0', '.proj_out', '.out_proj', '.o_proj'):
+            if stem.endswith(out_sfx):
+                attn_pfx = stem[:-len(out_sfx)]
+                out_target = _pick_live_target(attn_pfx, ('out_proj', 'proj_out', 'o_proj', 'proj', 'to_out.0', 'wo'))
+                if out_target:
+                    _emit_pair(out_target, pair_d, swap_swiglu=False)
+                    stats['direct'] += 1
+                    break
+        else:
+            out_target = ''
+        if out_target:
+            continue
+
+        if stem.endswith('.ff.net.0.proj'):
+            blk_pfx = stem[:-len('.ff.net.0.proj')]
+            fc1_target = _pick_live_target(blk_pfx, ('mlp.fc1', 'ffn.fc1', 'ff.net.0.proj', 'ffn.0', 'mlp.gate_up_proj'))
+            if fc1_target:
+                do_swap = fc1_target.endswith(('.mlp.fc1', '.ffn.fc1'))
+                _emit_pair(fc1_target, pair_d, swap_swiglu=do_swap)
+                if not do_swap:
+                    stats['direct'] += 1
+                continue
+            gate_t = _pick_live_target(blk_pfx, ('mlp.gate_proj', 'mlp.w1', 'ffn.w1', 'feed_forward.w1'))
+            up_t_name = _pick_live_target(blk_pfx, ('mlp.up_proj', 'mlp.w3', 'ffn.w3', 'feed_forward.w3'))
+            if gate_t and up_t_name and ('down' in pair_d) and ('up' in pair_d):
+                up_tensor = pair_d['up'][1]
+                if isinstance(up_tensor, torch.Tensor) and up_tensor.ndim == 2 and (up_tensor.shape[0] % 2 == 0):
+                    half = up_tensor.shape[0] // 2
+                    gate_pair = {'down': pair_d['down'], 'up': (pair_d['up'][0], up_tensor[:half].contiguous())}
+                    up_pair = {'down': pair_d['down'], 'up': (pair_d['up'][0], up_tensor[half:].contiguous())}
+                    if 'alpha' in pair_d:
+                        gate_pair['alpha'] = pair_d['alpha']
+                        up_pair['alpha'] = pair_d['alpha']
+                    _emit_pair(gate_t, gate_pair, swap_swiglu=False)
+                    _emit_pair(up_t_name, up_pair, swap_swiglu=False)
+                    stats['direct'] += 2
+                    continue
+
+        if stem.endswith('.ff.net.2'):
+            blk_pfx = stem[:-len('.ff.net.2')]
+            fc2_target = _pick_live_target(blk_pfx, ('mlp.fc2', 'ffn.fc2', 'ff.net.2', 'ffn.2', 'mlp.down_proj', 'mlp.w2', 'ffn.w2', 'feed_forward.w2'))
+            if fc2_target:
+                _emit_pair(fc2_target, pair_d, swap_swiglu=False)
+                stats['direct'] += 1
+                continue
+
+        # Fallback: preserve normalized ComfyUI keys even if unmatched so nothing is silently dropped
+        _emit_pair(_resolve_block_prefix(stem), pair_d, swap_swiglu=False)
+        stats['unmatched'] += 1
+        if len(unmatched_samples) < 3:
+            unmatched_samples.append(stem)
+
+    # Exact block-diagonal QKV fusion: A_qkv = vstack([A_q, A_k, A_v]), B_qkv = block_diag(s_q*B_q, s_k*B_k, s_v*B_v)
+    with torch.no_grad():
+        for fused_target, qkv_map in qkv_buckets.items():
+            if not all((c in qkv_map and 'down' in qkv_map[c] and 'up' in qkv_map[c]) for c in ('q', 'k', 'v')):
+                for c_k, p_d in qkv_map.items():
+                    _emit_pair(f'{fused_target}.{c_k}', p_d, swap_swiglu=False)
+                    stats['unmatched'] += 1
+                continue
+            downs, ups = [], []
+            in_dim = None
+            orig_dt = None
+            valid_triplet = True
+            for c_k in ('q', 'k', 'v'):
+                a_t = qkv_map[c_k]['down'][1]
+                b_t = qkv_map[c_k]['up'][1]
+                if not (isinstance(a_t, torch.Tensor) and isinstance(b_t, torch.Tensor) and a_t.ndim == 2 and b_t.ndim == 2):
+                    valid_triplet = False
+                    break
+                r_c = int(a_t.shape[0])
+                if r_c <= 0 or int(b_t.shape[1]) != r_c:
+                    valid_triplet = False
+                    break
+                if in_dim is None:
+                    in_dim = int(a_t.shape[1])
+                    orig_dt = a_t.dtype
+                elif int(a_t.shape[1]) != in_dim:
+                    valid_triplet = False
+                    break
+                scale_c = 1.0
+                if 'alpha' in qkv_map[c_k]:
+                    al_t = qkv_map[c_k]['alpha'][1]
+                    try:
+                        al_val = float(al_t.item()) if isinstance(al_t, torch.Tensor) else float(al_t)
+                        if al_val > 0.0:
+                            scale_c = al_val / float(r_c)
+                    except Exception:
+                        scale_c = 1.0
+                downs.append(a_t.detach().to(device='cpu', dtype=torch.float32))
+                ups.append(b_t.detach().to(device='cpu', dtype=torch.float32) * float(scale_c))
+            if not valid_triplet or not downs:
+                continue
+            total_out = sum(int(u.shape[0]) for u in ups)
+            total_r = sum(int(d.shape[0]) for d in downs)
+            if not _mod_shape_ok(fused_target, total_out, int(in_dim)):
+                stats['unmatched'] += 3
+                if len(unmatched_samples) < 3:
+                    unmatched_samples.append(f'{fused_target}(shape {total_out}x{in_dim})')
+                continue
+            a_fused = torch.cat(downs, dim=0)
+            b_fused = torch.zeros((total_out, total_r), dtype=torch.float32)
+            r_off, c_off = 0, 0
+            for u_t in ups:
+                ro, co = int(u_t.shape[0]), int(u_t.shape[1])
+                b_fused[r_off:r_off + ro, c_off:c_off + co] = u_t
+                r_off += ro
+                c_off += co
+            out_dt = orig_dt if (orig_dt is not None and orig_dt.is_floating_point) else torch.bfloat16
+            out_sd[f'diffusion_model.{fused_target}.lora_down.weight'] = a_fused.to(dtype=out_dt)
+            out_sd[f'diffusion_model.{fused_target}.lora_up.weight'] = b_fused.to(dtype=out_dt)
+            out_sd[f'diffusion_model.{fused_target}.alpha'] = torch.tensor(float(total_r), dtype=torch.float32)
+            stats['qkv_fused'] += 1
+
+    if stats['qkv_fused'] > 0 or stats['swiglu_swapped'] > 0 or stats['unmatched'] > 0:
+        short_n = os.path.basename(str(lora_name or 'video_lora'))
+        print(
+            f"[EZ-05-LORA-REMAP] 🔄 Mappade '{short_n}' mot live-modell -> "
+            f"QKV-fusions={stats['qkv_fused']} | SwiGLU-swaps={stats['swiglu_swapped']} | "
+            f"direkt={stats['direct']} | omappade={stats['unmatched']}"
+        )
+        if unmatched_samples:
+            live_sample = [
+                mn for mn in live_modules.keys()
+                if any(p in mn for p in ('.0.', 'blocks.0.', 'refiner'))
+            ][:10]
+            print(f"[EZ-05-LORA-REMAP] ℹ️ Omappade LoRA-nycklar (exempel): {unmatched_samples} | Live-modell (exempel): {live_sample}")
+    return out_sd
+
+
+def _apply_modality_separated_av_lora(model, clip, lora_sd: dict, video_strength: float, audio_strength: float, vis_strength: float=1.0, clip_strength: float=0.0, lora_name: str='', primary_basis_map: dict=None, is_primary_slot: bool=False, is_voice_lora: bool=False):
     v_str = float(video_strength)
     vis_str = float(vis_strength)
     a_str = float(audio_strength)
     c_str = float(clip_strength)
     name_low = str(lora_name or '').lower()
     is_turbo_lora = any((tok in name_low for tok in ('turbo', 'step600', 'step_', 'distill', 'lcm', 'hyper')))
+    is_pre_prism_merged = any((tok in name_low for tok in ('ez_h3_', 'ez_krea2_', 'merged\\', 'merged/', '_prism_')))
+    is_audio_only_request = (not is_turbo_lora) and (abs(v_str) < 1e-05) and (abs(a_str) >= 1e-05)
+    eff_voice_lora = bool(
+        is_voice_lora
+        or is_audio_only_request
+        or any((tok in name_low for tok in ('voice_lora', '_voice_', 'audio_lora', 'audio\\', 'audio/', 'voice\\', 'voice/')))
+    )
     if is_turbo_lora:
         eff_vis = v_str * vis_str
         eff_aud = v_str * a_str
         c_str = 0.0
     else:
         eff_vis = v_str * vis_str
-        eff_aud = v_str * a_str
+        # Never zero out audio_strength when user intentionally sets video_strength=0.0 for a Voice/Audio LoRA!
+        eff_aud = a_str if is_audio_only_request else (v_str * a_str)
         has_te_keys = any(('lora_te' in str(k).lower() or 'text_encoder' in str(k).lower() or 'text_model' in str(k).lower() for k in lora_sd.keys()))
         if not has_te_keys:
             c_str = 0.0
     if abs(eff_vis) < 1e-05 and abs(eff_aud) < 1e-05 and (abs(c_str) < 1e-05):
         return (model, clip)
-    lora_sd = _ez_prism_process_video_lora_sd(
-        lora_sd,
-        primary_basis_map=primary_basis_map,
-        is_primary=bool(is_primary_slot and not is_turbo_lora),
-        is_turbo=is_turbo_lora,
-        tail_threshold=0.0 if is_turbo_lora else 0.065,
-        orth_strength=0.68 if is_turbo_lora else 0.55,
-    )
+    lora_sd = _remap_video_lora_for_live_model(model, lora_sd, lora_name=lora_name)
+    if isinstance(lora_sd, dict) and any(str(k).lower().endswith('.dora_scale') for k in lora_sd.keys()):
+        m_opts_v = getattr(model, 'model_options', {}) if isinstance(getattr(model, 'model_options', None), dict) else {}
+        u_v_low = str(m_opts_v.get('ez_unet_name', '') or '').lower()
+        is_cross_or_quant_vid = (
+            bool(m_opts_v.get('unet_has_baked_turbo', False))
+            or bool(m_opts_v.get('ez_has_baked_turbo', False))
+            or bool(primary_basis_map)
+            or any(tk in u_v_low for tk in ('int8', 'convrot', 'fp8', 'nvfp4', 'fp4', 'singularity', '10eros', 'pikaflex', 'dmad', 'dasiwa', 'prism', 'turbo', 'merged'))
+        )
+        if is_cross_or_quant_vid:
+            lora_sd = {k: v for k, v in lora_sd.items() if not str(k).lower().endswith('.dora_scale')}
+    mute_audio_branch = abs(eff_aud) < 1e-05
+    mute_visual_branch = abs(eff_vis) < 1e-05
+    has_explicit_aud_keys = any(_is_av_audio_lora_key(str(k)) for k in lora_sd.keys())
+    # MiniMax-H3 Voice LoRAs train the 50 unified Joint-AV DiT blocks (blocks.0..49) which have NO 'audio_' key prefix.
+    # Dropping non-'audio_' keys when video_strength=0 would wipe 100% of the Voice LoRA weights!
+    shared_block_voice_passthrough = bool(mute_visual_branch and (not mute_audio_branch) and (not has_explicit_aud_keys))
+    if eff_voice_lora or shared_block_voice_passthrough:
+        # Preserve vocal timbre/formants intact: never let visual PRISM orthogonalization crush a Voice LoRA,
+        # and never pollute primary_basis_map with voice directions.
+        lora_sd = _ez_prism_process_video_lora_sd(
+            lora_sd,
+            primary_basis_map=None,
+            is_primary=False,
+            is_turbo=False,
+            tail_threshold=0.0,
+            orth_strength=0.0,
+            skip_audio=False,
+        )
+    else:
+        eff_orth_strength = 0.68 if is_turbo_lora else (0.12 if is_pre_prism_merged else 0.55)
+        lora_sd = _ez_prism_process_video_lora_sd(
+            lora_sd,
+            primary_basis_map=primary_basis_map,
+            is_primary=bool(is_primary_slot and not is_turbo_lora),
+            is_turbo=is_turbo_lora,
+            tail_threshold=0.0 if (is_turbo_lora or is_pre_prism_merged) else 0.05,
+            orth_strength=eff_orth_strength,
+            skip_audio=mute_audio_branch,
+        )
     target_clip = clip if abs(c_str) >= 1e-05 else None
-    if abs(eff_vis - eff_aud) <= 0.0001:
+    if shared_block_voice_passthrough:
+        non_te_sd = {
+            k: v for (k, v) in lora_sd.items()
+            if (target_clip is not None) or not (('lora_te' in str(k).lower()) or ('text_encoder' in str(k).lower()) or ('text_model' in str(k).lower()))
+        }
+        if not non_te_sd:
+            return (model, clip)
+        print(f'[EZ-05-VOICE-LORA] 🎙️ Applying MiniMax-H3 Shared-Block Voice LoRA "{os.path.basename(str(lora_name))}" @ audio_strength={eff_aud:.2f} ({len(non_te_sd)} tensors)')
+        (out_m, out_c) = comfy.sd.load_lora_for_models(model, target_clip, non_te_sd, eff_aud, c_str)
+        return (out_m, out_c if target_clip is not None else clip)
+    if abs(eff_vis - eff_aud) <= 0.0001 and (not mute_audio_branch) and (not mute_visual_branch):
         (out_m, out_c) = comfy.sd.load_lora_for_models(model, target_clip, lora_sd, eff_vis, c_str)
         return (out_m, out_c if target_clip is not None else clip)
-    audio_tokens = ('audio', 'aud_', '_aud', 'attn_a', 'ff_a', 'norm_a', 'proj_a', 'mod_a', 'q_a', 'k_a', 'v_a', 'out_a', 'a_embed', 'audio_vae', 'vocoder', 'mel_', 'sound', 'speaker')
-    up_tokens = ('.lora_up', '.lora_b', '.hada_w1', '.lokr_w1')
-    base_str = eff_vis if abs(eff_vis) >= 1e-05 else eff_aud
+    up_tokens = ('.lora_up', '.lora.up', '.lora_b', '.hada_w1', '.lokr_w1')
+    base_str = eff_vis if not mute_visual_branch else eff_aud
     ratio = eff_aud / base_str if abs(base_str) >= 1e-05 else 0.0
     adjusted_sd = {}
     for (k, val) in lora_sd.items():
         low_k = str(k).lower()
-        is_aud_key = any((tok in low_k for tok in audio_tokens))
-        is_up_weight = any((tok in low_k for tok in up_tokens))
-        if isinstance(val, torch.Tensor) and is_up_weight:
-            if is_aud_key and abs(eff_vis) >= 1e-05:
-                adjusted_sd[k] = val * float(ratio)
-            elif not is_aud_key and abs(eff_vis) < 1e-05:
-                adjusted_sd[k] = torch.zeros_like(val)
-            else:
+        is_te_key = ('lora_te' in low_k) or ('text_encoder' in low_k) or ('text_model' in low_k)
+        if is_te_key:
+            if target_clip is not None:
                 adjusted_sd[k] = val
+            continue
+        is_aud_key = _is_av_audio_lora_key(low_k)
+        if is_aud_key and mute_audio_branch:
+            continue
+        if (not is_aud_key) and mute_visual_branch:
+            continue
+        is_up_weight = any((tok in low_k for tok in up_tokens))
+        if isinstance(val, torch.Tensor) and is_up_weight and is_aud_key and (not mute_visual_branch):
+            adjusted_sd[k] = val * float(ratio)
         else:
             adjusted_sd[k] = val
+    if not adjusted_sd:
+        return (model, clip)
     (out_m, out_c) = comfy.sd.load_lora_for_models(model, target_clip, adjusted_sd, base_str, c_str)
     return (out_m, out_c if target_clip is not None else clip)
+
+def _minimax_cond_proj_pre_hook(module, args):
+    if not args or not isinstance(args[0], torch.Tensor):
+        return None
+    x = args[0]
+    w = getattr(module, 'weight', None)
+    expected_in = int(w.shape[1]) if isinstance(w, torch.Tensor) and w.ndim >= 2 else int(getattr(module, 'in_features', 0) or 0)
+    if expected_in > 0 and x.shape[-1] != expected_in:
+        if x.shape[-1] * 2 == expected_in:
+            x_fixed = torch.cat([x, x], dim=-1)
+            return (x_fixed,) + tuple(args[1:])
+        if x.shape[-1] > expected_in:
+            x_fixed = x[..., :expected_in]
+            return (x_fixed,) + tuple(args[1:])
+    return None
+
 
 def _attach_minimax_condition_proj_guard(model_patcher) -> None:
     try:
@@ -859,23 +1427,7 @@ def _attach_minimax_condition_proj_guard(model_patcher) -> None:
         cond_proj = getattr(diff_m, 'condition_proj', None) if diff_m is not None else None
         if cond_proj is None or getattr(cond_proj, '_ez_cond_proj_hooked', False):
             return
-
-        def _cond_proj_pre_hook(module, args):
-            if not args or not isinstance(args[0], torch.Tensor):
-                return None
-            x = args[0]
-            w = getattr(module, 'weight', None)
-            expected_in = int(w.shape[1]) if isinstance(w, torch.Tensor) and w.ndim >= 2 else int(getattr(module, 'in_features', 0) or 0)
-            if expected_in > 0 and x.shape[-1] != expected_in:
-                if x.shape[-1] * 2 == expected_in:
-                    x_fixed = torch.cat([x, x], dim=-1)
-                    return (x_fixed,) + tuple(args[1:])
-                if x.shape[-1] > expected_in:
-                    x_fixed = x[..., :expected_in]
-                    return (x_fixed,) + tuple(args[1:])
-            return None
-
-        cond_proj.register_forward_pre_hook(_cond_proj_pre_hook)
+        cond_proj.register_forward_pre_hook(_minimax_cond_proj_pre_hook)
         cond_proj._ez_cond_proj_hooked = True
     except Exception:
         pass
@@ -906,6 +1458,13 @@ def materialize_deferred_ref2va_model(model_ref2va):
             l_name, v_str, a_str = (entry[0], float(entry[1]), float(entry[2]))
             vis_str = float(entry[3]) if len(entry) >= 4 else 1.0
             l_path = folder_paths.get_full_path('loras', l_name) if l_name and l_name != 'None' else None
+            if (not l_path) and l_name and l_name != 'None':
+                try:
+                    from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                    l_name = ensure_hardware_optimal_asset_local(l_name, folder_category='loras', expected_modality='VIDEO', allow_explicit_gguf=False)
+                    l_path = folder_paths.get_full_path('loras', l_name)
+                except Exception:
+                    l_path = None
             if l_path:
                 lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
                 is_t_lora = any((tok in str(l_name).lower() for tok in ('turbo', 'step600', 'step_', 'distill', 'lcm', 'hyper')))
@@ -933,15 +1492,85 @@ def materialize_deferred_ref2va_model(model_ref2va):
                 pass
         if hasattr(loaded_ref, 'model_options') and isinstance(loaded_ref.model_options, dict):
             for (ok, ov) in m_opts.items():
-                if ok != 'ez_deferred_ref2va_spec':
+                if ok not in ('ez_deferred_ref2va_spec', 'has_turbo_lora', 'unet_has_baked_turbo', 'shift_video', 'shift_audio'):
                     loaded_ref.model_options[ok] = ov
+            loaded_ref.model_options['has_turbo_lora'] = bool(spec.get('ref_has_turbo_lora', False))
+            loaded_ref.model_options['has_external_turbo_lora'] = bool(spec.get('ref_has_external_turbo_lora', False))
+            loaded_ref.model_options['unet_has_baked_turbo'] = bool(spec.get('ref_has_baked_turbo', False))
+            loaded_ref.model_options['unet_baked_turbo_verified'] = bool(spec.get('ref_baked_turbo_verified', False))
+            loaded_ref.model_options['shift_video'] = float(spec.get('shift_video', 5.0))
+            loaded_ref.model_options['shift_audio'] = float(spec.get('shift_audio', 3.0))
+            loaded_ref.model_options['ez_unet_name'] = os.path.basename(ref_path)
         return loaded_ref
     except Exception as exc:
         print(f'[EZ-05-ON-DEMAND] ⚠️ Kunde inte ladda Ref2VA ({os.path.basename(ref_path)}): {exc} -> Använder primär modell.')
         return model_ref2va
 
 
-def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2va: str, video_clip_name: str, clip_type_str: str, video_vae_name: str, audio_vae_name: str, lora_entries: list, video_turbo_lora: str, turbo_video_strength: float, turbo_audio_strength: float, shift_video: float, shift_audio: float, enable_fp16_accumulation: bool, tier_profile: dict=None, turbo_vis_strength: float=1.0):
+def _inspect_unet_file_baked_turbo(file_path: str) -> dict:
+    """
+    Zero-weight-load safetensors header inspector that checks the ACTUAL model file
+    for objective evidence of baked-in distillation / turbo:
+      1. MiniMax-H3 PDD multi-head output bank (final_layer.video_out.weight shape[0] = n * 192 with n >= 2,
+         or audio_out.weight shape[0] = n * 128 with n >= 2).
+      2. Explicit distillation/turbo metadata keys or provenance inside `__metadata__`.
+    Never guesses from arbitrary filenames.
+    """
+    res = {'detected': False, 'verified': False, 'source': 'none', 'reason': ''}
+    p = str(file_path or '').strip()
+    if not p or not os.path.isfile(p) or not p.lower().endswith(('.safetensors', '.sft')):
+        return res
+    try:
+        import struct as _st
+        st_info = os.stat(p)
+        if st_info.st_size < 16:
+            return res
+        with open(p, 'rb') as fh:
+            h_len = _st.unpack('<Q', fh.read(8))[0]
+            if h_len <= 0 or h_len > 64 * 1024 * 1024:
+                return res
+            hdr = json.loads(fh.read(h_len).decode('utf-8', errors='ignore'))
+        if not isinstance(hdr, dict):
+            return res
+        # 1. Structural MiniMax-H3 PDD multi-head bank proof
+        for k_name, t_info in hdr.items():
+            if k_name == '__metadata__' or not isinstance(t_info, dict):
+                continue
+            k_low = str(k_name).lower()
+            shape = t_info.get('shape')
+            if not isinstance(shape, (list, tuple)) or len(shape) < 1:
+                continue
+            out_rows = int(shape[0] or 0)
+            if k_low.endswith('final_layer.video_out.weight') or k_low.endswith('final_layer.video_out.bias'):
+                if out_rows > 192 and (out_rows % 192 == 0):
+                    n_heads = out_rows // 192
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_pdd_heads', 'reason': f'MiniMax-H3 PDD head bank ({n_heads}x192)'}
+            if k_low.endswith('final_layer.audio_out.weight') or k_low.endswith('final_layer.audio_out.bias'):
+                if out_rows > 128 and (out_rows % 128 == 0):
+                    n_heads = out_rows // 128
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_pdd_heads', 'reason': f'MiniMax-H3 PDD audio head bank ({n_heads}x128)'}
+        # 2. Explicit __metadata__ inspection
+        meta = hdr.get('__metadata__')
+        if isinstance(meta, dict) and meta:
+            explicit_bool_keys = ('ez_baked_turbo', 'baked_turbo', 'is_distilled', 'distilled', 'cfg_distilled', 'is_turbo')
+            for ek in explicit_bool_keys:
+                ev = meta.get(ek)
+                if isinstance(ev, bool) and ev:
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_metadata', 'reason': f'metadata:{ek}=true'}
+                if isinstance(ev, str) and ev.strip().lower() in ('1', 'true', 'yes', 'on'):
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_metadata', 'reason': f'metadata:{ek}={ev.strip()}'}
+            meta_tokens = ('baked_turbo', 'cfgdistill', 'pdmd', 'dmad', 'pdd', 'dmd2', 'hyperflow', 'lightx2v', 'hsa_turbo', 'lightning', 'distill', '4step', '6step', '8step', 'turbo')
+            provenance_keys = ('ez_merge_sources', 'ez_merged_loras', 'modelspec.title', 'modelspec.description', 'ss_base_model_version', 'recipe', 'comment', 'distillation', 'turbo_mode')
+            for pk in provenance_keys:
+                pv = str(meta.get(pk, '') or '').lower()
+                if pv and any((tk in pv for tk in meta_tokens)):
+                    return {'detected': True, 'verified': True, 'source': 'safetensors_metadata', 'reason': f'metadata:{pk}'}
+    except Exception:
+        return res
+    return res
+
+
+def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2va: str, video_clip_name: str, clip_type_str: str, video_vae_name: str, audio_vae_name: str, lora_entries: list, video_turbo_lora: str, turbo_video_strength: float, turbo_audio_strength: float, shift_video: float, shift_audio: float, enable_fp16_accumulation: bool, tier_profile: dict=None, turbo_vis_strength: float=1.0, lora_trigger_config='{}'):
     prof = dict(tier_profile) if isinstance(tier_profile, dict) else {}
     if bool(prof.get('aggressive_vram_purge', True)):
         if hasattr(comfy.model_management, 'unload_all_models'):
@@ -957,7 +1586,14 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
         if fl2va_first:
             print(f'[EZ-05-SELF-HEAL] 🛡️ Ogiltig Video-UNet "{video_unet_fl2va}" -> Väljer automatiskt: {fl2va_first[0]}')
             video_unet_fl2va = fl2va_first[0]
-    fl2va_path = folder_paths.get_full_path('diffusion_models', video_unet_fl2va) or folder_paths.get_full_path('unet', video_unet_fl2va) or folder_paths.get_full_path('checkpoints', video_unet_fl2va)
+    fl2va_path = (folder_paths.get_full_path('diffusion_models', video_unet_fl2va) or folder_paths.get_full_path('unet', video_unet_fl2va) or folder_paths.get_full_path('checkpoints', video_unet_fl2va)) if video_unet_fl2va and video_unet_fl2va != 'None' else None
+    if (not fl2va_path) and video_unet_fl2va and video_unet_fl2va != 'None':
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            video_unet_fl2va = ensure_hardware_optimal_asset_local(video_unet_fl2va, folder_category='diffusion_models', expected_modality='VIDEO', allow_explicit_gguf=False)
+            fl2va_path = folder_paths.get_full_path('diffusion_models', video_unet_fl2va) or folder_paths.get_full_path('unet', video_unet_fl2va) or folder_paths.get_full_path('checkpoints', video_unet_fl2va)
+        except Exception:
+            pass
     model_fl2va = _load_video_diffusion_model_convrot_safe(fl2va_path, tier_profile=prof)
     vram_gb_det = 16.0
     if torch.cuda.is_available():
@@ -968,6 +1604,13 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
     ref_path = None
     if video_unet_ref2va and video_unet_ref2va not in ('None', 'Same as Primary (fl2va)', video_unet_fl2va):
         ref_path = folder_paths.get_full_path('diffusion_models', video_unet_ref2va) or folder_paths.get_full_path('unet', video_unet_ref2va) or folder_paths.get_full_path('checkpoints', video_unet_ref2va)
+        if not ref_path:
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                video_unet_ref2va = ensure_hardware_optimal_asset_local(video_unet_ref2va, folder_category='diffusion_models', expected_modality='VIDEO', allow_explicit_gguf=False)
+                ref_path = folder_paths.get_full_path('diffusion_models', video_unet_ref2va) or folder_paths.get_full_path('unet', video_unet_ref2va) or folder_paths.get_full_path('checkpoints', video_unet_ref2va)
+            except Exception:
+                ref_path = None
         if ref_path == fl2va_path:
             ref_path = None
     has_distinct_ref2va = bool(vram_gb_det >= 28.0 and ref_path)
@@ -984,6 +1627,13 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
             print(f'[EZ-05-SELF-HEAL] 🛡️ Byter felkopplad 4B Krea2 CLIP "{video_clip_name}" -> MiniMax H3 32B Text Encoder: {h3_32b_clips[0]}')
             video_clip_name = h3_32b_clips[0]
     clip_path = folder_paths.get_full_path('text_encoders', video_clip_name) or folder_paths.get_full_path('clip', video_clip_name)
+    if (not clip_path) and video_clip_name and video_clip_name != 'None':
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            video_clip_name = ensure_hardware_optimal_asset_local(video_clip_name, folder_category='text_encoders', expected_modality='VIDEO', allow_explicit_gguf=False)
+            clip_path = folder_paths.get_full_path('text_encoders', video_clip_name) or folder_paths.get_full_path('clip', video_clip_name)
+        except Exception:
+            pass
     minimax_native_clip_key = next((k for k in ('MINIMAX_H3', 'MINIMAX', 'KREA2', 'WAN') if hasattr(comfy.sd.CLIPType, k)), 'STABLE_DIFFUSION')
     clip_alias_map = {
         'MINIMAX': minimax_native_clip_key,
@@ -1004,6 +1654,13 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
         if v_tag in str(video_vae_name or ''):
             video_vae_name = str(video_vae_name).replace(v_tag, '')
     v_vae_path = folder_paths.get_full_path('vae', video_vae_name)
+    if (not v_vae_path) and video_vae_name and video_vae_name != 'None':
+        try:
+            from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+            video_vae_name = ensure_hardware_optimal_asset_local(video_vae_name, folder_category='vae', expected_modality='VIDEO', allow_explicit_gguf=False)
+            v_vae_path = folder_paths.get_full_path('vae', video_vae_name)
+        except Exception:
+            pass
     if not v_vae_path and unet_is_h3:
         h3_vaes = [v for v in get_dynamic_video_vaes() if any(k in v.lower() for k in ('minimax_h3_video_vae', 'minimax-h3-video_vae', 'video_vae'))]
         h3_vaes.sort(key=lambda x: (0 if any(p in x.lower() for p in ('bf16', 'fp16', 'fp32')) else (2 if 'int8' in x.lower() else 1), x.lower()))
@@ -1015,44 +1672,189 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
     video_vae = _load_video_vae_convrot_safe(v_vae_path)
     if audio_vae_name and audio_vae_name != 'None':
         a_vae_path = folder_paths.get_full_path('vae', audio_vae_name)
-        audio_vae = comfy.sd.VAE(sd=comfy.utils.load_torch_file(a_vae_path)) if a_vae_path else video_vae
+        if not a_vae_path:
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                audio_vae_name = ensure_hardware_optimal_asset_local(audio_vae_name, folder_category='vae', expected_modality='VIDEO', allow_explicit_gguf=False)
+                a_vae_path = folder_paths.get_full_path('vae', audio_vae_name)
+            except Exception:
+                a_vae_path = None
+        if a_vae_path:
+            try:
+                a_loaded = comfy.utils.load_torch_file(str(a_vae_path), return_metadata=True)
+                (a_sd, a_meta) = a_loaded if isinstance(a_loaded, tuple) and len(a_loaded) == 2 else (a_loaded, None)
+                try:
+                    audio_vae = comfy.sd.VAE(sd=a_sd, metadata=a_meta)
+                except TypeError:
+                    audio_vae = comfy.sd.VAE(sd=a_sd)
+            except Exception:
+                audio_vae = comfy.sd.VAE(sd=comfy.utils.load_torch_file(a_vae_path))
+        else:
+            audio_vae = video_vae
     else:
         audio_vae = video_vae
-    baked_turbo_tokens = (
-        'hsa_turbo', '_turbo', 'turbo_v', 'cfgdistill', 'pdmd', 'dmad',
-        'pikaflex', 'pika_flex', '10eros', 'dasiwa_minimax_h3', 'dasiwahybrid',
-        'lightx2v', 'hyperflow', 'fasth3', 'qad', '8step', '8-step', '6step', '4step', '3step',
-    )
-    unet_has_baked_turbo = any((tk in unet_low for tk in baked_turbo_tokens))
+    fl2va_turbo_probe = _inspect_unet_file_baked_turbo(fl2va_path)
+    unet_has_baked_turbo = bool(fl2va_turbo_probe.get('verified', False))
+    unet_baked_turbo_verified = unet_has_baked_turbo
+    if unet_baked_turbo_verified:
+        print(f'[EZ-05-FILE-INSPECT] ⚡ Filkontroll verifierade inbakad turbo/destillering i "{os.path.basename(str(fl2va_path or video_unet_fl2va))}" ({fl2va_turbo_probe.get("reason", "")}).')
+    ref_turbo_probe = _inspect_unet_file_baked_turbo(ref_path) if ref_path else fl2va_turbo_probe
+    ref_has_baked_turbo = bool(ref_turbo_probe.get('verified', False)) if ref_path else unet_has_baked_turbo
+    ref_baked_turbo_verified = ref_has_baked_turbo
     unet_is_rich_finetune = any((ft in unet_low for ft in ('singularity', '10eros', 'erosmax', 'pinkcherry', 'dasiwa', 'prism')))
-    eff_turbo_v_str = float(turbo_video_strength)
-    eff_turbo_a_str = float(turbo_audio_strength)
-    if unet_has_baked_turbo and video_turbo_lora and video_turbo_lora != 'None' and eff_turbo_v_str > 0.0:
-        print(f'[EZ-05-TURBO-GUARD] ⚡ UNet "{os.path.basename(video_unet_fl2va)}" har redan inbakad PikaFlex/10Eros/DMAD/Turbo-destillering -> kopplar ur extern Turbo-LoRA ({eff_turbo_v_str:.2f} -> 0.00) för att förhindra dubbel-destillering och kontrastfritering.')
+    raw_turbo_v_str = float(turbo_video_strength)
+    raw_turbo_a_str = float(turbo_audio_strength)
+    eff_turbo_v_str = raw_turbo_v_str
+    eff_turbo_a_str = raw_turbo_a_str
+    if unet_baked_turbo_verified and video_turbo_lora and video_turbo_lora != 'None' and eff_turbo_v_str > 0.0:
+        print(f'[EZ-05-TURBO-GUARD] ⚡ Filverifierad inbakad turbo i "{os.path.basename(video_unet_fl2va)}" -> kopplar ur extern Turbo-LoRA ({eff_turbo_v_str:.2f} -> 0.00) för att förhindra dubbel-turbo.')
         eff_turbo_v_str = 0.0
         eff_turbo_a_str = 0.0
-    has_turbo_lora = bool((video_turbo_lora and video_turbo_lora != 'None' and (eff_turbo_v_str > 0.05)) or unet_has_baked_turbo)
+    eff_ref_turbo_lora = video_turbo_lora if (video_turbo_lora and video_turbo_lora != 'None') else None
+    eff_ref_turbo_v_str = 0.0 if ref_baked_turbo_verified else (raw_turbo_v_str if raw_turbo_v_str > 0.05 else 0.0)
+    eff_ref_turbo_a_str = 0.0 if ref_baked_turbo_verified else (raw_turbo_a_str if raw_turbo_v_str > 0.05 else 0.0)
+    has_external_turbo_lora = bool(video_turbo_lora and video_turbo_lora != 'None' and (eff_turbo_v_str > 0.05))
+    ref_has_external_turbo_lora = bool(eff_ref_turbo_lora and eff_ref_turbo_lora != 'None' and (eff_ref_turbo_v_str > 0.05))
+    has_turbo_lora = bool(has_external_turbo_lora or unet_has_baked_turbo)
+    ref_has_turbo_lora = bool(ref_has_external_turbo_lora or ref_has_baked_turbo)
+    def _inspect_video_lora_compat_and_role(cand_name: str, cand_path: str = '') -> dict:
+        c_raw = str(cand_name or '').strip()
+        c_rel = c_raw.replace('\\', '/').lower()
+        c_base = os.path.basename(c_rel)
+        p_use = str(cand_path or '').strip()
+        if not p_use and hasattr(folder_paths, 'get_full_path') and c_raw and c_raw != 'None':
+            try:
+                p_use = str(folder_paths.get_full_path('loras', c_raw) or '')
+            except Exception:
+                p_use = ''
+        meta_v = {}
+        t_keys_v = []
+        if p_use and os.path.isfile(p_use) and p_use.lower().endswith(('.safetensors', '.sft')):
+            try:
+                import struct as _st
+                st_v = os.stat(p_use)
+                if st_v.st_size >= 16:
+                    with open(p_use, 'rb') as fh_v:
+                        hlen_v = _st.unpack('<Q', fh_v.read(8))[0]
+                        if 0 < hlen_v <= 32_000_000 and (8 + hlen_v <= st_v.st_size):
+                            h_v = json.loads(fh_v.read(hlen_v).decode('utf-8', errors='ignore'))
+                            if isinstance(h_v, dict):
+                                meta_v = dict(h_v.get('__metadata__') or {}) if isinstance(h_v.get('__metadata__'), dict) else {}
+                                t_keys_v = [str(k) for k in h_v.keys() if k != '__metadata__']
+            except Exception:
+                meta_v = {}
+                t_keys_v = []
+        arch_meta = str(meta_v.get('ez_arch_family') or meta_v.get('modelspec.architecture') or '').strip().lower()
+        role_meta = str(meta_v.get('ez_lora_role') or meta_v.get('modelspec.usage_hint') or '').strip().lower()
+        trig_free_v = str(meta_v.get('ez_trigger_free_always_on') or '').strip().lower() in ('true', '1', 'yes')
+        trig_v = '' if trig_free_v else str(
+            meta_v.get('ez_trigger_word')
+            or meta_v.get('modelspec.trigger_phrase')
+            or meta_v.get('trigger_word')
+            or meta_v.get('trigger_words')
+            or ''
+        ).strip(' ,;')
+        if (not trig_free_v) and (not trig_v):
+            try:
+                from .engine_ez_03_cinematrix_image_lora_splitter import read_lora_trigger_words_detailed
+                det_v = read_lora_trigger_words_detailed(cand_name, lora_path=p_use)
+                if det_v.get('trigger_free'):
+                    trig_free_v = True
+                elif det_v.get('primary_trigger'):
+                    trig_v = str(det_v['primary_trigger']).strip(' ,;')
+            except Exception:
+                pass
+        img_arch_tags = ('krea2', 'flux', 'flux_krea2', 'flux.1', 'sdxl', 'sdxl_illustrious', 'illustrious', 'pony', 'qwen_image')
+        has_sdxl_2d_keys = bool(t_keys_v) and any(
+            ('lora_unet_down_blocks' in k.lower() or 'lora_unet_up_blocks' in k.lower() or 'lora_unet_input_blocks' in k.lower() or 'lora_te1_' in k.lower() or 'lora_te2_' in k.lower())
+            for k in t_keys_v[:96]
+        )
+        has_flux_2d_keys = bool(t_keys_v) and any(
+            ('double_blocks.0.img_attn' in k.lower() or 'lora_unet_double_blocks_0_img_attn' in k.lower() or 'single_blocks.0.linear1' in k.lower() or 'lora_unet_single_blocks_0_linear1' in k.lower())
+            for k in t_keys_v[:96]
+        ) and not any(('audio' in k.lower() or 'condition_proj' in k.lower() or 'vid_' in k.lower()) for k in t_keys_v[:128])
+        has_img_only_name = any((ik in c_base for ik in ('krea2', 'krea_', 'flux1', 'flux_dev', 'sdxl', 'illustrious', 'ilxl', 'pony', 'pdxl', 'qwen_image'))) and not any((vk in c_base for vk in ('h3', 'minimax', 'wan', 'ltx', 'hunyuan')))
+        is_img_only = bool((arch_meta in img_arch_tags) or has_sdxl_2d_keys or has_flux_2d_keys or (has_img_only_name and not t_keys_v))
+        non_char_vid_toks = ('skin_realism', 'mystic_skin', 'jiggle', 'turbo', 'step600', 'distill', 'lcm', 'hyper', 'camera', 'motion', 'lighting', 'detail')
+        is_non_char_vid = any((nt in c_base for nt in non_char_vid_toks))
+        slider_vid_toks = ('slider', 'speed_slider', 'action_speed', 'motion_speed', 'detail_slider', 'age_slider', 'lighting_slider', 'zoom_slider', 'camera_slider')
+        is_slider_vid = (not is_img_only) and bool(
+            role_meta == 'slider'
+            or any((st_k in c_base for st_k in slider_vid_toks))
+        )
+        modality_meta = str(meta_v.get('ez_lora_modality') or '').strip().lower()
+        is_voice_vid = (not is_img_only) and bool(
+            role_meta in ('voice', 'audio', 'audio_voice')
+            or modality_meta in ('audio_voice', 'audio_voice_lora', 'voice', 'audio')
+            or any((vt in c_rel for vt in ('voice_lora', '_voice_', 'audio_lora', 'audio/', 'voice/')))
+        )
+        char_vid_toks = ('char_', '_char', '-char', 'character', 'karaktar', 'karaktär', 'person_', '_person', 'identity', 'characters/', 'char/')
+        is_char_vid = (not is_img_only) and (not is_slider_vid) and (not is_voice_vid) and bool(
+            role_meta in ('character', 'person', 'identity', 'karaktar')
+            or ((bool(meta_v.get('ez_trigger_word')) or trig_free_v) and role_meta not in ('style', 'motion', 'action', 'slider', 'turbo', 'voice', 'audio'))
+            or (not is_non_char_vid and any((ct in c_rel for ct in char_vid_toks)))
+        )
+        return {'is_image_only': is_img_only, 'is_character_lora': is_char_vid, 'is_slider_lora': is_slider_vid, 'is_voice_lora': is_voice_vid, 'trigger_word': trig_v, 'trigger_free_always_on': trig_free_v, 'arch_family': arch_meta}
+
     norm_entries = []
-    for e in lora_entries:
+    entry_role_cache = {}
+    slot_key_by_lora = {}
+    for orig_slot_i, e in enumerate(lora_entries):
         if isinstance(e, (list, tuple)) and len(e) >= 3 and e[0] and (e[0] != 'None'):
             ev = float(e[1])
             ea = float(e[2])
             evis = float(e[3]) if len(e) >= 4 else 1.0
             ec = float(e[4]) if len(e) >= 5 else 0.0
+            r_v = _inspect_video_lora_compat_and_role(e[0])
+            if r_v['is_image_only']:
+                print(f'[EZ-05-IMAGE-LORA-SHIELD] 🛡️ Ignoring 2D Image LoRA "{e[0]}" in Video LoRA stack ([05]) — place Character/Image LoRAs in EZ [03] so identity carries cleanly via <Picture 1>.')
+                continue
+            entry_role_cache[str(e[0])] = r_v
+            slot_key_by_lora.setdefault(str(e[0]), str(orig_slot_i + 1))
             norm_entries.append([e[0], ev, ea, evis, ec])
     turbo_toks = ('turbo', 'step600', 'step_', 'distill', 'lcm', 'hyper')
-    raw_cum_vis = sum((abs(x[1] * x[3]) for x in norm_entries if not any((t in str(x[0]).lower() for t in turbo_toks))))
-    max_vis_budget = 0.68 if unet_is_rich_finetune else 0.85
-    if len(norm_entries) >= 2 and raw_cum_vis > max_vis_budget:
-        vis_scale = max_vis_budget / max(1e-05, raw_cum_vis)
+    non_turbo_entries = [x for x in norm_entries if not any((t in str(x[0]).lower() for t in turbo_toks))]
+    char_entries = [x for x in non_turbo_entries if entry_role_cache.get(str(x[0]), {}).get('is_character_lora', False)]
+    slider_entries = [x for x in non_turbo_entries if entry_role_cache.get(str(x[0]), {}).get('is_slider_lora', False)]
+    generic_non_turbo = [
+        x for x in non_turbo_entries
+        if not entry_role_cache.get(str(x[0]), {}).get('is_character_lora', False)
+        and not entry_role_cache.get(str(x[0]), {}).get('is_slider_lora', False)
+    ]
+    char_vis_used = sum((abs(x[1] * x[3]) for x in char_entries))
+    raw_generic_vis = sum((abs(x[1] * x[3]) for x in generic_non_turbo))
+    raw_cum_vis = char_vis_used + raw_generic_vis
+    all_pre_prism = bool(non_turbo_entries) and all((any((pt in str(x[0]).lower() for pt in ('ez_h3_', 'ez_krea2_', 'merged\\', 'merged/', '_prism_'))) for x in non_turbo_entries))
+    if unet_is_rich_finetune:
+        max_vis_budget = 1.05 if all_pre_prism else 0.92
+    else:
+        max_vis_budget = 1.25 if all_pre_prism else 1.05
+    if len(generic_non_turbo) >= 1 and raw_cum_vis > max_vis_budget:
+        rem_budget = max(0.25, max_vis_budget - min(0.85, char_vis_used)) if char_entries else max_vis_budget
+        vis_scale = min(1.0, rem_budget / max(1e-05, raw_generic_vis))
         for x in norm_entries:
-            if not any((t in str(x[0]).lower() for t in turbo_toks)):
+            if (
+                not any((t in str(x[0]).lower() for t in turbo_toks))
+                and not entry_role_cache.get(str(x[0]), {}).get('is_character_lora', False)
+                and not entry_role_cache.get(str(x[0]), {}).get('is_slider_lora', False)
+            ):
                 x[1] = round(float(x[1]) * vis_scale, 4)
-        print(f'[EZ-05-LORA-HEADROOM] 🎚️ Skalad kumulativ Video-LoRA-styrka ({raw_cum_vis:.2f} -> {max_vis_budget:.2f}) för att skydda rumslåsning (<Picture 1>) och förhindra kontrastklippning.')
+        print(f'[EZ-05-LORA-HEADROOM] 🎚️ Balanced cumulative Video LoRA strength ({raw_cum_vis:.2f} -> {char_vis_used + raw_generic_vis * vis_scale:.2f}; Character & Slider LoRAs 100% untouched).')
+    elif slider_entries:
+        slider_summary = ', '.join((f"{os.path.basename(str(x[0]))}@{float(x[1]):+.2f}" for x in slider_entries))
+        print(f'[EZ-05-SLIDER-PASSTHROUGH] 🎚️ Directional Slider LoRA(s) passed at exact requested weight (±8+ unlocked): {slider_summary}')
+    norm_entries.sort(
+        key=lambda x: (
+            2 if any((t in str(x[0]).lower() for t in turbo_toks)) else (0 if entry_role_cache.get(str(x[0]), {}).get('is_character_lora', False) else 1)
+        )
+    )
     norm_entries = [tuple(x) for x in norm_entries]
     all_lora_specs = list(norm_entries)
     if video_turbo_lora and video_turbo_lora != 'None' and (eff_turbo_v_str > 0.05):
         all_lora_specs.append((video_turbo_lora, eff_turbo_v_str, eff_turbo_a_str, float(turbo_vis_strength), 0.0))
+    ref_lora_specs = list(norm_entries)
+    if eff_ref_turbo_lora and eff_ref_turbo_lora != 'None' and (eff_ref_turbo_v_str > 0.05):
+        ref_lora_specs.append((eff_ref_turbo_lora, eff_ref_turbo_v_str, eff_ref_turbo_a_str, float(turbo_vis_strength), 0.0))
     hdr_arch = _inspect_safetensors_header(str(fl2va_path or '')).get('arch', '')
     m_cfg_cls = str(getattr(getattr(getattr(model_fl2va, 'model', None), 'model_config', None), '__class__', type(None)).__name__).lower()
     diff_m = getattr(getattr(model_fl2va, 'model', None), 'diffusion_model', None)
@@ -1073,6 +1875,7 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
         detected_video_arch = 'minimax_h3'
     prism_video_basis: dict = {}
     non_turbo_applied = 0
+    collected_vid_triggers = []
     for entry in all_lora_specs:
         if not isinstance(entry, (list, tuple)) or len(entry) < 3:
             continue
@@ -1083,7 +1886,9 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
         c_str = float(entry[4]) if len(entry) >= 5 else v_str
         if not l_name or l_name == 'None':
             continue
-        if abs(v_str * vis_str) < 1e-05 and abs(v_str * a_str) < 1e-05 and (abs(c_str) < 1e-05):
+        is_t_chk = any((tok in str(l_name).lower() for tok in ('turbo', 'step600', 'step_', 'distill', 'lcm', 'hyper')))
+        eff_aud_chk = a_str if ((not is_t_chk) and abs(v_str) < 1e-05 and abs(a_str) >= 1e-05) else (v_str * a_str)
+        if abs(v_str * vis_str) < 1e-05 and abs(eff_aud_chk) < 1e-05 and (abs(c_str) < 1e-05):
             continue
         l_low = str(l_name).lower()
         if detected_video_arch == 'minimax_h3' and any((wk in l_low for wk in ('wan2.1', 'wan2.2', 'wan_', 'causvid', 'ltxv', 'ltx_video', 'hunyuan'))):
@@ -1094,10 +1899,38 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
             continue
         l_path = folder_paths.get_full_path('loras', l_name)
         if not l_path:
+            try:
+                from .engine_ez_10_cinematrix_civitai_controller import ensure_hardware_optimal_asset_local
+                l_name = ensure_hardware_optimal_asset_local(l_name, folder_category='loras', expected_modality='VIDEO', allow_explicit_gguf=False)
+                l_path = folder_paths.get_full_path('loras', l_name)
+            except Exception:
+                l_path = None
+        if not l_path:
             continue
+        live_role_v = _inspect_video_lora_compat_and_role(l_name, l_path)
+        if live_role_v['is_image_only']:
+            print(f'[EZ-05-IMAGE-LORA-SHIELD] 🛡️ Ignorerar 2D Bild-LoRA "{l_name}" via SafeTensors-header i [05] — Karaktärs-/Bild-LoRA hör hemma i EZ [03]!')
+            continue
+        try:
+            from .engine_ez_03_cinematrix_image_lora_splitter import parse_lora_trigger_config
+            v_trig_cfg = parse_lora_trigger_config(lora_trigger_config)
+        except Exception:
+            v_trig_cfg = {}
+        is_turbo_slot_v = bool(video_turbo_lora and str(l_name) == str(video_turbo_lora))
+        s_key_v = 'turbo' if is_turbo_slot_v else slot_key_by_lora.get(str(l_name), '')
+        slot_vcfg = v_trig_cfg.get(s_key_v) if s_key_v else None
+        v_trig_en = bool(slot_vcfg['enabled']) if isinstance(slot_vcfg, dict) else (False if is_turbo_slot_v else True)
+        v_custom_trig = str(slot_vcfg.get('trigger') or '').strip(' ,;') if isinstance(slot_vcfg, dict) else ''
+        v_eff_trig = v_custom_trig or str(live_role_v.get('trigger_word') or '').strip(' ,;')
+        if not v_trig_en:
+            if v_eff_trig:
+                print(f'[EZ-05-TRIGGER-OFF] 🔇 Video LoRA trigger inaktiverad (S{s_key_v}): {v_eff_trig}')
+        elif v_eff_trig and all((v_eff_trig.lower() != ex_t.lower() for ex_t in collected_vid_triggers)):
+            collected_vid_triggers.append(v_eff_trig)
         lora_sd = comfy.utils.load_torch_file(l_path, safe_load=True)
         is_t_lora = any((tok in l_low for tok in ('turbo', 'step600', 'step_', 'distill', 'lcm', 'hyper')))
-        is_prim = (non_turbo_applied == 0 and not is_t_lora)
+        is_v_voice = bool(live_role_v.get('is_voice_lora', False))
+        is_prim = bool((non_turbo_applied == 0 or live_role_v['is_character_lora']) and (not is_t_lora) and (not is_v_voice))
         (model_fl2va, video_clip) = _apply_modality_separated_av_lora(
             model_fl2va,
             video_clip,
@@ -1109,8 +1942,9 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
             lora_name=l_name,
             primary_basis_map=prism_video_basis,
             is_primary_slot=is_prim,
+            is_voice_lora=is_v_voice,
         )
-        if has_distinct_ref2va and model_ref2va is not None:
+        if has_distinct_ref2va and model_ref2va is not None and not is_t_lora:
             (model_ref2va, _) = _apply_modality_separated_av_lora(
                 model_ref2va,
                 None,
@@ -1122,28 +1956,63 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
                 lora_name=l_name,
                 primary_basis_map=prism_video_basis,
                 is_primary_slot=False,
+                is_voice_lora=is_v_voice,
             )
-        if not is_t_lora:
+        if (not is_t_lora) and (not is_v_voice):
             non_turbo_applied += 1
+    if has_distinct_ref2va and model_ref2va is not None and eff_ref_turbo_lora and eff_ref_turbo_lora != 'None' and (eff_ref_turbo_v_str > 0.05):
+        ref_t_path = folder_paths.get_full_path('loras', eff_ref_turbo_lora)
+        if ref_t_path:
+            ref_t_sd = comfy.utils.load_torch_file(ref_t_path, safe_load=True)
+            (model_ref2va, _) = _apply_modality_separated_av_lora(
+                model_ref2va,
+                None,
+                ref_t_sd,
+                eff_ref_turbo_v_str,
+                eff_ref_turbo_a_str,
+                vis_strength=float(turbo_vis_strength),
+                clip_strength=0.0,
+                lora_name=eff_ref_turbo_lora,
+                primary_basis_map=prism_video_basis,
+                is_primary_slot=False,
+            )
+    same_ref_alias = (not has_distinct_ref2va) and (not ref_path)
+    needs_deferred_ref_clone = (not has_distinct_ref2va) and bool(ref_path)
     if not has_distinct_ref2va or model_ref2va is None:
-        model_ref2va = model_fl2va.clone()
-    _attach_minimax_condition_proj_guard(model_fl2va)
-    _attach_minimax_condition_proj_guard(model_ref2va)
+        model_ref2va = model_fl2va
+    _unique_models = (model_fl2va,) if (model_ref2va is model_fl2va) else (model_fl2va, model_ref2va)
+    if collected_vid_triggers:
+        for m_t in _unique_models:
+            if m_t is not None and hasattr(m_t, 'model_options') and isinstance(m_t.model_options, dict):
+                m_t.model_options['ez_video_trigger_words'] = list(collected_vid_triggers)
+    for m_t in _unique_models:
+        _attach_minimax_condition_proj_guard(m_t)
     fp16_accum_active = bool(enable_fp16_accumulation) or bool(prof.get('allow_fp16_accum', True))
     try:
         if hasattr(torch.backends, 'cuda') and hasattr(torch.backends.cuda, 'matmul'):
             setattr(torch.backends.cuda.matmul, 'allow_fp16_accumulation', fp16_accum_active)
     except Exception:
         pass
-    eff_shift_v = 5.0 if has_turbo_lora and abs(float(shift_video) - 11.0) < 0.05 else float(shift_video)
-    eff_shift_a = 3.0 if has_turbo_lora and abs(float(shift_audio) - 4.0) < 0.05 else float(shift_audio)
+    raw_shift_v = float(shift_video)
+    raw_shift_a = float(shift_audio)
+    if has_turbo_lora and raw_shift_v > 7.0:
+        eff_shift_v = 5.0
+        print(f'[EZ-05-SHIFT-GUARD] ⚡ Sänker shift_video ({raw_shift_v:.1f} -> {eff_shift_v:.1f}) för destillerad PikaFlex/Turbo-modell så att högfrekvent ansikts- och texturskärpa bevaras.')
+    else:
+        eff_shift_v = raw_shift_v
+    eff_shift_a = 3.0 if (has_turbo_lora and raw_shift_a > 3.5) else raw_shift_a
+    eff_ref_shift_v = 5.0 if (ref_has_turbo_lora and raw_shift_v > 7.0) else raw_shift_v
+    eff_ref_shift_a = 3.0 if (ref_has_turbo_lora and raw_shift_a > 3.5) else raw_shift_a
     if detected_video_arch == 'minimax_h3':
         try:
             from comfy_extras.nodes_minimax_h3 import MiniMaxH3SigmaShift
             s_fl2va = MiniMaxH3SigmaShift.execute(model_fl2va, eff_shift_v, eff_shift_a)
             model_fl2va = s_fl2va[0] if isinstance(s_fl2va, (tuple, list)) or hasattr(s_fl2va, '__getitem__') else s_fl2va
-            s_ref2va = MiniMaxH3SigmaShift.execute(model_ref2va, eff_shift_v, eff_shift_a)
-            model_ref2va = s_ref2va[0] if isinstance(s_ref2va, (tuple, list)) or hasattr(s_ref2va, '__getitem__') else s_ref2va
+            if has_distinct_ref2va and model_ref2va is not None and model_ref2va is not model_fl2va:
+                s_ref2va = MiniMaxH3SigmaShift.execute(model_ref2va, eff_ref_shift_v, eff_ref_shift_a)
+                model_ref2va = s_ref2va[0] if isinstance(s_ref2va, (tuple, list)) or hasattr(s_ref2va, '__getitem__') else s_ref2va
+            else:
+                model_ref2va = model_fl2va
         except Exception:
             pass
     elif detected_video_arch in ('wan22', 'wan21', 'hunyuan_video', 'mochi') and float(eff_shift_v) > 0.0:
@@ -1151,33 +2020,51 @@ def load_video_engine_and_apply_av_loras(video_unet_fl2va: str, video_unet_ref2v
             import comfy.model_sampling as _comfy_ms
             class ModelSamplingVideoFlow(_comfy_ms.ModelSamplingSD3, _comfy_ms.CONST):
                 pass
-            for idx_m, m_in in enumerate((model_fl2va, model_ref2va)):
-                ms_v = ModelSamplingVideoFlow(m_in.model.model_config)
-                ms_v.set_parameters(shift=float(eff_shift_v))
-                m_cl = m_in.clone()
-                m_cl.add_object_patch('model_sampling', ms_v)
-                if idx_m == 0:
-                    model_fl2va = m_cl
-                else:
-                    model_ref2va = m_cl
+            ms_v = ModelSamplingVideoFlow(model_fl2va.model.model_config)
+            ms_v.set_parameters(shift=float(eff_shift_v))
+            m_cl = model_fl2va.clone()
+            m_cl.add_object_patch('model_sampling', ms_v)
+            model_fl2va = m_cl
+            if has_distinct_ref2va and model_ref2va is not None and model_ref2va is not model_fl2va:
+                ms_r = ModelSamplingVideoFlow(model_ref2va.model.model_config)
+                ms_r.set_parameters(shift=float(eff_ref_shift_v))
+                m_cl_r = model_ref2va.clone()
+                m_cl_r.add_object_patch('model_sampling', ms_r)
+                model_ref2va = m_cl_r
+            else:
+                model_ref2va = model_fl2va
         except Exception:
             pass
-    for m_target in (model_fl2va, model_ref2va):
+    _meta_targets = [(0, model_fl2va)] if (model_ref2va is model_fl2va) else [(0, model_fl2va), (1, model_ref2va)]
+    for idx_mt, m_target in _meta_targets:
         if hasattr(m_target, 'model_options') and isinstance(m_target.model_options, dict):
+            is_ref_slot = (idx_mt == 1 and has_distinct_ref2va)
             m_target.model_options['ez_video_arch'] = detected_video_arch
-            m_target.model_options['shift_video'] = eff_shift_v
-            m_target.model_options['shift_audio'] = eff_shift_a
-            m_target.model_options['has_turbo_lora'] = bool(has_turbo_lora)
-            m_target.model_options['unet_has_baked_turbo'] = bool(unet_has_baked_turbo)
-            m_target.model_options['cumulative_lora_vis_gain'] = float(min(raw_cum_vis, max_vis_budget) if len(norm_entries) >= 2 else raw_cum_vis)
+            m_target.model_options['shift_video'] = eff_ref_shift_v if is_ref_slot else eff_shift_v
+            m_target.model_options['shift_audio'] = eff_ref_shift_a if is_ref_slot else eff_shift_a
+            m_target.model_options['has_turbo_lora'] = bool(ref_has_turbo_lora if is_ref_slot else has_turbo_lora)
+            m_target.model_options['has_external_turbo_lora'] = bool(ref_has_external_turbo_lora if is_ref_slot else has_external_turbo_lora)
+            m_target.model_options['unet_has_baked_turbo'] = bool(ref_has_baked_turbo if is_ref_slot else unet_has_baked_turbo)
+            m_target.model_options['unet_baked_turbo_verified'] = bool(ref_baked_turbo_verified if is_ref_slot else unet_baked_turbo_verified)
+            m_target.model_options['ez_unet_name'] = os.path.basename(str(ref_path if is_ref_slot else fl2va_path or video_unet_fl2va))
+            m_target.model_options['cumulative_lora_vis_gain'] = float(min(raw_cum_vis, max_vis_budget) if len(norm_entries) >= 1 else raw_cum_vis)
             m_target.model_options['enable_fp16_accumulation'] = fp16_accum_active
             m_target.model_options['hardware_tier'] = str(prof.get('tier_id', 'tier_1_rtx5070ti_16gb'))
+    if needs_deferred_ref_clone and not same_ref_alias:
+        try:
+            model_ref2va = model_fl2va.clone()
+        except Exception:
+            model_ref2va = model_fl2va
     if not has_distinct_ref2va and ref_path and hasattr(model_ref2va, 'model_options') and isinstance(model_ref2va.model_options, dict):
         model_ref2va.model_options['ez_deferred_ref2va_spec'] = {
             'ref_path': str(ref_path),
-            'lora_specs': list(all_lora_specs),
-            'shift_video': eff_shift_v,
-            'shift_audio': eff_shift_a,
+            'lora_specs': list(ref_lora_specs),
+            'shift_video': eff_ref_shift_v,
+            'shift_audio': eff_ref_shift_a,
+            'ref_has_turbo_lora': bool(ref_has_turbo_lora),
+            'ref_has_external_turbo_lora': bool(ref_has_external_turbo_lora),
+            'ref_has_baked_turbo': bool(ref_has_baked_turbo),
+            'ref_baked_turbo_verified': bool(ref_baked_turbo_verified),
             'detected_video_arch': detected_video_arch,
             'tier_profile': dict(prof),
         }

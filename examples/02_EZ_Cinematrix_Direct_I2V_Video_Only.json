@@ -269,7 +269,7 @@
   "groups": [],
   "config": {},
   "extra": {
-    "ez_cinematrix_version": "v1.0 Freemium",
+    "ez_cinematrix_version": "v1.5.15 Freemium",
     "ez_preset_mode": "video_only",
     "ez_auto_wire_on_load": true,
     "ds": {

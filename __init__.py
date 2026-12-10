@@ -77,6 +77,11 @@ try:
     from .EZ_NODES.ez_master_ez_14_cinematrix_pipeline_switchboard import NODE_DISPLAY_NAME_MAPPINGS as display_ez_14_cinematrix_pipeline_switchboard
 except ImportError:
     display_ez_14_cinematrix_pipeline_switchboard = {}
+from .EZ_NODES.ez_master_ez_15_cinematrix_refpack_builder import NODE_CLASS_MAPPINGS as mappings_ez_15_cinematrix_refpack_builder
+try:
+    from .EZ_NODES.ez_master_ez_15_cinematrix_refpack_builder import NODE_DISPLAY_NAME_MAPPINGS as display_ez_15_cinematrix_refpack_builder
+except ImportError:
+    display_ez_15_cinematrix_refpack_builder = {}
 
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
@@ -109,6 +114,8 @@ NODE_CLASS_MAPPINGS.update(mappings_ez_13_cinematrix_omni_reference_loader)
 for k in mappings_ez_13_cinematrix_omni_reference_loader.keys(): NODE_DISPLAY_NAME_MAPPINGS[k] = str(display_ez_13_cinematrix_omni_reference_loader.get(k, k))
 NODE_CLASS_MAPPINGS.update(mappings_ez_14_cinematrix_pipeline_switchboard)
 for k in mappings_ez_14_cinematrix_pipeline_switchboard.keys(): NODE_DISPLAY_NAME_MAPPINGS[k] = str(display_ez_14_cinematrix_pipeline_switchboard.get(k, k))
+NODE_CLASS_MAPPINGS.update(mappings_ez_15_cinematrix_refpack_builder)
+for k in mappings_ez_15_cinematrix_refpack_builder.keys(): NODE_DISPLAY_NAME_MAPPINGS[k] = str(display_ez_15_cinematrix_refpack_builder.get(k, k))
 
 _LOADED_TIERS = getattr(_ez_sys, '_EZ_CINEMATRIX_LOADED_TIERS', set())
 setattr(_ez_sys, '_EZ_CINEMATRIX_LOADED_TIERS', _LOADED_TIERS)
@@ -139,6 +146,12 @@ try:
     from .EZ_ENGINES.engine_ez_hot_reload import bind_hot_reload_and_schema_guard as _bind_ez_hot_reload
     if NODE_CLASS_MAPPINGS:
         _bind_ez_hot_reload(NODE_CLASS_MAPPINGS, _EzPath(__file__).resolve().parent, __package__ or __name__)
+except Exception:
+    pass
+
+try:
+    from .EZ_ENGINES.engine_ez_about_registry import register_ez_about_routes as _register_ez_about_routes
+    _register_ez_about_routes(suite_version=NODE_SUITE_VERSION, suite_tier=NODE_SUITE_TIER, suite_root=_EzPath(__file__).resolve().parent)
 except Exception:
     pass
 
