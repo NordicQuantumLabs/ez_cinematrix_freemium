@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
 from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import (
     SUNO_SOURCE_MODES,
+    SUNO_AUDIO_FOLDER_MODES,
+    SUNO_REF_VIDEO_COMBINE_MODES,
     SUNO_PERFORMANCE_MODES,
     SUNO_DURATION_SYNC_MODES,
     SUNO_MODEL_PRESETS,
+    SUNO_LYRICS_MV_PROMPT_MODES,
     discover_local_audio_files,
+    discover_local_audio_folders,
+    discover_local_reference_videos,
     extract_4band_viseme_and_beat_envelope,
     reslice_suno_packet_to_duration,
+    compile_music_video_prompt_from_lyrics,
     execute_suno_music_video_studio,
 )
 
@@ -31,6 +37,22 @@ class EzCinematrixSunoMusicStudioAdapter:
         suno_api_endpoint: str = 'https://api.sunoapi.org/api/v1/generate',
         suno_api_key: str = '',
         cinematrix_bus=None,
+        lyrics_to_mv_prompt_mode: str = SUNO_LYRICS_MV_PROMPT_MODES[0],
+        local_audio_folder: str = '',
+        audio_folder_mode: str = SUNO_AUDIO_FOLDER_MODES[0],
+        audio_folder_clip_index: int = 0,
+        audio_folder_gap_sec: float = 0.35,
+        ref_video_1: str = 'None',
+        ref_video_2: str = 'None',
+        ref_video_3: str = 'None',
+        ref_video_4: str = 'None',
+        ref_video_paths: str = '',
+        opt_ref_video_1=None,
+        opt_ref_video_2=None,
+        opt_ref_video_3=None,
+        opt_ref_video_4=None,
+        ref_video_combine_mode: str = SUNO_REF_VIDEO_COMBINE_MODES[0],
+        ref_video_motion_strength: float = 0.65,
     ):
         comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus, ui_meta = execute_suno_music_video_studio(
             source_mode=source_mode,
@@ -48,8 +70,25 @@ class EzCinematrixSunoMusicStudioAdapter:
             suno_api_endpoint=suno_api_endpoint,
             suno_api_key=suno_api_key,
             cinematrix_bus=cinematrix_bus if isinstance(cinematrix_bus, dict) else None,
+            lyrics_to_mv_prompt_mode=lyrics_to_mv_prompt_mode,
+            local_audio_folder=local_audio_folder,
+            audio_folder_mode=audio_folder_mode,
+            audio_folder_clip_index=audio_folder_clip_index,
+            audio_folder_gap_sec=audio_folder_gap_sec,
+            ref_video_1=ref_video_1,
+            ref_video_2=ref_video_2,
+            ref_video_3=ref_video_3,
+            ref_video_4=ref_video_4,
+            ref_video_paths=ref_video_paths,
+            opt_ref_video_1=opt_ref_video_1,
+            opt_ref_video_2=opt_ref_video_2,
+            opt_ref_video_3=opt_ref_video_3,
+            opt_ref_video_4=opt_ref_video_4,
+            ref_video_combine_mode=ref_video_combine_mode,
+            ref_video_motion_strength=ref_video_motion_strength,
         )
+        mv_prompt_out = str((ui_meta or {}).get('music_video_prompt', '') or '')
         return {
             'ui': {'ez_suno_studio': [ui_meta]},
-            'result': (comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus),
+            'result': (comfy_audio, beat_prompt, fetched_lyrics, bpm_val, updated_bus, mv_prompt_out),
         }

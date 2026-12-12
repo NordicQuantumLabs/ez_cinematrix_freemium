@@ -14,25 +14,88 @@ import folder_paths
 import torch
 CACHE_TTL_DAYS = 30
 CACHE_TTL_SECONDS = 30 * 86400
-IMAGE_BASE_MODELS = ('KREA2', 'Krea 2', 'Flux.1 Krea', 'Flux.1 D', 'Flux.1 S', 'SDXL 1.0', 'SD 1.5', 'SD 3.5', 'Pony', 'Pony (SDXL)', 'Illustrious', 'Illustrious (SDXL)', 'Qwen-Image', 'Kolors', 'PixArt')
+IMAGE_BASE_MODELS = ('KREA2', 'Krea 2', 'MOSS-Image', 'MOSS', 'MiniMax-H3 Image', 'MiniMax-H3-Image', 'Anima', 'Anima-2.9B', 'Flux.1 Krea', 'Flux.1 D', 'Flux.1 S', 'SDXL 1.0', 'SD 1.5', 'SD 3.5', 'Pony', 'Pony (SDXL)', 'Illustrious', 'Illustrious (SDXL)', 'Qwen-Image', 'Kolors', 'PixArt')
 VIDEO_BASE_MODELS = ('MiniMax H3', 'MiniMax-H3', 'Hailuo H3', 'Wan Video', 'Wan 2.1', 'LTXV', 'LTX-Video', 'Hunyuan Video', 'Mochi', 'CogVideoX', 'SVD', 'AnimateDiff')
-CIVITAI_SORT_PRESETS = ['Most Downloaded ★ [STANDARD - Mest Nedladdade]', 'Highest Rated — Högst Betyg', 'Newest — Senast Uppladdade']
-CIVITAI_PERIOD_PRESETS = ['AllTime ★ [STANDARD - Alla Tider]', 'Year — Senaste Året', 'Month — Senaste Månaden', 'Week — Senaste Veckan', 'Day — Senaste Dygnet']
-CIVITAI_DOMAIN_PRESETS = ['civitai.com (Blue — Freemium & Licensed)', 'civitai.red (Red — Endast Licensierad)', 'Both Domains (civitai.com + civitai.red — Endast Licensierad)']
-CIVITAI_MODALITY_PRESETS = ['IMAGE — Bild (KREA2 / Flux.1 / SDXL / Pony [SDXL] / Illustrious [SDXL] / Qwen-Image)', 'VIDEO — Video (MiniMax H3 / Wan 2.1 / LTXV / Hunyuan)']
+CIVITAI_SORT_PRESETS = ['Most Downloaded ★ [DEFAULT]', 'Highest Rated', 'Newest']
+CIVITAI_PERIOD_PRESETS = ['AllTime ★ [DEFAULT]', 'Year', 'Month', 'Week', 'Day']
+CIVITAI_DOMAIN_PRESETS = ['civitai.com (Blue — Freemium & Licensed)', 'civitai.red (Red — Licensed Only)', 'Both Domains (civitai.com + civitai.red — Licensed Only)']
+CIVITAI_MODALITY_PRESETS = ['IMAGE (KREA2 / MOSS-Image / MiniMax-H3 Image / Anima 2B-2.9B / Flux.1 / SDXL / Pony [SDXL] / Illustrious [SDXL] / Qwen-Image)', 'VIDEO (MiniMax H3 / Wan 2.1 / LTXV / Hunyuan)']
 ARCH_OPTIMAL_SETTINGS_PROFILES = {
     'MINIMAX_H3': {'sampler': 'res_multistep', 'alt_sampler': 'euler', 'scheduler': 'simple', 'steps': 8, 'std_steps': 24, 'cfg': 1.0, 'std_cfg': 3.5, 'denoise': 1.0, 'shift_video': 5.0, 'shift_audio': 3.0, 'rec_lora_strength': 0.25, 'turbo_strength': 1.0, 'turbo_audio_strength': 1.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 0.0, 'note': '8-Step Turbo: res_multistep + simple, Steps 8, CFG 1.0, Denoise 1.00, Shift V:5.0 / A:3.0. Turbo Audio=1.0, Visuella LoRAs=0.15-0.30 (Audio=0.0, CLIP=0.0).'},
-    'KREA2': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'beta / simple', 'stage1_scheduler': 'beta', 'stage2_scheduler': 'simple', 'steps': 52, 'handoff_percent': 16.0, 'stage3_handoff_percent': 90.0, 'stage2_steps': 14, 'cfg': 3.0, 'stage2_cfg': 1.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.9, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Krea2 3-Stegs: Steg 1 (Raw 0->16% av 52 stp = 8 steg): euler + beta @ CFG 3.0 | Steg 2 (Turbo 16->90% på 14-grid): euler + simple @ CFG 1.0 | Steg 3 (HiRes 90->100% = 5 steg).'},
+    'MINIMAX_IMAGE': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'simple', 'stage1_sampler': 'euler', 'stage1_scheduler': 'simple', 'stage2_sampler': 'euler', 'stage2_scheduler': 'simple', 'stage1_steps': 6, 'steps': 6, 'std_steps': 6, 'handoff_percent': 100.0, 'stage3_handoff_percent': 100.0, 'stage2_steps': 0, 'stage1_cfg': 1.0, 'cfg': 1.0, 'std_cfg': 1.0, 'stage2_cfg': 1.0, 'clip_skip': 1, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.7, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 0.0, 'note': 'MiniMax-H3 Image 33B Single-Stage: euler + simple, Nativ 6-Step @ CFG 1.0, Qwen3-VL-32B Text Encoder & 24ch MiniMax Image VAE.'},
+    'KREA2': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'beta / simple', 'stage1_sampler': 'euler', 'stage1_scheduler': 'beta', 'stage2_sampler': 'euler', 'stage2_scheduler': 'simple', 'stage1_steps': 52, 'steps': 52, 'handoff_percent': 58.0, 'stage3_handoff_percent': 90.0, 'stage2_steps': 14, 'stage1_cfg': 3.0, 'cfg': 3.0, 'stage2_cfg': 1.0, 'clip_skip': 1, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.9, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Krea2 3-Stegs Flagship: Steg 1 (Raw 0->58% av 52 stp): euler + beta @ CFG 3.0 | Steg 2 (Turbo 58->90% på 14-grid): euler + simple @ CFG 1.0 | Steg 3 (HiRes 90->100%).'},
+    'MOSS_IMAGE': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'simple', 'stage1_sampler': 'euler', 'stage1_scheduler': 'simple', 'stage2_sampler': 'euler', 'stage2_scheduler': 'simple', 'stage1_steps': 28, 'steps': 28, 'std_steps': 28, 'handoff_percent': 100.0, 'stage3_handoff_percent': 100.0, 'stage2_steps': 0, 'stage1_cfg': 3.0, 'cfg': 3.0, 'std_cfg': 3.0, 'stage2_cfg': 1.0, 'clip_skip': 1, 'denoise': 0.75, 'shift_video': 5.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'MOSS-Image 5B Single-Stage: euler + simple, Steps 28 (8 med MOSS DMD Turbo @ CFG 1.0), CFG 3.0, AuraFlow Shift 5.0 + SLG L22, Qwen3.5-9B Text Encoder & FLUX.2 VAE (EJ Krea2 Turbo-LoRA).'},
+    'ANIMA': {'sampler': 'er_sde', 'alt_sampler': 'euler_ancestral', 'scheduler': 'simple', 'stage1_sampler': 'er_sde', 'stage1_scheduler': 'simple', 'stage2_sampler': 'er_sde', 'stage2_scheduler': 'simple', 'stage1_steps': 28, 'steps': 28, 'std_steps': 30, 'handoff_percent': 100.0, 'stage3_handoff_percent': 100.0, 'stage2_steps': 0, 'stage1_cfg': 4.5, 'cfg': 4.5, 'std_cfg': 4.5, 'stage2_cfg': 1.0, 'clip_skip': 1, 'denoise': 0.75, 'shift_video': 3.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Anima 2B / 2.9B (40-block + Auto 28->40 LoRA Remap) Single-Stage: er_sde + simple, Steps 28 (8 med Anima Turbo @ CFG 1.0), CFG 4.5, Flow Shift 3.0, Qwen3-0.6B-Base TE & 16ch Wan21/Qwen-Image VAE.'},
     'WAN': {'sampler': 'uni_pc', 'alt_sampler': 'euler', 'scheduler': 'simple', 'steps': 20, 'std_steps': 30, 'cfg': 5.0, 'std_cfg': 6.0, 'denoise': 1.0, 'shift_video': 5.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.7, 'turbo_strength': 1.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 0.0, 'note': 'Wan 2.1: uni_pc / simple, Steps 20 (8 med Turbo), CFG 5.0 (1.0 med Turbo), Denoise 1.00, Shift 5.0.'},
     'LTXV': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'simple', 'steps': 20, 'std_steps': 25, 'cfg': 3.0, 'std_cfg': 3.5, 'denoise': 1.0, 'shift_video': 2.5, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 1.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 0.0, 'note': 'LTX-Video: euler + simple, Steps 20, CFG 3.0, Denoise 1.00, Shift 2.5.'},
     'HUNYUAN_VIDEO': {'sampler': 'euler', 'alt_sampler': 'uni_pc', 'scheduler': 'simple', 'steps': 20, 'std_steps': 30, 'cfg': 1.0, 'std_cfg': 6.0, 'denoise': 1.0, 'shift_video': 7.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 1.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 0.0, 'note': 'Hunyuan Video: euler + simple, Steps 20, Embedded CFG 1.0, Shift 7.0.'},
-    'FLUX': {'sampler': 'euler', 'alt_sampler': 'heunpp2', 'scheduler': 'simple', 'steps': 20, 'std_steps': 28, 'cfg': 1.0, 'std_cfg': 1.0, 'denoise': 1.0, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 1.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Flux.1: euler + simple/beta, Steps 20, CFG 1.0, Style LoRA 0.70-0.90.'},
-    'QWEN_IMAGE': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'simple', 'steps': 20, 'std_steps': 28, 'cfg': 2.5, 'std_cfg': 3.0, 'denoise': 1.0, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.9, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Qwen-Image: euler + simple, Steps 20, CFG 2.5.'},
-    'SDXL': {'sampler': 'dpmpp_2m_sde', 'alt_sampler': 'euler_ancestral', 'scheduler': 'karras', 'steps': 28, 'std_steps': 30, 'cfg': 5.5, 'std_cfg': 6.5, 'denoise': 1.0, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'SDXL 1.0 Basmodell: dpmpp_2m_sde + karras, Steps 28, CFG 5.5, Inbakad Dual CLIP-L/G & 4ch SDXL-VAE.'},
-    'PONY': {'sampler': 'euler_ancestral', 'alt_sampler': 'dpmpp_2m_sde', 'scheduler': 'karras', 'stage1_sampler': 'euler_ancestral', 'stage1_scheduler': 'karras', 'stage1_steps': 28, 'stage1_cfg': 6.0, 'stage2_steps': 0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'steps': 28, 'std_steps': 30, 'cfg': 6.0, 'std_cfg': 6.5, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Pony V6 XL (Tillhör SDXL 1.0-basmodellfamiljen — CyberRealistic Pony / AutismMix): euler_ancestral + karras, Steps 28, CFG 6.0, CLIP Skip -2, 4ch SDXL-VAE, Auto-taggar: score_9, score_8_up, score_7_up.'},
-    'ILLUSTRIOUS': {'sampler': 'euler_ancestral', 'alt_sampler': 'dpmpp_2m_sde', 'scheduler': 'karras', 'stage1_sampler': 'euler_ancestral', 'stage1_scheduler': 'karras', 'stage1_steps': 28, 'stage1_cfg': 5.5, 'stage2_steps': 0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'steps': 28, 'std_steps': 30, 'cfg': 5.5, 'std_cfg': 6.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Illustrious XL (Tillhör SDXL 1.0-basmodellfamiljen — NoobAI-XL / WAI-NSFW / Anime & Semi-Realism): euler_ancestral + karras, Steps 28, CFG 5.5, CLIP Skip -2, 4ch SDXL-VAE, Auto-taggar: masterpiece, best quality, newest, absurdres.'}
+    'FLUX': {'sampler': 'euler', 'alt_sampler': 'heunpp2', 'scheduler': 'simple', 'stage1_sampler': 'euler', 'stage1_scheduler': 'simple', 'stage1_steps': 24, 'stage1_cfg': 1.0, 'stage2_steps': 0, 'stage2_cfg': 1.0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'clip_skip': 1, 'steps': 24, 'std_steps': 28, 'cfg': 1.0, 'std_cfg': 1.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Flux.1 Dev/Schnell Single-Stage: euler + simple, Steps 24 (4 på Schnell / 8 med Turbo-LoRA), CFG 1.0, Dual CLIP-L + T5-XXL & 16ch ae.safetensors.'},
+    'QWEN_IMAGE': {'sampler': 'euler', 'alt_sampler': 'res_multistep', 'scheduler': 'simple', 'stage1_sampler': 'euler', 'stage1_scheduler': 'simple', 'stage1_steps': 24, 'stage1_cfg': 2.5, 'stage2_steps': 0, 'stage2_cfg': 1.0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'clip_skip': 1, 'steps': 24, 'std_steps': 28, 'cfg': 2.5, 'std_cfg': 3.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.75, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Qwen-Image Single-Stage: euler + simple, Steps 24, CFG 2.5, Qwen3-VL 4B & 16ch qwen_image_vae.'},
+    'SDXL': {'sampler': 'dpmpp_2m_sde', 'alt_sampler': 'euler_ancestral', 'scheduler': 'karras', 'stage1_sampler': 'dpmpp_2m_sde', 'stage1_scheduler': 'karras', 'stage1_steps': 28, 'stage1_cfg': 5.0, 'stage2_steps': 0, 'stage2_cfg': 1.0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'clip_skip': 1, 'steps': 28, 'std_steps': 30, 'cfg': 5.0, 'std_cfg': 6.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'SDXL 1.0 Single-Stage (Juggernaut / RealVis / Lustify): dpmpp_2m_sde + karras, Steps 28, CFG 5.0, Inbakad Dual CLIP-L/G & 4ch SDXL-VAE (~1.1 MP).'},
+    'PONY': {'sampler': 'euler_ancestral', 'alt_sampler': 'dpmpp_2m_sde', 'scheduler': 'karras', 'stage1_sampler': 'euler_ancestral', 'stage1_scheduler': 'karras', 'stage1_steps': 28, 'stage1_cfg': 5.5, 'stage2_steps': 0, 'stage2_cfg': 1.0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'clip_skip': 2, 'steps': 28, 'std_steps': 30, 'cfg': 5.5, 'std_cfg': 6.0, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Pony V6 XL Single-Stage (CyberRealistic Pony / AutismMix): euler_ancestral + karras, Steps 28, CFG 5.5, CLIP Skip -2, 4ch SDXL-VAE (~1.1 MP), Auto-taggar: score_9, score_8_up, score_7_up.'},
+    'ILLUSTRIOUS': {'sampler': 'euler_ancestral', 'alt_sampler': 'dpmpp_2m_sde', 'scheduler': 'karras', 'stage1_sampler': 'euler_ancestral', 'stage1_scheduler': 'karras', 'stage1_steps': 28, 'stage1_cfg': 4.5, 'stage2_steps': 0, 'stage2_cfg': 1.0, 'handoff_percent': 100.0, 'stage3_handoff_percent': 90.0, 'clip_skip': 2, 'steps': 28, 'std_steps': 30, 'cfg': 4.5, 'std_cfg': 5.5, 'denoise': 0.75, 'shift_video': 0.0, 'shift_audio': 0.0, 'rec_lora_strength': 0.8, 'turbo_strength': 0.0, 'turbo_audio_strength': 0.0, 'vis_lora_audio_strength': 0.0, 'clip_strength': 1.0, 'note': 'Illustrious XL Single-Stage (WAI-illustrious-SDXL / NoobAI-XL / Anime): euler_ancestral + karras, Steps 28, CFG 4.5 (förhindrar neonbränning!), CLIP Skip -2, 4ch SDXL-VAE (~1.1 MP), Auto-taggar: masterpiece, best quality, newest, absurdres.'}
 }
 COMPANION_ARCH_PROFILES = {
+    'MOSS_IMAGE': {
+        'modality': 'IMAGE',
+        'clip_type': 'moss_image',
+        'unet_match': ('moss_image', 'moss-image', 'mossimage', 'moss_sft', 'moss-sft', 'moss_base', 'moss-base', 'moss_5b', 'moss-5b', 'moss'),
+        'turbo_match': ('moss_dmd', 'moss-dmd', 'moss_turbo', 'moss-turbo'),
+        'clip_match': ('qwen3.5', 'qwen3_5', 'qwen_3.5', 'qwen-3.5', '9b', 'moss'),
+        'vae_match': ('flux2-vae', 'flux2_vae', 'flux2', 'moss_vae', 'ae.safetensors'),
+        'optimal_blueprint': {
+            'unet': 'MOSS-Image-5B (FP8 / BF16 Safetensors)',
+            'unet_why': '5B Single-Stage DiT-arkitektur med AuraFlow Shift 5.0 & Skip-Layer Guidance (L22) — snabb på 16 GB VRAM.',
+            'turbo_lora': 'Ingen (Standard 28 steg @ CFG 3.0) eller MOSS DMD Turbo-LoRA (8 steg @ CFG 1.0)',
+            'turbo_why': 'Kör EJ Krea2 raw_to_turbo-LoRA på MOSS — använd endast ren MOSS DMD/Turbo-LoRA eller 28 steg Single-Stage.',
+            'clip': 'Qwen3.5-9B Text Encoder (FP8 / BF16)',
+            'clip_why': 'MOSS-Image använder Qwen3.5-9B Text Encoder (clip_type=moss_image), EJ Krea2 Qwen3-VL 4B.',
+            'vae': 'flux2-vae.safetensors (32-kanals FLUX.2 VAE)',
+            'vae_why': 'Obligatorisk FLUX.2 VAE för MOSS-Image (byter automatiskt bort Krea2 qwen_image_vae).',
+        },
+        'downloads': [],
+    },
+    'MINIMAX_IMAGE': {
+        'modality': 'IMAGE',
+        'clip_type': 'minimax_image',
+        'unet_match': ('minimax_h3_image', 'minimax-h3-image', 'minimax_image', 'minimax-image', 'h3_image', 'h3-image'),
+        'turbo_match': (),
+        'clip_match': ('qwen3vl_32b_minimax_h3_nvfp4_awq', 'qwen3vl_32b_minimax_h3', 'qwen3vl_32b', 'minimax_h3_nvfp4', '32b_minimax', 'minimax_h3'),
+        'vae_match': ('minimax-h3-image_vae', 'minimax_h3_image_vae', 'minimax-h3-video_vae_fp16', 'minimax_h3_video_vae_fp16'),
+        'optimal_blueprint': {
+            'unet': 'minimax_h3_image_pruned_int8_convrot.safetensors (eller w4a8 / bf16)',
+            'unet_why': '33B Single-Stream DiT för ultradetaljerad bildgenerering & multi-referensredigering på 6 steg @ CFG 1.0.',
+            'turbo_lora': 'Ingen (Nativt 6-stegsdestillerad @ CFG 1.0)',
+            'turbo_why': 'MiniMax-H3 Image har redan inbyggd 6-stegs destillering — koppla INTE på Krea2/MOSS/SDXL Turbo-LoRA.',
+            'clip': 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors (Qwen3-VL-32B Text Encoder)',
+            'clip_why': 'MiniMax-H3 Image använder Qwen3-VL-32B Text Encoder (5120-dim, clip_type=minimax).',
+            'vae': 'MiniMax-H3-image_vae.safetensors (24ch Image VAE)',
+            'vae_why': 'Obligatorisk 24-kanals 2D ViT MiniMax-H3 Image VAE.',
+        },
+        'downloads': [],
+    },
+    'ANIMA': {
+        'modality': 'IMAGE',
+        'clip_type': 'anima',
+        'unet_match': ('anima-2.9b', 'anima_2.9b', 'anima2.9b', 'anima-base', 'anima_base', 'anima-preview', 'anima_preview', 'anima-turbo', 'anima_turbo', 'anima-2b', 'anima_2b', 'anima', 'circlestone'),
+        'turbo_match': ('anima_turbo', 'anima-turbo'),
+        'clip_match': ('qwen_3_06b_base', 'qwen_3_06b', 'qwen3_06b', 'qwen_3_0.6b', 'qwen3-0.6b', '06b_base', 'anima'),
+        'vae_match': ('qwen_image_vae', 'wan_2.1_vae', 'wan2.1_vae', 'anima_vae'),
+        'optimal_blueprint': {
+            'unet': 'anima-2.9b.safetensors (40-block) eller anima-preview.safetensors / Anima 2B Base (28-block)',
+            'unet_why': 'Cosmos-Predict2 MiniTrainDIT med inbyggd LLMAdapter samt inbyggd Anima-2.9B 40-block & 28->40 LoRA-remap-patch.',
+            'turbo_lora': 'Ingen (Standard 28 steg er_sde + simple @ CFG 4.5) eller Anima Turbo-LoRA (8 steg @ CFG 1.0)',
+            'turbo_why': 'Kör EJ Krea2 eller MOSS Turbo-LoRA på Anima — 28-blocks Anima-LoRAs mappas automatiskt om till 40-blocks Anima-2.9B.',
+            'clip': 'qwen_3_06b_base.safetensors (Qwen3-0.6B-Base Text Encoder)',
+            'clip_why': 'Anima använder Qwen3-0.6B-Base (clip_type=anima) kopplad till sin inbyggda LLMAdapter.',
+            'vae': 'qwen_image_vae.safetensors (eller wan_2.1_vae.safetensors — 16ch 5D Wan21 VAE)',
+            'vae_why': 'Obligatorisk 16-kanals Wan21/Qwen-Image VAE för Animas 5D-latentformat [B, 16, 1, H/8, W/8].',
+        },
+        'downloads': [
+            {'role': 'vae', 'filename': 'qwen_image_vae.safetensors', 'folder': 'vae', 'url': 'https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors'},
+            {'role': 'clip', 'filename': 'qwen_3_06b_base.safetensors', 'folder': 'text_encoders', 'url': 'https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors'},
+        ],
+    },
     'KREA2': {
         'modality': 'IMAGE',
         'clip_type': 'krea2',
@@ -57,7 +120,7 @@ COMPANION_ARCH_PROFILES = {
     'FLUX': {
         'modality': 'IMAGE',
         'clip_type': 'flux',
-        'unet_match': ('flux1-dev', 'flux1_dev', 'flux', 'chroma'),
+        'unet_match': ('flux1-dev', 'flux1_dev', 'flux1-schnell', 'flux1_schnell', 'flux.1', 'flux', 'chroma'),
         'turbo_match': ('flux_turbo', 'hyper-flux', 'turbo'),
         'clip_match': ('t5xxl_fp8_e4m3fn_scaled', 't5xxl_fp8', 't5xxl', 'clip_l'),
         'vae_match': ('ae.safetensors', 'flux_vae'),
@@ -100,7 +163,7 @@ COMPANION_ARCH_PROFILES = {
     'SDXL': {
         'modality': 'IMAGE',
         'clip_type': 'sdxl',
-        'unet_match': ('sdxl', 'juggernaut', 'realvis', 'lustify', 'bigasp'),
+        'unet_match': ('sdxl', 'juggernautxl', 'juggernaut', 'realvisxl', 'realvis', 'lustify', 'bigasp', 'epicrealismxl', 'dreamshaperxl'),
         'turbo_match': ('sdxl_lightning', 'dmd2', 'lcm', 'hyper-sdxl', 'turbo'),
         'clip_match': ('clip_g', 'clip_l', 'sdxl'),
         'vae_match': ('sdxl_vae', 'sdxl.vae'),
@@ -121,14 +184,14 @@ COMPANION_ARCH_PROFILES = {
     'PONY': {
         'modality': 'IMAGE',
         'clip_type': 'pony',
-        'unet_match': ('pony', 'pdxl', 'autismmix', 'cyberrealistic_pony', 'sdxl'),
+        'unet_match': ('pony', 'pdxl', 'autismmix', 'cyberrealisticpony', 'cyberrealistic_pony', 'ponydiffusion', 'sdxl'),
         'turbo_match': ('sdxl_lightning', 'dmd2', 'lcm', 'hyper-sdxl', 'turbo'),
         'clip_match': ('clip_g', 'clip_l', 'pony', 'sdxl'),
         'vae_match': ('sdxl_vae', 'sdxl.vae', 'pony'),
         'optimal_blueprint': {
             'unet': 'Pony Diffusion V6 XL / CyberRealistic Pony / AutismMix (Tillhör SDXL 1.0-basmodellen)',
             'unet_why': 'Bygger på SDXL 1.0-arkitekturen (~6.5 GB All-in-One Checkpoint) med inbakad Dual CLIP-L/G & 4ch SDXL-VAE.',
-            'turbo_lora': 'Ingen (kör Stage 1 euler_ancestral + karras @ CFG 6.0) eller SDXL Lightning',
+            'turbo_lora': 'Ingen (kör Stage 1 euler_ancestral + karras @ CFG 5.5) eller SDXL Lightning',
             'turbo_why': 'Pony ger högst kvalitet vid 25–30 steg utan Krea2 Turbo-LoRA.',
             'clip': 'Inbakad Pony/SDXL Dual CLIP-L/G (Auto CLIP Skip -2 i EZ [03])',
             'clip_why': 'EZ [03] extraherar automatiskt inbakad CLIP, sätter CLIP Skip -2 och injicerar score_9, score_8_up, score_7_up.',
@@ -142,7 +205,7 @@ COMPANION_ARCH_PROFILES = {
     'ILLUSTRIOUS': {
         'modality': 'IMAGE',
         'clip_type': 'illustrious',
-        'unet_match': ('illustrious', 'ilxl', 'noobai', 'wai-nsfw', 'wai_nsfw', 'sdxl'),
+        'unet_match': ('illustrious', 'ilxl', 'noobai', 'wainsfw', 'wai-illustrious', 'wai_illustrious', 'wai-nsfw', 'wai_nsfw', 'inanime', 'arblend', 'sdxl'),
         'turbo_match': ('sdxl_lightning', 'dmd2', 'lcm', 'hyper-sdxl', 'turbo'),
         'clip_match': ('clip_g', 'clip_l', 'illustrious', 'sdxl'),
         'vae_match': ('sdxl_vae', 'sdxl.vae', 'illustrious'),
@@ -398,11 +461,27 @@ _VIDEO_TOKEN_REGEX = re.compile(
     re.IGNORECASE,
 )
 _IMAGE_TOKEN_REGEX = re.compile(
-    r'(?:\bkrea2?\b|\bkrea[-_\s]?2\b|\bflux\b|\bsdxl\b|\bsd15\b|\bsd[-_\s]?1\.5\b|\bsd[-_\s]?3\.5\b|'
+    r'(?:\bkrea2?\b|\bkrea[-_\s]?2\b|\bmoss(?:[-_\s]?(?:image|sft|base|5b|dmd))?\b|\bminimax[-_\s]?(?:h3[-_\s]?)?image\b|\bh3[-_\s]?image\b|\banima(?:[-_\s]?(?:base|preview|turbo|2b|2\.9b|v\d+))?\b|\bcirclestone\b|\bflux\b|\bsdxl\b|\bsd15\b|\bsd[-_\s]?1\.5\b|\bsd[-_\s]?3\.5\b|'
     r'\bsd3\b|\bpony\b|\bpdxl\b|\billustrious\b|\bilxl\b|\bnoobai\b|\bqwen[-_\s]?image\b|\bkolors\b|'
     r'\bpixart\b|\bjuggernaut\b|\brealvis\b|\blustify\b|\bcyberrealistic\b|\bautismmix\b|\bchroma\b)',
     re.IGNORECASE,
 )
+
+
+def _is_minimax_image_asset(path_or_name: str, base_model_str: str = '') -> bool:
+    comb = f"{str(path_or_name or '').replace(chr(92), '/')} {str(base_model_str or '')}".lower()
+    b_low = os.path.basename(str(path_or_name or '').replace('\\', '/').lower())
+    has_mm = ('minimax' in comb or 'hailuo' in comb or bool(re.search(r'(?:^|[/\s_\-.])h3(?:[/\s_\-.]|$|\d)', comb)))
+    if not has_mm:
+        return False
+    has_img = ('image' in comb or bool(re.search(r'(?:^|[/\s_\-.])(?:img|t2i|i2i)(?:[/\s_\-.]|$)', comb)))
+    if not has_img:
+        return False
+    if any(vt in b_low for vt in ('fl2va', 'ref2va', 'i2va', 't2va', 'video', 'video_vae', 'audio_vae')):
+        return False
+    if any(vt in comb for vt in ('fl2va', 'ref2va', 'i2va', 't2va')):
+        return False
+    return True
 
 
 def _is_true_turbo_acceleration_lora(name_str: str) -> bool:
@@ -413,10 +492,10 @@ def _is_true_turbo_acceleration_lora(name_str: str) -> bool:
     if '/turbo/' in f'/{raw}' or raw.startswith('turbo/'):
         return True
     if _FALSE_TURBO_STYLE_REGEX.search(base_name) and not any(
-        k in base_name for k in ('raw_to_turbo', 'step600', 'sdxl_lightning', '4step', '8step', 'lcm_lora', 'dmd2', 'causvid')
+        k in base_name for k in ('raw_to_turbo', 'step600', 'sdxl_lightning', '4step', '8step', 'lcm_lora', 'dmd2', 'causvid', 'moss_dmd', 'moss-dmd', 'anima_turbo', 'anima-turbo')
     ):
         return False
-    if _TRUE_TURBO_LORA_REGEX.search(base_name):
+    if _TRUE_TURBO_LORA_REGEX.search(base_name) or any(k in base_name for k in ('moss_dmd', 'moss-dmd', 'moss_turbo', 'moss-turbo', 'anima_turbo', 'anima-turbo')):
         return True
     return False
 
@@ -425,9 +504,11 @@ def classify_modality_from_metadata(base_model_str: str='', name_str: str='', ta
     bm_low = str(base_model_str or '').strip().lower()
     nm_low = str(name_str or '').replace('\\', '/').strip().lower()
     base_fn = os.path.basename(nm_low)
+    if _is_minimax_image_asset(nm_low, bm_low):
+        return 'IMAGE'
     if base_fn.startswith('vid_') or any(seg in ('h3', 'minimax', 'wan', 'ltxv', 'hunyuan_video', 'video') for seg in nm_low.split('/')[:-1]):
         return 'VIDEO'
-    if base_fn.startswith('img_') or any(seg in ('krea2', 'krea', 'flux', 'sdxl', 'pony', 'illustrious', 'image') for seg in nm_low.split('/')[:-1]):
+    if base_fn.startswith('img_') or any(seg in ('krea2', 'krea', 'moss', 'moss_image', 'minimax_image', 'anima', 'flux', 'sdxl', 'pony', 'illustrious', 'image') for seg in nm_low.split('/')[:-1]):
         return 'IMAGE'
     if bm_low:
         if _IMAGE_TOKEN_REGEX.search(bm_low):
@@ -456,9 +537,11 @@ def classify_modality_from_metadata(base_model_str: str='', name_str: str='', ta
 def inspect_safetensors_modality(file_path: str, rel_name: str = '') -> str:
     combined_path = str(rel_name or file_path or '').replace('\\', '/').lower()
     low_name = os.path.basename(file_path or rel_name or '').lower()
+    if _is_minimax_image_asset(combined_path):
+        return 'IMAGE'
     if low_name.startswith('vid_') or any(seg in ('h3', 'minimax', 'wan', 'ltxv', 'hunyuan_video', 'video') for seg in combined_path.split('/')[:-1]):
         return 'VIDEO'
-    if low_name.startswith('img_') or any(seg in ('krea2', 'krea', 'flux', 'sdxl', 'pony', 'illustrious', 'image') for seg in combined_path.split('/')[:-1]):
+    if low_name.startswith('img_') or any(seg in ('krea2', 'krea', 'moss', 'moss_image', 'minimax_image', 'anima', 'flux', 'sdxl', 'pony', 'illustrious', 'image') for seg in combined_path.split('/')[:-1]):
         return 'IMAGE'
     if file_path and os.path.isfile(file_path):
         fp_obj = Path(file_path)
@@ -491,15 +574,15 @@ def inspect_safetensors_modality(file_path: str, rel_name: str = '') -> str:
                 return 'UNKNOWN'
             header_raw = f.read(min(header_len, 512 * 1024)).decode('utf-8', errors='ignore').lower()
             if any(ik in header_raw for ik in (
-                'double_blocks.', 'single_blocks.', 'lora_unet_double_blocks_', 'lora_unet_single_blocks_',
+                'llm_adapter.', 'double_blocks.', 'single_blocks.', 'lora_unet_double_blocks_', 'lora_unet_single_blocks_',
                 'conditioner.embedders.', 'lora_te1_', 'lora_te2_', 'lora_te_text_model_',
                 'down_blocks.0.attentions.', 'up_blocks.1.attentions.', 'ss_base_model_version":"sdxl',
                 'ss_base_model_version":"flux', 'ss_base_model_version":"sd_',
             )):
-                if not any(vk in header_raw for vk in ('audio_vae', 'audio_blocks', 'minimax', 'wan_video', 'temporal_transformer')):
+                if not any(vk in header_raw for vk in ('audio_vae', 'audio_blocks', 'audio_in.', 'wan_video', 'temporal_transformer')):
                     return 'IMAGE'
             if any(vk in header_raw for vk in (
-                'audio_vae', 'audio_blocks', 'minimax', 'wan_video', 'ltxv', 'temporal_transformer',
+                'audio_vae', 'audio_blocks', 'audio_in.', 'wan_video', 'ltxv', 'temporal_transformer',
                 'temp_attentions', 'time_mixer', 'blocks.0.cross_attn.k_img', 'patch_embedding.weight',
             )):
                 return 'VIDEO'
@@ -507,49 +590,408 @@ def inspect_safetensors_modality(file_path: str, rel_name: str = '') -> str:
         return 'UNKNOWN'
     return 'UNKNOWN'
 
+def _ensure_seedvr2_and_rife_folder_paths() -> None:
+    try:
+        models_root = Path(getattr(folder_paths, 'models_dir', Path.cwd() / 'models'))
+        extra_specs = (
+            ('SEEDVR2', {'.safetensors', '.sft', '.pth', '.pt', '.gguf'}),
+            ('rife', {'.pth', '.pt', '.safetensors'}),
+        )
+        fmap = getattr(folder_paths, 'folder_names_and_paths', None)
+        if isinstance(fmap, dict):
+            for (k_name, exts) in extra_specs:
+                if k_name not in fmap:
+                    d_path = str(models_root / k_name)
+                    fmap[k_name] = ([d_path], set(exts))
+    except Exception:
+        pass
+
+
+def is_gguf_asset_filename(name_or_path: str) -> bool:
+    clean_s = str(name_or_path or '').strip().lower()
+    return clean_s.endswith('.gguf')
+
+
+def strip_display_badge_from_asset_name(asset_name: str) -> str:
+    raw = str(asset_name or '').strip()
+    if not raw or raw == 'None':
+        return raw
+    if ' ★ [' in raw:
+        raw = raw.split(' ★ [', 1)[0].strip()
+    elif re.search(r'\s+\[(?:16GB|24GB|48GB|Auto|Explicit GGUF)[^\]]*\]$', raw, flags=re.IGNORECASE):
+        raw = re.sub(r'\s+\[(?:16GB|24GB|48GB|Auto|Explicit GGUF)[^\]]*\]$', '', raw, flags=re.IGNORECASE).strip()
+    return raw
+
+
+def select_hardware_optimal_safetensors_first(files: list, vram_gb: float = 16.0, allow_explicit_gguf: bool = False) -> dict:
+    if not isinstance(files, list) or not files:
+        return {}
+    eff_vram = float(vram_gb or 16.0)
+    sft_files = [
+        f for f in files
+        if isinstance(f, dict) and str(f.get('name') or f.get('path') or '').lower().endswith(('.safetensors', '.sft'))
+    ]
+    if sft_files:
+        def _score_sft(f_obj: dict) -> tuple:
+            nm = str(f_obj.get('name') or f_obj.get('path') or '').lower()
+            is_fp8_or_int8 = any((t in nm for t in ('fp8', 'e4m3', 'int8', 'convrot', 'nvfp4')))
+            is_3b = '3b' in nm
+            is_7b = '7b' in nm and 'sharp' not in nm
+            is_fp16_bf16 = any((t in nm for t in ('fp16', 'bf16'))) and not is_fp8_or_int8
+            if eff_vram < 22.0:
+                hw_rank = 0 if (is_fp8_or_int8 and (is_3b or not is_7b)) else (1 if is_fp8_or_int8 else 2)
+            elif eff_vram < 40.0:
+                hw_rank = 0 if (is_fp8_or_int8 and (is_7b or not is_3b)) else (1 if is_fp16_bf16 else 2)
+            else:
+                hw_rank = 0 if (is_fp16_bf16 and (is_7b or not is_3b)) else (1 if is_fp16_bf16 else 2)
+            return (hw_rank, not bool(f_obj.get('primary', False)), nm)
+
+        return sorted(sft_files, key=_score_sft)[0]
+    if not allow_explicit_gguf:
+        return {}
+    gguf_files = [
+        f for f in files
+        if isinstance(f, dict) and str(f.get('name') or f.get('path') or '').lower().endswith('.gguf')
+    ]
+    if not gguf_files:
+        return {}
+    gguf_files.sort(key=lambda f: (0 if 'q8' in str(f.get('name') or f.get('path') or '').lower() else 1, str(f.get('name') or f.get('path') or '').lower()))
+    return gguf_files[0]
+
+
+HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG = {
+    'seedvr2_ema_3b_fp8_e4m3fn.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'seedvr2_ema_3b_fp8_e4m3fn.safetensors',
+        'target_folder': 'SEEDVR2',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'min_vram_gb': 8.0,
+        'max_vram_gb': 22.0,
+    },
+    'seedvr2_ema_7b_fp8_e4m3fn.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'seedvr2_ema_7b_fp8_e4m3fn.safetensors',
+        'target_folder': 'SEEDVR2',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'min_vram_gb': 22.0,
+        'max_vram_gb': 39.9,
+    },
+    'seedvr2_ema_3b_fp16.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'seedvr2_ema_3b_fp16.safetensors',
+        'target_folder': 'SEEDVR2',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'min_vram_gb': 22.0,
+        'max_vram_gb': 39.9,
+    },
+    'seedvr2_ema_7b_fp16.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'seedvr2_ema_7b_fp16.safetensors',
+        'target_folder': 'SEEDVR2',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'min_vram_gb': 40.0,
+        'max_vram_gb': 999.0,
+    },
+    'seedvr2_ema_7b_sharp_fp16.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'seedvr2_ema_7b_sharp_fp16.safetensors',
+        'target_folder': 'SEEDVR2',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'min_vram_gb': 40.0,
+        'max_vram_gb': 999.0,
+    },
+    'ema_vae_fp16.safetensors': {
+        'source': 'hf',
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'filename': 'ema_vae_fp16.safetensors',
+        'target_folder': 'SEEDVR2',
+    },
+    'rife49.pth': {
+        'source': 'direct_mirrors',
+        'filename': 'rife49.pth',
+        'target_folder': 'rife',
+        'urls': [
+            'https://huggingface.co/marduk191/rife/resolve/main/rife49.pth',
+            'https://huggingface.co/MachineDelusions/RIFE/resolve/main/rife49.pth',
+            'https://github.com/styler00dollar/VSGAN-tensorrt-docker/releases/download/models/rife49.pth',
+        ],
+    },
+    'rife47.pth': {
+        'source': 'direct_mirrors',
+        'filename': 'rife47.pth',
+        'target_folder': 'rife',
+        'urls': [
+            'https://huggingface.co/marduk191/rife/resolve/main/rife47.pth',
+            'https://huggingface.co/MachineDelusions/RIFE/resolve/main/rife47.pth',
+            'https://github.com/styler00dollar/VSGAN-tensorrt-docker/releases/download/models/rife47.pth',
+        ],
+    },
+    'qwen_image_vae.safetensors': {
+        'source': 'direct_mirrors',
+        'filename': 'qwen_image_vae.safetensors',
+        'target_folder': 'vae',
+        'urls': ['https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors'],
+    },
+    'ae.safetensors': {
+        'source': 'direct_mirrors',
+        'filename': 'ae.safetensors',
+        'target_folder': 'vae',
+        'urls': ['https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors'],
+    },
+    't5xxl_fp8_e4m3fn_scaled.safetensors': {
+        'source': 'direct_mirrors',
+        'filename': 't5xxl_fp8_e4m3fn_scaled.safetensors',
+        'target_folder': 'text_encoders',
+        'urls': ['https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn_scaled.safetensors'],
+    },
+    'sdxl_vae.safetensors': {
+        'source': 'direct_mirrors',
+        'filename': 'sdxl_vae.safetensors',
+        'target_folder': 'vae',
+        'urls': ['https://huggingface.co/stabilityai/sdxl-vae/resolve/main/sdxl_vae.safetensors'],
+    },
+}
+
+
+def resolve_hardware_optimal_seedvr2_filename(selection: str = '', vram_gb: float = 0.0, allow_explicit_gguf: bool = False) -> str:
+    cleaned = strip_display_badge_from_asset_name(selection)
+    if cleaned.upper().startswith('SEEDVR2/'):
+        cleaned = cleaned.split('/', 1)[1].strip()
+    elif cleaned.upper().startswith('SEEDVR2\\'):
+        cleaned = cleaned.split('\\', 1)[1].strip()
+    low_c = cleaned.lower()
+    if not cleaned or low_c in ('auto', 'auto_optimal_safetensors', 'optimal', 'default'):
+        eff_vram = float(vram_gb or 0.0)
+        if eff_vram <= 0.0:
+            try:
+                eff_vram = float(_probe_system_and_project_tier().get('actual_vram_gb', 16.0) or 16.0)
+            except Exception:
+                eff_vram = 16.0
+        if eff_vram < 22.0:
+            return 'seedvr2_ema_3b_fp8_e4m3fn.safetensors'
+        if eff_vram < 40.0:
+            return 'seedvr2_ema_7b_fp8_e4m3fn.safetensors'
+        return 'seedvr2_ema_7b_fp16.safetensors'
+    if is_gguf_asset_filename(cleaned) and (not allow_explicit_gguf):
+        raise PermissionError(
+            f'[EZ-FORMAT-LAW] Safetensors prioriteras alltid före GGUF. Modellen "{cleaned}" är i GGUF-format och kräver ett aktivt GGUF-val (allow_explicit_gguf=True).'
+        )
+    return cleaned
+
+
 def _find_local_asset_full_path(asset_name: str, folder_category: str='loras') -> tuple:
-    clean_name = str(asset_name or 'None').strip()
+    _ensure_seedvr2_and_rife_folder_paths()
+    clean_name = strip_display_badge_from_asset_name(str(asset_name or 'None'))
     if not clean_name or clean_name in ('None', 'Same as Primary (fl2va)'):
         return ('', '')
-    cats = [folder_category] + [c for c in ('loras', 'diffusion_models', 'unet', 'checkpoints') if c != folder_category]
+    if clean_name.upper().startswith(('SEEDVR2/', 'SEEDVR2\\')):
+        clean_name = re.split(r'[/\\]', clean_name, maxsplit=1)[1].strip()
+        folder_category = 'SEEDVR2'
+    all_search_cats = ('loras', 'diffusion_models', 'unet', 'checkpoints', 'vae', 'text_encoders', 'clip', 'upscale_models', 'SEEDVR2', 'rife', 'unet_gguf', 'clip_gguf')
+    cats = [folder_category] + [c for c in all_search_cats if c != folder_category]
     base_only = os.path.basename(clean_name)
     prefixed_candidates = [clean_name, base_only, f'IMG_{base_only}', f'VID_{base_only}']
+    if base_only.lower() in ('ema_vae_fp16.safetensors', 'seedvr2_ema_vae_fp16.safetensors'):
+        for alias_v in ('ema_vae_fp16.safetensors', 'seedvr2_ema_vae_fp16.safetensors'):
+            if alias_v not in prefixed_candidates:
+                prefixed_candidates.append(alias_v)
     for cat in cats:
-        if cat not in folder_paths.folder_names_and_paths:
+        if cat in folder_paths.folder_names_and_paths:
+            for cand_name in prefixed_candidates:
+                try:
+                    p = folder_paths.get_full_path(cat, cand_name)
+                except Exception:
+                    p = None
+                if p and os.path.isfile(p):
+                    return (cand_name, p)
+            try:
+                cat_files = folder_paths.get_filename_list(cat)
+            except Exception:
+                cat_files = []
+            for existing_rel in cat_files:
+                if os.path.basename(existing_rel).lower() in [c.lower() for c in prefixed_candidates]:
+                    try:
+                        p = folder_paths.get_full_path(cat, existing_rel)
+                    except Exception:
+                        p = None
+                    if p and os.path.isfile(p):
+                        return (existing_rel, p)
+    models_root = Path(getattr(folder_paths, 'models_dir', Path.cwd() / 'models'))
+    for sub_d in (folder_category, 'SEEDVR2', 'seedvr2', 'rife', 'vfi', 'upscale_models', 'vae', 'text_encoders', 'diffusion_models', 'loras'):
+        cand_dir = models_root / str(sub_d)
+        if not cand_dir.is_dir():
             continue
         for cand_name in prefixed_candidates:
-            p = folder_paths.get_full_path(cat, cand_name)
-            if p and os.path.isfile(p):
-                return (cand_name, p)
-        for existing_rel in folder_paths.get_filename_list(cat):
-            if os.path.basename(existing_rel).lower() in [c.lower() for c in prefixed_candidates]:
-                p = folder_paths.get_full_path(cat, existing_rel)
-                if p and os.path.isfile(p):
-                    return (existing_rel, p)
+            direct_p = cand_dir / os.path.basename(cand_name)
+            if direct_p.is_file():
+                return (direct_p.name, str(direct_p))
     return ('', '')
 
-def ensure_civitai_asset_local(asset_name: str, folder_category: str='loras', expected_modality: str='IMAGE') -> str:
-    clean_name = str(asset_name or 'None').strip()
-    if not clean_name or clean_name in ('None', 'Same as Primary (fl2va)'):
+
+def _download_direct_mirror_asset(urls: list, filename: str, target_folder: str) -> str:
+    _ensure_seedvr2_and_rife_folder_paths()
+    dest_dir = _resolve_hf_target_base_dir(target_folder)
+    dest_file = dest_dir / os.path.basename(filename)
+    if dest_file.is_file() and dest_file.stat().st_size > 1024:
+        return str(dest_file)
+    headers = {'User-Agent': 'EZCinematrixStudio/2.9'}
+    hf_tok = load_hf_api_token()
+    last_exc = None
+    for raw_url in (urls or []):
+        u_str = str(raw_url or '').strip()
+        if not u_str.startswith('http'):
+            continue
+        req_headers = dict(headers)
+        if hf_tok and 'huggingface.co' in u_str:
+            req_headers['Authorization'] = f'Bearer {hf_tok}'
+        dl_id = f'auto_{int(time.time() * 1000)}_{hashlib.md5(u_str.encode("utf-8")).hexdigest()[:6]}'
+        try:
+            written = _stream_url_to_file_with_telemetry(u_str, dest_file, dl_id, req_headers, base_offset=0, grand_total=0)
+            if dest_file.suffix.lower() in ('.safetensors', '.sft'):
+                (ok_sft, msg_sft) = _verify_downloaded_safetensors_valid(dest_file)
+                if not ok_sft:
+                    dest_file.unlink(missing_ok=True)
+                    raise RuntimeError(msg_sft)
+            elif written < 4096:
+                dest_file.unlink(missing_ok=True)
+                raise RuntimeError(f'Nedladdad fil för liten ({written} bytes).')
+            _invalidate_comfyui_folder_cache()
+            return str(dest_file)
+        except Exception as exc:
+            last_exc = exc
+            try:
+                dest_file.unlink(missing_ok=True)
+            except Exception:
+                pass
+    if last_exc is not None:
+        raise RuntimeError(f'Kunde inte ladda ner "{filename}": {last_exc}')
+    return ''
+
+
+def ensure_hardware_optimal_asset_local(
+    asset_name: str,
+    folder_category: str = 'loras',
+    expected_modality: str = 'IMAGE',
+    vram_gb: float = 0.0,
+    allow_explicit_gguf: bool = False,
+) -> str:
+    _ensure_seedvr2_and_rife_folder_paths()
+    raw_input = strip_display_badge_from_asset_name(str(asset_name or 'None'))
+    if not raw_input or raw_input in ('None', 'Same as Primary (fl2va)'):
         return 'None'
-    (resolved_rel, full_p) = _find_local_asset_full_path(clean_name, folder_category)
+    is_seedvr2_req = raw_input.upper().startswith(('SEEDVR2/', 'SEEDVR2\\')) or str(folder_category) == 'SEEDVR2' or raw_input.lower().startswith('seedvr2_')
+    if is_seedvr2_req:
+        target_fn = resolve_hardware_optimal_seedvr2_filename(raw_input, vram_gb=vram_gb, allow_explicit_gguf=allow_explicit_gguf)
+        (res_rel, full_p) = _find_local_asset_full_path(target_fn, 'SEEDVR2')
+        (_, vae_p) = _find_local_asset_full_path('ema_vae_fp16.safetensors', 'SEEDVR2')
+        if full_p and vae_p:
+            return res_rel or target_fn
+        cat_spec = HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG.get(target_fn.lower())
+        if cat_spec and cat_spec.get('source') == 'hf':
+            print(f'[EZ-AUTO-DL] ⬇️ Saknad SeedVR2-modell "{target_fn}" (Safetensors + 3D-VAE) — laddar ner hårdvaruoptimalt till models/SEEDVR2/...')
+            dl_res = download_huggingface_asset_to_comfyui(
+                repo_id=str(cat_spec['repo_id']),
+                filename=str(cat_spec['filename']),
+                target_folder='SEEDVR2',
+                include_mmproj=False,
+                allow_explicit_gguf=allow_explicit_gguf,
+            )
+            if dl_res.get('status') == 'ok':
+                (res_after, full_after) = _find_local_asset_full_path(target_fn, 'SEEDVR2')
+                if full_after:
+                    return res_after or target_fn
+        elif full_p and (not vae_p):
+            vae_spec = HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG['ema_vae_fp16.safetensors']
+            download_huggingface_asset_to_comfyui(
+                repo_id=str(vae_spec['repo_id']),
+                filename=str(vae_spec['filename']),
+                target_folder='SEEDVR2',
+                include_mmproj=False,
+                allow_explicit_gguf=False,
+            )
+            return res_rel or target_fn
+        return target_fn
+    if is_gguf_asset_filename(raw_input) and (not allow_explicit_gguf):
+        stem_base = os.path.splitext(os.path.basename(raw_input))[0]
+        stem_clean = re.sub(r'[\._\-](?:q8_0|q6_k|q5_k_m|q4_k_m|q4_0|gguf)$', '', stem_base, flags=re.IGNORECASE)
+        for sft_cand in (f'{stem_clean}.safetensors', f'{stem_clean}_fp8_e4m3fn.safetensors', f'{stem_base}.safetensors'):
+            (sft_rel, sft_full) = _find_local_asset_full_path(sft_cand, folder_category)
+            if sft_full:
+                print(f'[EZ-FORMAT-LAW] 🛡️ Prioriterar lokal Safetensors "{sft_rel}" framför GGUF "{raw_input}".')
+                return sft_rel
+    (resolved_rel, full_p) = _find_local_asset_full_path(raw_input, folder_category)
     if full_p:
         return resolved_rel
+    base_key = os.path.basename(raw_input)
+    base_low = base_key.lower()
+    cat_entry = HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG.get(base_low)
+    if isinstance(cat_entry, dict):
+        if cat_entry.get('source') == 'direct_mirrors':
+            print(f'[EZ-AUTO-DL] ⬇️ Saknad systemresurs "{base_key}" — laddar ner automatiskt till models/{cat_entry["target_folder"]}/...')
+            dl_p = _download_direct_mirror_asset(cat_entry.get('urls') or [], str(cat_entry['filename']), str(cat_entry['target_folder']))
+            if dl_p and os.path.isfile(dl_p):
+                (r_rel, _) = _find_local_asset_full_path(str(cat_entry['filename']), str(cat_entry['target_folder']))
+                return r_rel or os.path.basename(dl_p)
+        elif cat_entry.get('source') == 'hf':
+            dl_res = download_huggingface_asset_to_comfyui(
+                repo_id=str(cat_entry['repo_id']),
+                filename=str(cat_entry['filename']),
+                target_folder=str(cat_entry['target_folder']),
+                include_mmproj=False,
+                allow_explicit_gguf=allow_explicit_gguf,
+            )
+            if dl_res.get('status') == 'ok':
+                (r_rel, _) = _find_local_asset_full_path(str(cat_entry['filename']), str(cat_entry['target_folder']))
+                return r_rel or str(cat_entry['filename'])
     reg = load_asset_url_registry()
-    base_key = os.path.basename(clean_name)
-    meta = reg.get(clean_name) or reg.get(base_key)
+    meta = reg.get(raw_input) or reg.get(base_key)
     if not meta:
         for (_, v) in reg.items():
-            if isinstance(v, dict) and str(v.get('filename', '')).lower() == base_key.lower():
+            if isinstance(v, dict) and str(v.get('filename', '')).lower() == base_low:
                 meta = v
                 break
+    if is_gguf_asset_filename(base_key) and (not allow_explicit_gguf):
+        stem_no_q = re.sub(r'[\._\-](?:q8_0|q6_k|q5_k_m|q4_k_m|q4_0|gguf)$', '', os.path.splitext(base_key)[0], flags=re.IGNORECASE).lower()
+        for (_, v) in reg.items():
+            if not isinstance(v, dict):
+                continue
+            cand_fn = str(v.get('filename', '') or '')
+            if cand_fn.lower().endswith('.safetensors') and stem_no_q and stem_no_q in cand_fn.lower() and str(v.get('download_url', '')).startswith('http'):
+                print(f'[EZ-FORMAT-LAW] 🛡️ Uppgraderar saknad GGUF "{base_key}" -> Safetensors "{cand_fn}" före nedladdning!')
+                meta = v
+                base_key = cand_fn
+                break
+        else:
+            print(f'[EZ-FORMAT-LAW] ⚠️ "{base_key}" saknar registrerad .safetensors-version — auto-nedladdning av GGUF är blockerad tills aktivt GGUF-val görs.')
+            return raw_input
     if isinstance(meta, dict) and str(meta.get('download_url', '')).startswith('http'):
         asset_type = 'LORA' if folder_category == 'loras' else str(meta.get('asset_type', 'Checkpoint'))
-        print(f'[EZ-CIVITAI-AUTO] ⬇️ Saknad resurs "{clean_name}" hittades i Civitai-registret — laddar ner automatiskt...')
-        dl_res = download_civitai_asset_to_comfyui(download_url=str(meta['download_url']), filename=base_key, asset_type=asset_type, modality=str(expected_modality or meta.get('modality', 'IMAGE')), sample_url=str(meta.get('sample_url', '')))
+        print(f'[EZ-CIVITAI-AUTO] ⬇️ Saknad resurs "{base_key}" hittades i Civitai-registret — laddar ner automatiskt...')
+        dl_res = download_civitai_asset_to_comfyui(
+            download_url=str(meta['download_url']),
+            filename=base_key,
+            asset_type=asset_type,
+            modality=str(expected_modality or meta.get('modality', 'IMAGE')),
+            sample_url=str(meta.get('sample_url', '')),
+            allow_explicit_gguf=allow_explicit_gguf,
+        )
         if dl_res.get('status') == 'ok' and dl_res.get('filename'):
             return str(dl_res['filename'])
-    return clean_name
+    return raw_input
+
+
+def ensure_civitai_asset_local(asset_name: str, folder_category: str='loras', expected_modality: str='IMAGE', allow_explicit_gguf: bool=False) -> str:
+    return ensure_hardware_optimal_asset_local(
+        asset_name=asset_name,
+        folder_category=folder_category,
+        expected_modality=expected_modality,
+        allow_explicit_gguf=allow_explicit_gguf,
+    )
 
 _INTERNAL_EZ_CACHE_TAGS = ('_ez_fp8_e4m3fn_cache', '_ez_fp16_vae_cache', '_ez_hadamard_v2_fp8', '_ez_hadamard_v2_fp16_vae', '_ez_q8_safetensors_cache')
 
@@ -632,12 +1074,13 @@ def _classify_asset_true_role(name_str: str, full_path: str = '', asset_type_hin
                                 'model.diffusion_model.down_blocks.0.',
                                 'patch_embedding.weight',
                                 'blocks.0.self_attn.q.weight',
+                                'llm_adapter.',
                             )) and (not has_lora_keys)
                             if has_lora_keys and not has_full_unet:
                                 return 'LORA'
                             if has_full_unet and fsize_mb > 1400.0:
                                 return 'UNET'
-                            if ('model.layers.0.self_attn.' in h_str or 'language_model.model.layers.0.' in h_str or 'visual.blocks.0.' in h_str or 'encoder.block.0.layer.0.selfattention' in h_str) and ('double_blocks.' not in h_str and 'single_blocks.' not in h_str and 'patch_embedding' not in h_str and (not has_lora_keys)):
+                            if ('model.layers.0.self_attn.' in h_str or 'language_model.model.layers.0.' in h_str or 'visual.blocks.0.' in h_str or 'encoder.block.0.layer.0.selfattention' in h_str) and ('double_blocks.' not in h_str and 'single_blocks.' not in h_str and 'patch_embedding' not in h_str and 'llm_adapter.' not in h_str and (not has_lora_keys)):
                                 return 'CLIP'
             except Exception:
                 pass
@@ -666,14 +1109,18 @@ def enforce_modality_lock(expected_modality: str, asset_name: str, folder_catego
     if detected == 'UNKNOWN':
         detected = classify_modality_from_metadata(base_model_hint, clean_name)
     if exp == 'IMAGE' and detected == 'VIDEO':
-        raise ValueError(f'[EZ-MODALITY-LOCK] SÄKERHETSLÅS: Video-modellen/LoRAn "{clean_name}" (MiniMax H3 / Wan / LTXV) får INTE kopplas till en IMAGE Loader (KREA2 / Flux / SDXL)!')
+        raise ValueError(f'[EZ-MODALITY-LOCK] SÄKERHETSLÅS: Video-modellen/LoRAn "{clean_name}" (MiniMax H3 / Wan / LTXV) får INTE kopplas till en IMAGE Loader (KREA2 / MOSS / Anima / Flux / SDXL)!')
     if exp == 'VIDEO' and detected == 'IMAGE':
-        if any((k in (clean_name + ' ' + str(base_model_hint)).lower() for k in ('krea', 'flux', 'sdxl', 'pony', 'illustrious', 'sd15', 'qwen_image'))):
-            raise ValueError(f'[EZ-MODALITY-LOCK] SÄKERHETSLÅS: Bild-modellen/LoRAn "{clean_name}" (KREA2 / Flux / SDXL) får INTE kopplas till en VIDEO Loader (MiniMax H3 / Wan / LTXV)!')
+        _combined_low = (clean_name + ' ' + str(base_model_hint)).lower()
+        _is_anima_img = ('animatediff' not in _combined_low and 'inanime' not in _combined_low) and bool(re.search(r'(?:^|[/\\\s_\-.])anima(?:[/\\\s_\-.]|$|v\d|\d)', _combined_low) or 'circlestone' in _combined_low)
+        if _is_anima_img or any((k in _combined_low for k in ('krea', 'moss', 'flux', 'sdxl', 'pony', 'illustrious', 'sd15', 'qwen_image'))):
+            raise ValueError(f'[EZ-MODALITY-LOCK] SÄKERHETSLÅS: Bild-modellen/LoRAn "{clean_name}" (KREA2 / MOSS / Anima / Flux / SDXL) får INTE kopplas till en VIDEO Loader (MiniMax H3 / Wan / LTXV)!')
     return clean_name
 
 def _normalize_arch_key(architecture: str, modality: str='IMAGE') -> str:
     low = str(architecture or '').lower()
+    if _is_minimax_image_asset(low) or (str(modality or '').upper() == 'IMAGE' and ('minimax' in low or 'h3' in low)):
+        return 'MINIMAX_IMAGE'
     if 'minimax' in low or 'h3' in low or 'hailuo' in low:
         return 'MINIMAX_H3'
     if 'wan' in low:
@@ -684,6 +1131,10 @@ def _normalize_arch_key(architecture: str, modality: str='IMAGE') -> str:
         return 'HUNYUAN_VIDEO'
     if 'krea' in low:
         return 'KREA2'
+    if 'moss' in low:
+        return 'MOSS_IMAGE'
+    if ('animatediff' not in low and 'inanime' not in low) and (re.search(r'(?:^|[/\\\s_\-.])anima(?:[/\\\s_\-.]|$|v\d|\d)', low) or 'circlestone' in low):
+        return 'ANIMA'
     if 'qwen' in low:
         return 'QWEN_IMAGE'
     if 'pony' in low or 'pdxl' in low or 'autismmix' in low:
@@ -1387,9 +1838,9 @@ def _probe_system_and_project_tier(tier_selection: str = '') -> dict:
     prefers_bf16_full = (actual_vram_gb >= 38.0) and (tier_num >= 3)
     tier_exceeds_hw = tier_min_vram > (actual_vram_gb + 2.5)
     opt_prec_label = (
-        'Int8 ConvRot (Hadamard) · FP8 Scaled · EZ Auto-Quant FP8 + GGUF Q8_0'
+        'Int8 ConvRot (Hadamard) · FP8 Scaled · EZ Auto-Quant FP8 (Safetensors First)'
         if actual_vram_gb < 22.0 or tier_num == 1
-        else ('Int8 ConvRot / FP8 Scaled / BF16 Hybrid + Q8_0/BF16 VLM' if actual_vram_gb < 38.0 or tier_num == 2 else 'Native BF16/FP16 Full Precision')
+        else ('Int8 ConvRot / FP8 Scaled / BF16 Hybrid Safetensors' if actual_vram_gb < 38.0 or tier_num == 2 else 'Native BF16/FP16 Full Precision Safetensors')
     )
     return {
         'gpu_name': gpu_name,
@@ -1581,7 +2032,7 @@ def resolve_architecture_companions(architecture: str, modality: str='IMAGE', se
                     continue
                 b_low = os.path.basename(rel_u).lower()
                 is_vid_unet = any((vk in b_low for vk in ('minimax', 'h3', 'fl2va', 'ref2va', 'hailuo', 'wan2', 'wan_', 'ltxv', 'hunyuan_video', 'mochi', 'vid_')))
-                is_img_unet = any((ik in b_low for ik in ('krea', 'flux', 'sdxl', 'pony', 'illustrious', 'juggernaut', 'qwen_image', 'qwen-image', 'img_')))
+                is_img_unet = any((ik in b_low for ik in ('krea', 'moss', 'flux', 'sdxl', 'pony', 'illustrious', 'juggernaut', 'qwen_image', 'qwen-image', 'img_')))
                 if mod_upper == 'IMAGE' and is_vid_unet and (not is_img_unet):
                     continue
                 if mod_upper == 'VIDEO' and is_img_unet and (not is_vid_unet):
@@ -1657,7 +2108,7 @@ def resolve_architecture_companions(architecture: str, modality: str='IMAGE', se
             is_rank2_quant = (not is_gguf) and ('fp8' in c_low)
             is_bf16_fp16 = (not is_gguf) and any((q in c_low for q in ('bf16', 'fp16')))
             if role_hint == 'UNET':
-                is_official_primary = any((p in b_low for p in ('krea-2-raw-int8-convrot', 'krea2_fp8', 'krea-2-raw', 'minimax-h3_singularity', 'minimax_h3_fl2va_int8_convrot', 'minimax_h3_fl2va')))
+                is_official_primary = any((p in b_low for p in ('krea-2-raw-int8-convrot', 'krea2_fp8', 'krea-2-raw', 'moss-image', 'moss_image', 'moss-sft', 'moss_sft', 'minimax-h3_singularity', 'minimax_h3_fl2va_int8_convrot', 'minimax_h3_fl2va')))
                 c_score = 0 if is_official_primary else 1
             else:
                 is_uncens = any((u in c_low for u in ('abliterated', 'uncensored', 'raw', 'singularity', 'nsfw')))
@@ -1841,7 +2292,7 @@ def resolve_architecture_companions(architecture: str, modality: str='IMAGE', se
         'architecture': str(architecture or arch_key),
         'arch_key': arch_key,
         'modality': prof.get('modality', modality),
-        'clip_type': 'pony' if 'pony' in (str(architecture) + ' ' + str(eff_sel_model or matched_unet)).lower() else ('illustrious' if any((k in (str(architecture) + ' ' + str(eff_sel_model or matched_unet)).lower() for k in ('illustrious', 'ilxl', 'noobai'))) else prof.get('clip_type', 'krea2')),
+        'clip_type': 'moss_image' if arch_key == 'MOSS_IMAGE' else ('anima' if arch_key == 'ANIMA' else ('pony' if 'pony' in (str(architecture) + ' ' + str(eff_sel_model or matched_unet)).lower() else ('illustrious' if any((k in (str(architecture) + ' ' + str(eff_sel_model or matched_unet)).lower() for k in ('illustrious', 'ilxl', 'noobai'))) else prof.get('clip_type', 'krea2')))),
         'unet_name': matched_unet or 'None',
         'active_selected_model': eff_sel_model or 'None',
         'turbo_lora_name': matched_turbo or 'None',
@@ -1967,12 +2418,94 @@ def _resolve_period_label(period_preset: str) -> str:
             return p
     return 'AllTime'
 
+CIVITAI_BEGINNER_FILENAME_ALIASES = {
+    'wainsfwillustrious': ('WAI-illustrious-SDXL', '827184'),
+    'waiillustrioussdxl': ('WAI-illustrious-SDXL', '827184'),
+    'waiillustrious': ('WAI-illustrious-SDXL', '827184'),
+    'wainsfw': ('WAI-illustrious-SDXL', '827184'),
+    'noobaixl': ('NoobAI-XL (NAI-XL)', '833294'),
+    'noobai': ('NoobAI-XL (NAI-XL)', '833294'),
+    'cyberrealisticpony': ('CyberRealistic Pony', '443821'),
+    'ponydiffusionv6xl': ('Pony Diffusion V6 XL', '257749'),
+    'ponydiffusionv6': ('Pony Diffusion V6 XL', '257749'),
+    'autismmixsdxl': ('AutismMix SDXL', '288584'),
+    'autismmix': ('AutismMix SDXL', '288584'),
+    'juggernautxl': ('Juggernaut XL', '133005'),
+    'realvisxl': ('RealVisXL V5.0', '139562'),
+    'lustifysdxl': ('LUSTIFY! SDXL NSFW checkpoint', '573152'),
+    'lustify': ('LUSTIFY! SDXL NSFW checkpoint', '573152'),
+}
+
+CIVITAI_NATIVE_BASEMODEL_FILTER_MAP = {
+    'illustrious': 'Illustrious',
+    'pony': 'Pony',
+    'sdxl 1.0': 'SDXL 1.0',
+    'sdxl': 'SDXL 1.0',
+    'flux.1 d': 'Flux.1 D',
+    'flux.1 s': 'Flux.1 S',
+    'wan video': 'Wan Video',
+    'wan 2.1': 'Wan Video',
+    'ltxv': 'LTXV',
+    'hunyuan video': 'Hunyuan Video',
+}
+
+
+def _resolve_civitai_search_query_and_model_id(query_text: str, base_arch: str = 'All') -> dict:
+    raw_q = str(query_text or '').strip()
+    arch_clean = str(base_arch or 'All').strip()
+    if '(' in arch_clean:
+        arch_clean = arch_clean.split('(', 1)[0].strip()
+    if '[' in arch_clean:
+        arch_clean = arch_clean.split('[', 1)[0].strip()
+    arch_low = arch_clean.lower()
+    native_base_model = CIVITAI_NATIVE_BASEMODEL_FILTER_MAP.get(arch_low, '')
+    direct_model_id = ''
+    url_m = re.search(r'civitai\.(?:com|red)/models/(\d+)', raw_q, flags=re.IGNORECASE)
+    if url_m:
+        direct_model_id = url_m.group(1)
+        raw_q = ''
+    elif re.fullmatch(r'#?\d{4,10}', raw_q):
+        direct_model_id = raw_q.lstrip('#')
+        raw_q = ''
+    cleaned_q = re.sub(r'\.(?:safetensors|sft|ckpt|pt|pth|gguf)$', '', raw_q, flags=re.IGNORECASE).strip()
+    cleaned_stem = re.sub(r'[_\-\s]+v?\d+(?:\.\d+)?[a-z]?$', '', cleaned_q, flags=re.IGNORECASE).strip()
+    norm_key = re.sub(r'[^a-z0-9]+', '', cleaned_stem.lower())
+    norm_full = re.sub(r'[^a-z0-9]+', '', cleaned_q.lower())
+    for cand_norm in (norm_key, norm_full):
+        if not cand_norm:
+            continue
+        if cand_norm in CIVITAI_BEGINNER_FILENAME_ALIASES:
+            (canonical_title, canonical_id) = CIVITAI_BEGINNER_FILENAME_ALIASES[cand_norm]
+            cleaned_q = canonical_title
+            if not direct_model_id:
+                direct_model_id = canonical_id
+            break
+        for alias_prefix, (canonical_title, canonical_id) in CIVITAI_BEGINNER_FILENAME_ALIASES.items():
+            if len(alias_prefix) >= 6 and cand_norm.startswith(alias_prefix):
+                cleaned_q = canonical_title
+                if not direct_model_id:
+                    direct_model_id = canonical_id
+                break
+        if direct_model_id:
+            break
+    if not cleaned_q and not direct_model_id and arch_low not in ('all', 'alla', '') and not native_base_model:
+        cleaned_q = arch_clean
+    return {
+        'query': cleaned_q,
+        'arch_clean': arch_clean,
+        'native_base_model': native_base_model,
+        'direct_model_id': direct_model_id,
+    }
+
+
 def query_civitai_catalog(modality: str='IMAGE', asset_type: str='LORA', base_arch: str='All', sort_by: str='Most Downloaded', period: str='AllTime', domain_mode: str='civitai.com', query_text: str='', limit: int=12, force_refresh: bool=False) -> dict:
     if force_refresh:
         purge_civitai_cache(force_clear_all=True)
     else:
         purge_civitai_cache(force_clear_all=False)
     lic = verify_civitai_license_status()
+    api_key = load_civitai_api_key()
+    allow_nsfw_catalog = bool(lic.get('licensed') or bool(api_key))
     req_dom = str(domain_mode or 'civitai.com').lower()
     domains = ['civitai.com']
     domain_notice = ''
@@ -1981,29 +2514,25 @@ def query_civitai_catalog(modality: str='IMAGE', asset_type: str='LORA', base_ar
             domains = ['civitai.com', 'civitai.red']
         else:
             domains = ['civitai.com']
-            domain_notice = 'Freemium-läge aktivt: Låst till civitai.com (Blue). Licens krävs för civitai.red.'
+            domain_notice = 'Freemium mode active: Locked to civitai.com (Blue). License required for civitai.red.'
     elif 'civitai.red' in req_dom:
         if lic['licensed']:
             domains = ['civitai.red']
         else:
             domains = ['civitai.com']
-            domain_notice = 'Freemium-läge aktivt: civitai.red nekad, använder civitai.com (Blue).'
+            domain_notice = 'Freemium mode active: civitai.red denied, using civitai.com (Blue).'
     mod_clean = 'VIDEO' if 'video' in str(modality or '').lower() else 'IMAGE'
     sort_clean = _resolve_sort_label(sort_by)
     period_clean = _resolve_period_label(period)
     type_clean = 'Checkpoint' if 'check' in str(asset_type or '').lower() else 'LORA'
-    q_clean = str(query_text or '').strip()
-    arch_clean = str(base_arch or 'All').strip()
-    if '(' in arch_clean:
-        arch_clean = arch_clean.split('(', 1)[0].strip()
-    if '[' in arch_clean:
-        arch_clean = arch_clean.split('[', 1)[0].strip()
-    if arch_clean.lower() not in ('all', 'alla', ''):
-        if arch_clean.lower() not in q_clean.lower():
-            q_clean = f'{arch_clean} {q_clean}'.strip()
-    cache_key_raw = json.dumps({'m': mod_clean, 't': type_clean, 'a': arch_clean, 's': sort_clean, 'p': period_clean, 'd': domains, 'q': q_clean, 'l': int(limit), 'ver': 'v28'}, sort_keys=True)
+    q_resolved = _resolve_civitai_search_query_and_model_id(query_text=query_text, base_arch=base_arch)
+    q_clean = q_resolved['query']
+    arch_clean = q_resolved['arch_clean']
+    native_base_model = q_resolved['native_base_model']
+    direct_model_id = q_resolved['direct_model_id']
+    cache_key_raw = json.dumps({'m': mod_clean, 't': type_clean, 'a': arch_clean, 'bm': native_base_model, 'id': direct_model_id, 'nsfw': allow_nsfw_catalog, 's': sort_clean, 'p': period_clean, 'd': domains, 'q': q_clean, 'l': int(limit), 'ver': 'v29'}, sort_keys=True)
     q_hash = hashlib.sha256(cache_key_raw.encode('utf-8')).hexdigest()[:20]
-    q_cache_file = get_civitai_cache_dir() / 'queries' / f'query_v28_{q_hash}.json'
+    q_cache_file = get_civitai_cache_dir() / 'queries' / f'query_v29_{q_hash}.json'
     if not force_refresh and q_cache_file.exists():
         try:
             if time.time() - q_cache_file.stat().st_mtime < CACHE_TTL_SECONDS:
@@ -2014,28 +2543,49 @@ def query_civitai_catalog(modality: str='IMAGE', asset_type: str='LORA', base_ar
                     return cached_payload
         except Exception:
             pass
-    api_key = load_civitai_api_key()
     aggregated_items = []
-    for dom in domains:
-        params = {'limit': str(min(25, max(4, int(limit)))), 'types': type_clean, 'sort': sort_clean, 'period': period_clean, 'nsfw': 'true' if dom == 'civitai.red' and lic['licensed'] else 'false'}
-        if q_clean:
-            params['query'] = q_clean
-        url = f'https://{dom}/api/v1/models?{urllib.parse.urlencode(params)}'
-        headers = {'User-Agent': 'EZ-Cinematrix-Studio/2.8', 'Accept': 'application/json'}
-        if api_key:
-            headers['Authorization'] = f'Bearer {api_key}'
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                raw_json = json.loads(resp.read().decode('utf-8', errors='ignore'))
-            for item in raw_json.get('items') or []:
-                if not isinstance(item, dict):
-                    continue
-                parsed_item = _parse_civitai_model_item(item, dom=dom, mod_clean=mod_clean, arch_clean=arch_clean, type_clean=type_clean, force_refresh=force_refresh)
-                if parsed_item:
-                    aggregated_items.append(parsed_item)
-        except Exception:
-            continue
+    seen_model_ids = set()
+    if direct_model_id:
+        direct_res = fetch_civitai_model_details(direct_model_id, domain=domains[0], modality=mod_clean)
+        if isinstance(direct_res, dict) and direct_res.get('status') == 'ok' and isinstance(direct_res.get('item'), dict):
+            d_item = direct_res['item']
+            aggregated_items.append(d_item)
+            if d_item.get('id') is not None:
+                seen_model_ids.add(str(d_item.get('id')))
+    if q_clean or not direct_model_id:
+        for dom in domains:
+            params = {
+                'limit': str(min(25, max(4, int(limit)))),
+                'types': type_clean,
+                'sort': sort_clean,
+                'period': period_clean,
+                'nsfw': 'true' if allow_nsfw_catalog else 'false',
+            }
+            if q_clean:
+                params['query'] = q_clean
+            if native_base_model and not q_clean:
+                params['baseModels'] = native_base_model
+            url = f'https://{dom}/api/v1/models?{urllib.parse.urlencode(params)}'
+            headers = {'User-Agent': 'EZ-Cinematrix-Studio/2.8', 'Accept': 'application/json'}
+            if api_key:
+                headers['Authorization'] = f'Bearer {api_key}'
+            try:
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    raw_json = json.loads(resp.read().decode('utf-8', errors='ignore'))
+                for item in raw_json.get('items') or []:
+                    if not isinstance(item, dict):
+                        continue
+                    item_id_str = str(item.get('id', '') or '')
+                    if item_id_str and item_id_str in seen_model_ids:
+                        continue
+                    parsed_item = _parse_civitai_model_item(item, dom=dom, mod_clean=mod_clean, arch_clean=arch_clean, type_clean=type_clean, force_refresh=force_refresh)
+                    if parsed_item:
+                        if item_id_str:
+                            seen_model_ids.add(item_id_str)
+                        aggregated_items.append(parsed_item)
+            except Exception:
+                continue
     result_payload = {'status': 'ok', 'from_cache': False, 'modality': mod_clean, 'sort': sort_clean, 'period': period_clean, 'domains_queried': domains, 'domain_notice': domain_notice, 'license': lic, 'items': aggregated_items}
     if aggregated_items:
         try:
@@ -2220,6 +2770,9 @@ def _parse_civitai_model_item(item: dict, dom: str = 'civitai.com', mod_clean: s
                 not bool(f.get('primary')),
             )
         )
+        has_any_safetensors = any(str(f.get('name', '')).lower().endswith(('.safetensors', '.sft')) for f in v_files)
+        has_any_gguf = any(str(f.get('name', '')).lower().endswith('.gguf') for f in v_files)
+        only_gguf_available = bool(v_files and (not has_any_safetensors) and has_any_gguf)
         v_primary = v_files[0]
         v_opt = extract_author_and_arch_optimal_settings(
             asset_name=f"{v_primary['name']} {model_name} {v_name}",
@@ -2257,6 +2810,9 @@ def _parse_civitai_model_item(item: dict, dom: str = 'civitai.com', mod_clean: s
             'size_label': v_primary['size_label'],
             'fp': v_primary['fp'],
             'format': v_primary['format'],
+            'has_safetensors': has_any_safetensors,
+            'only_gguf_available': only_gguf_available,
+            'requires_explicit_gguf_opt_in': only_gguf_available or is_gguf_asset_filename(v_primary['name']),
             'trigger_words': v_words,
             'description_text': v_desc,
             'files': v_files,
@@ -2314,6 +2870,9 @@ def _parse_civitai_model_item(item: dict, dom: str = 'civitai.com', mod_clean: s
         'size_label': active_ver['size_label'],
         'fp': active_ver['fp'],
         'format': active_ver['format'],
+        'has_safetensors': bool(active_ver.get('has_safetensors', True)),
+        'only_gguf_available': bool(active_ver.get('only_gguf_available', False)),
+        'requires_explicit_gguf_opt_in': bool(active_ver.get('requires_explicit_gguf_opt_in', is_gguf_asset_filename(active_ver['filename']))),
         'download_url': active_ver['download_url'],
         'trigger_words': active_ver['trigger_words'],
         'trained_words': active_ver['trigger_words'],
@@ -3123,20 +3682,30 @@ _CIVITAI_DL_LOCK = threading.Lock()
 class _CivitaiNoRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Captures 301/302/303/307/308 redirects so we can manually strip Authorization headers before hitting R2/S3."""
 
-    def http_error_301(self, req, fp, code, msg, headers):
+    @staticmethod
+    def _stamp_redirect_stream(fp, code: int, headers):
+        loc = str(headers.get('Location', '') or '') if headers is not None else ''
+        try:
+            setattr(fp, 'redirect_status', int(code))
+            setattr(fp, 'redirect_location', loc)
+        except Exception:
+            pass
         return fp
+
+    def http_error_301(self, req, fp, code, msg, headers):
+        return self._stamp_redirect_stream(fp, code, headers)
 
     def http_error_302(self, req, fp, code, msg, headers):
-        return fp
+        return self._stamp_redirect_stream(fp, code, headers)
 
     def http_error_303(self, req, fp, code, msg, headers):
-        return fp
+        return self._stamp_redirect_stream(fp, code, headers)
 
     def http_error_307(self, req, fp, code, msg, headers):
-        return fp
+        return self._stamp_redirect_stream(fp, code, headers)
 
     def http_error_308(self, req, fp, code, msg, headers):
-        return fp
+        return self._stamp_redirect_stream(fp, code, headers)
 
 
 def _open_civitai_download_stream(initial_url: str, api_key: str, user_agent: str, timeout: int = 300):
@@ -3372,7 +3941,7 @@ def _invalidate_comfyui_folder_cache() -> None:
         pass
 
 
-def download_civitai_asset_to_comfyui(download_url: str, filename: str, asset_type: str = 'LORA', modality: str = 'IMAGE', sample_url: str = '', model_id: str = '', expected_size_kb: float = 0.0, version_id: str = '', file_id: str = '', async_bg: bool = False) -> dict:
+def download_civitai_asset_to_comfyui(download_url: str, filename: str, asset_type: str = 'LORA', modality: str = 'IMAGE', sample_url: str = '', model_id: str = '', expected_size_kb: float = 0.0, version_id: str = '', file_id: str = '', async_bg: bool = False, allow_explicit_gguf: bool = False) -> dict:
     url_clean = str(download_url or '').strip()
     if not url_clean.startswith('http') or (version_id and file_id and 'type=' not in url_clean):
         (resolved_u, resolved_kb) = _resolve_missing_civitai_download_url(model_id=model_id, filename=filename, version_id=version_id, file_id=file_id)
@@ -3385,6 +3954,13 @@ def download_civitai_asset_to_comfyui(download_url: str, filename: str, asset_ty
     safe_fname = ''.join((c for c in os.path.basename(str(filename or 'civitai_asset.safetensors')) if c.isalnum() or c in ('_', '-', '.')))
     if not safe_fname.lower().endswith(('.safetensors', '.ckpt', '.pt', '.bin', '.gguf')):
         safe_fname += '.safetensors'
+    if is_gguf_asset_filename(safe_fname) and (not allow_explicit_gguf):
+        return {
+            'status': 'gguf_confirmation_required',
+            'requires_explicit_gguf_opt_in': True,
+            'filename': safe_fname,
+            'message': f'Safetensors prioriteras alltid före GGUF. "{safe_fname}" är en GGUF-fil — gör ett aktivt val för att bekräfta GGUF-nedladdning.',
+        }
     is_lora = str(asset_type or 'LORA').upper() == 'LORA'
     detected_role = 'LORA' if is_lora else _classify_asset_true_role(safe_fname, '', asset_type)
     if detected_role in ('VLM', 'MMPROJ'):
@@ -3556,12 +4132,62 @@ def download_civitai_asset_to_comfyui(download_url: str, filename: str, asset_ty
 
 CURATED_HF_PRESETS = [
     {
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'title': 'SeedVR2 3B FP8 + 3D-VAE ★ [16 GB RTX 5070 Ti OPTIMAL Safetensors]',
+        'category': 'SEEDVR2',
+        'target_folder': 'SEEDVR2',
+        'recommended_file': 'seedvr2_ema_3b_fp8_e4m3fn.safetensors',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
+        'size_gb': 3.9,
+        'note': '1-stegs temporal videouppskalare (Safetensors FP8 + FP16 3D-VAE) för EZ [08] Cinema Vault. Laddar automatiskt ner ema_vae_fp16.safetensors till models/SEEDVR2/.',
+    },
+    {
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'title': 'SeedVR2 7B FP8 + 3D-VAE [24 GB+ VRAM / 16 GB med BlockSwap=20]',
+        'category': 'SEEDVR2',
+        'target_folder': 'SEEDVR2',
+        'recommended_file': 'seedvr2_ema_7b_fp8_e4m3fn.safetensors',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
+        'size_gb': 7.6,
+        'note': '7B FP8 Safetensors + FP16 3D-VAE för 24–32 GB GPU (eller 16 GB med automatisk BlockSwap i EZ [08]).',
+    },
+    {
+        'repo_id': 'numz/SeedVR2_comfyUI',
+        'title': 'SeedVR2 7B Full FP16 + 3D-VAE [48 GB+ Workstation Tier 3/4]',
+        'category': 'SEEDVR2',
+        'target_folder': 'SEEDVR2',
+        'recommended_file': 'seedvr2_ema_7b_fp16.safetensors',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
+        'size_gb': 14.7,
+        'note': 'Okomprimerad 7B FP16 Safetensors + FP16 3D-VAE för 48–80 GB+ VRAM.',
+    },
+    {
+        'repo_id': 'marduk191/rife',
+        'title': 'RIFE v4.9 Optical-Flow Checkpoint (rife49.pth) ★ [EZ [08] 2x/3x/4x]',
+        'category': 'RIFE',
+        'target_folder': 'rife',
+        'recommended_file': 'rife49.pth',
+        'companion_file': '',
+        'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
+        'size_gb': 0.09,
+        'note': 'Äkta RIFE v4.9 IFNet rörelsekompensering för 24 -> 48 fps i EZ [08] Cinema Vault.',
+    },
+    {
         'repo_id': 'huihui-ai/Huihui-Qwen3-VL-4B-Instruct-abliterated',
         'title': 'Huihui Qwen3-VL 4B Instruct Abliterated (Native Safetensors Repo)',
         'category': 'VLM_REPO',
         'target_folder': 'LLM/Qwen-VL',
         'recommended_file': '__FULL_HF_REPO__',
+        'companion_file': '',
         'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
         'size_gb': 8.4,
         'note': 'Fastest native BF16/SDPA Safetensors Vision-Language Compiler for 16 GB GPUs (zero GGUF dequantization overhead).',
     },
@@ -3571,29 +4197,48 @@ CURATED_HF_PRESETS = [
         'category': 'VLM_REPO',
         'target_folder': 'LLM/Qwen-VL',
         'recommended_file': '__FULL_HF_REPO__',
+        'companion_file': '',
         'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': False,
         'size_gb': 16.5,
         'note': 'Full 8B Safetensors Vision-Language Repo (auto-caches persistent Q8 Safetensors + SDPA on 16 GB VRAM).',
     },
     {
+        'repo_id': 'cmeka/SeedVR2-GGUF',
+        'title': '⚠️ SeedVR2 GGUF [Endast Aktivt GGUF-Val — Safetensors 3B FP8 rekommenderas]',
+        'category': 'SEEDVR2_GGUF',
+        'target_folder': 'SEEDVR2',
+        'recommended_file': 'seedvr2_ema_3b-Q8_0.gguf',
+        'companion_repo': 'numz/SeedVR2_comfyUI',
+        'companion_file': 'ema_vae_fp16.safetensors',
+        'mmproj_file': '',
+        'requires_explicit_gguf_opt_in': True,
+        'size_gb': 3.7,
+        'note': 'Kräver aktivt GGUF-val. Safetensors (seedvr2_ema_3b_fp8_e4m3fn.safetensors) prioriteras alltid i första hand.',
+    },
+    {
         'repo_id': 'mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF',
-        'title': 'Huihui Qwen3-VL 8B Instruct Abliterated (Q8_0 GGUF Legacy Fallback)',
+        'title': '⚠️ Huihui Qwen3-VL 8B Instruct (Q8_0 GGUF — Kräver Aktivt GGUF-Val)',
         'category': 'VLM_GGUF',
         'target_folder': 'LLM/Qwen-VL',
         'recommended_file': 'Huihui-Qwen3-VL-8B-Instruct-abliterated.Q8_0.gguf',
+        'companion_file': '',
         'mmproj_file': 'Huihui-Qwen3-VL-8B-Instruct-abliterated.mmproj-f16.gguf',
+        'requires_explicit_gguf_opt_in': True,
         'size_gb': 8.7,
-        'note': 'Legacy GGUF Q8_0 fallback with mmproj vision projector.',
+        'note': 'Legacy GGUF Q8_0 fallback med mmproj (kräver aktivt GGUF-val).',
     },
     {
         'repo_id': 'Mungert/Qwen3-VL-8B-Instruct-Unredacted-MAX-GGUF',
-        'title': 'Qwen3-VL 8B Instruct Unredacted MAX (Q8_0 GGUF Legacy Fallback)',
+        'title': '⚠️ Qwen3-VL 8B Unredacted MAX (Q8_0 GGUF — Kräver Aktivt GGUF-Val)',
         'category': 'VLM_GGUF',
         'target_folder': 'LLM/GGUF',
         'recommended_file': 'Qwen3-VL-8B-Instruct-Unredacted-MAX-q8_0.gguf',
+        'companion_file': '',
         'mmproj_file': 'mmproj-model-f16.gguf',
+        'requires_explicit_gguf_opt_in': True,
         'size_gb': 8.7,
-        'note': 'Uncensored Q8_0 GGUF fallback for [02] Timeline Compiler.',
+        'note': 'Uncensored Q8_0 GGUF fallback för [02] Timeline Compiler (kräver aktivt GGUF-val).',
     },
 ]
 
@@ -3624,11 +4269,17 @@ def save_hf_api_token(hf_token: str) -> dict:
     return {'status': 'ok', 'has_hf_token': bool(data['hf_token'])}
 
 def _resolve_hf_target_base_dir(target_folder: str) -> Path:
+    _ensure_seedvr2_and_rife_folder_paths()
     tf = str(target_folder or 'LLM/Qwen-VL').replace('\\', '/').strip('/')
     top_key = tf.split('/')[0] if '/' in tf else tf
     sub_rel = tf.split('/', 1)[1] if '/' in tf else ''
+    if top_key.lower() == 'seedvr2':
+        top_key = 'SEEDVR2'
     folder_map = {
         'LLM': 'LLM',
+        'SEEDVR2': 'SEEDVR2',
+        'rife': 'rife',
+        'upscale_models': 'upscale_models',
         'text_encoders': 'text_encoders',
         'clip': 'clip',
         'diffusion_models': 'diffusion_models',
@@ -3637,9 +4288,9 @@ def _resolve_hf_target_base_dir(target_folder: str) -> Path:
         'vae': 'vae',
         'checkpoints': 'checkpoints',
     }
-    fk = folder_map.get(top_key, 'LLM')
+    fk = folder_map.get(top_key, '')
     base_dir = None
-    if fk in folder_paths.folder_names_and_paths:
+    if fk and fk in folder_paths.folder_names_and_paths:
         paths = folder_paths.get_folder_paths(fk)
         if paths:
             base_dir = Path(paths[0])
@@ -3698,6 +4349,8 @@ def inspect_huggingface_repo_files(repo_id: str) -> dict:
                         'is_q8': is_q8,
                     })
         files_out.sort(key=lambda x: (not x['path'].lower().endswith('.safetensors'), not x['is_q8'], x['is_gguf'], x['path']))
+        has_any_sft = any(x['path'].lower().endswith('.safetensors') for x in files_out)
+        has_any_gguf = any(bool(x.get('is_gguf')) for x in files_out)
         if has_config:
             files_out.insert(0, {
                 'path': '__FULL_HF_REPO__',
@@ -3714,12 +4367,15 @@ def inspect_huggingface_repo_files(repo_id: str) -> dict:
             'files': files_out,
             'mmproj_files': mmproj_files,
             'has_config': has_config,
+            'has_safetensors': has_any_sft or has_config,
+            'only_gguf_available': bool(has_any_gguf and (not has_any_sft) and (not has_config)),
         }
     except Exception as exc:
         return {'status': 'error', 'repo_id': clean_repo, 'message': str(exc), 'files': []}
 
 def query_huggingface_catalog(query_text: str='', category_filter: str='ALL', limit: int=16) -> dict:
     q = str(query_text or '').strip()
+    cat_up = str(category_filter or 'ALL').upper()
     if q.startswith('https://huggingface.co/'):
         q = q.replace('https://huggingface.co/', '').strip('/')
         if '/blob/' in q:
@@ -3732,7 +4388,16 @@ def query_huggingface_catalog(query_text: str='', category_filter: str='ALL', li
         headers['Authorization'] = f'Bearer {hf_tok}'
     items = []
     if not q:
-        q_search = 'Qwen3-VL GGUF' if category_filter == 'VLM_GGUF' else ('Qwen3-VL' if category_filter.startswith('VLM') else 'Qwen3-VL abliterated')
+        if cat_up in ('SEEDVR2', 'SEEDVR2_GGUF'):
+            q_search = 'SeedVR2'
+        elif cat_up == 'RIFE':
+            q_search = 'rife49'
+        elif cat_up == 'VLM_GGUF':
+            q_search = 'Qwen3-VL GGUF'
+        elif cat_up.startswith('VLM'):
+            q_search = 'Qwen3-VL'
+        else:
+            q_search = 'SeedVR2'
     else:
         q_search = q
     try:
@@ -3751,12 +4416,20 @@ def query_huggingface_catalog(query_text: str='', category_filter: str='ALL', li
                 tags = [str(t).lower() for t in (entry.get('tags') or [])]
                 low_id = rid.lower()
                 is_gguf_repo = ('gguf' in low_id) or ('gguf' in tags)
+                is_seedvr2 = 'seedvr2' in low_id or 'seedvr' in low_id
+                is_rife = 'rife' in low_id
                 is_vlm = any((k in low_id for k in ('vl', 'qwen', 'llava', 'vision', 'minicpm'))) or ('image-text-to-text' in tags)
-                if category_filter == 'VLM_GGUF' and not is_gguf_repo:
+                if cat_up == 'SEEDVR2' and (not is_seedvr2 or is_gguf_repo):
                     continue
-                if category_filter == 'VLM_REPO' and is_gguf_repo:
+                if cat_up == 'SEEDVR2_GGUF' and not (is_seedvr2 and is_gguf_repo):
                     continue
-                rec_target = 'LLM/GGUF' if is_gguf_repo else ('LLM/Qwen-VL' if is_vlm else 'diffusion_models')
+                if cat_up == 'RIFE' and not is_rife:
+                    continue
+                if cat_up == 'VLM_GGUF' and not is_gguf_repo:
+                    continue
+                if cat_up == 'VLM_REPO' and is_gguf_repo:
+                    continue
+                rec_target = 'SEEDVR2' if is_seedvr2 else ('rife' if is_rife else ('LLM/GGUF' if is_gguf_repo else ('LLM/Qwen-VL' if is_vlm else 'diffusion_models')))
                 items.append({
                     'repo_id': rid,
                     'name': rid.split('/')[-1],
@@ -3764,10 +4437,14 @@ def query_huggingface_catalog(query_text: str='', category_filter: str='ALL', li
                     'downloads': int(entry.get('downloads') or 0),
                     'likes': int(entry.get('likes') or 0),
                     'is_gguf': is_gguf_repo,
+                    'requires_explicit_gguf_opt_in': is_gguf_repo,
+                    'is_seedvr2': is_seedvr2,
+                    'is_rife': is_rife,
                     'is_vlm': is_vlm,
                     'recommended_target': rec_target,
-                    'pipeline_tag': str(entry.get('pipeline_tag') or ('GGUF' if is_gguf_repo else 'Transformers')),
+                    'pipeline_tag': str(entry.get('pipeline_tag') or ('GGUF' if is_gguf_repo else ('SeedVR2' if is_seedvr2 else 'Transformers'))),
                 })
+        items.sort(key=lambda x: (bool(x.get('is_gguf')), -int(x.get('downloads', 0))))
     except Exception as exc:
         return {'status': 'ok', 'items': items, 'curated': CURATED_HF_PRESETS, 'notice': f'HuggingFace API notice: {exc}'}
     return {'status': 'ok', 'items': items[:limit], 'curated': CURATED_HF_PRESETS}
@@ -3830,7 +4507,8 @@ def _stream_url_to_file_with_telemetry(url: str, dest_file: Path, dl_id: str, he
             pass
         raise
 
-def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target_folder: str='LLM/Qwen-VL', include_mmproj: bool=True) -> dict:
+def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target_folder: str='LLM/Qwen-VL', include_mmproj: bool=True, allow_explicit_gguf: bool=False) -> dict:
+    _ensure_seedvr2_and_rife_folder_paths()
     clean_repo = str(repo_id or '').strip().replace('https://huggingface.co/', '').strip('/')
     file_rel = str(filename or '').strip()
     if '/blob/main/' in clean_repo and not file_rel:
@@ -3839,12 +4517,32 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
         (clean_repo, file_rel) = clean_repo.split('/resolve/main/', 1)
     if not clean_repo or '/' not in clean_repo:
         return {'status': 'error', 'message': 'Ogiltigt HuggingFace repo_id (ange t.ex. org/model).'}
+    if file_rel and file_rel != '__FULL_HF_REPO__' and is_gguf_asset_filename(file_rel) and ('mmproj' not in file_rel.lower()) and (not allow_explicit_gguf):
+        return {
+            'status': 'gguf_confirmation_required',
+            'requires_explicit_gguf_opt_in': True,
+            'repo_id': clean_repo,
+            'filename': os.path.basename(file_rel),
+            'target_folder': target_folder,
+            'message': f'Safetensors prioriteras alltid före GGUF. "{os.path.basename(file_rel)}" är en GGUF-fil — bekräfta aktivt val av GGUF för att ladda ner.',
+        }
     base_dir = _resolve_hf_target_base_dir(target_folder)
+    is_seedvr2_target = str(target_folder or '').strip().upper().startswith('SEEDVR2') or ('seedvr2' in clean_repo.lower())
+    is_rife_target = str(target_folder or '').strip().lower() == 'rife' or file_rel.lower().endswith(('rife49.pth', 'rife47.pth'))
     headers = {'User-Agent': 'EZCinematrixStudio/2.0'}
     hf_tok = load_hf_api_token()
     if hf_tok:
         headers['Authorization'] = f'Bearer {hf_tok}'
-    inspected = inspect_huggingface_repo_files(clean_repo)
+    inspected = inspect_huggingface_repo_files(clean_repo) if (not is_seedvr2_target and not is_rife_target) else {'files': [], 'mmproj_files': []}
+    if (not file_rel or file_rel == '__FULL_HF_REPO__') and bool(inspected.get('only_gguf_available', False)) and (not allow_explicit_gguf):
+        return {
+            'status': 'gguf_confirmation_required',
+            'requires_explicit_gguf_opt_in': True,
+            'repo_id': clean_repo,
+            'filename': clean_repo.split('/')[-1],
+            'target_folder': target_folder,
+            'message': f'Repot "{clean_repo}" innehåller endast GGUF-filer och inga Safetensors — gör ett aktivt GGUF-val för att fortsätta.',
+        }
     repo_short = clean_repo.split('/')[-1]
     is_full_repo = (not file_rel) or (file_rel == '__FULL_HF_REPO__')
     dl_id = f'hf_{int(time.time() * 1000)}_{hashlib.md5((clean_repo + ":" + file_rel).encode("utf-8")).hexdigest()[:6]}'
@@ -3855,8 +4553,8 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
             'id': dl_id,
             'dl_id': dl_id,
             'filename': display_name,
-            'asset_type': 'VLM' if target_folder.startswith('LLM') else 'Checkpoint',
-            'modality': 'VLM' if target_folder.startswith('LLM') else 'IMAGE',
+            'asset_type': 'SEEDVR2' if is_seedvr2_target else ('RIFE' if is_rife_target else ('VLM' if target_folder.startswith('LLM') else 'Checkpoint')),
+            'modality': 'VIDEO' if (is_seedvr2_target or is_rife_target) else ('VLM' if target_folder.startswith('LLM') else 'IMAGE'),
             'repo_dest_dir': str(base_dir / repo_short) if is_full_repo else '',
             'status': 'downloading',
             'downloaded_bytes': 0,
@@ -3871,6 +4569,7 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
         }
     try:
         written_total = 0
+        companion_downloaded = ''
         if is_full_repo:
             repo_dest_dir = base_dir / repo_short
             repo_dest_dir.mkdir(parents=True, exist_ok=True)
@@ -3886,6 +4585,8 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
                 rpath = str(entry.get('path', '') or '')
                 if rpath.startswith('.') or rpath.lower().endswith(('.md', '.gitattributes', '.png', '.jpg', '.gif', '.mp4')):
                     continue
+                if rpath.lower().endswith('.gguf') and (not allow_explicit_gguf):
+                    continue
                 sz = int(entry.get('size') or (entry.get('lfs') or {}).get('size') or 0)
                 dl_entries.append((rpath, sz))
                 grand_total += sz
@@ -3898,20 +4599,46 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
                 written_total += _stream_url_to_file_with_telemetry(f_url, dest_f, dl_id, headers, base_offset=written_total, grand_total=grand_total)
             vlm_rel_val = f'{target_folder.split("/", 1)[1]}\\{repo_short}' if '/' in target_folder else repo_short
         else:
-            f_url = f'https://huggingface.co/{clean_repo}/resolve/main/{urllib.parse.quote(file_rel)}'
             dest_f = base_dir / os.path.basename(file_rel)
-            mmproj_to_dl = ''
-            if include_mmproj and file_rel.lower().endswith('.gguf') and 'mmproj' not in file_rel.lower():
-                mm_list = inspected.get('mmproj_files') or []
-                if mm_list:
-                    mmproj_to_dl = str(mm_list[0].get('path', '') or '')
-            written_total += _stream_url_to_file_with_telemetry(f_url, dest_f, dl_id, headers, base_offset=0, grand_total=0)
-            if mmproj_to_dl:
-                mm_url = f'https://huggingface.co/{clean_repo}/resolve/main/{urllib.parse.quote(mmproj_to_dl)}'
-                mm_dest = base_dir / os.path.basename(mmproj_to_dl)
-                if not mm_dest.exists():
-                    written_total += _stream_url_to_file_with_telemetry(mm_url, mm_dest, dl_id, headers, base_offset=written_total, grand_total=0)
+            if is_rife_target and os.path.basename(file_rel).lower() in HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG:
+                rife_spec = HARDWARE_OPTIMAL_AUTODOWNLOAD_CATALOG[os.path.basename(file_rel).lower()]
+                primary_hf_url = f'https://huggingface.co/{clean_repo}/resolve/main/{urllib.parse.quote(file_rel)}'
+                mirror_urls = [primary_hf_url] + [u for u in (rife_spec.get('urls') or []) if u != primary_hf_url]
+                dl_rife_p = _download_direct_mirror_asset(mirror_urls, dest_f.name, 'rife')
+                written_total += dest_f.stat().st_size if (dl_rife_p and dest_f.exists()) else 0
+            else:
+                f_url = f'https://huggingface.co/{clean_repo}/resolve/main/{urllib.parse.quote(file_rel)}'
+                mmproj_to_dl = ''
+                if include_mmproj and file_rel.lower().endswith('.gguf') and 'mmproj' not in file_rel.lower():
+                    if not inspected.get('mmproj_files'):
+                        inspected = inspect_huggingface_repo_files(clean_repo)
+                    mm_list = inspected.get('mmproj_files') or []
+                    if mm_list:
+                        mmproj_to_dl = str(mm_list[0].get('path', '') or '')
+                written_total += _stream_url_to_file_with_telemetry(f_url, dest_f, dl_id, headers, base_offset=0, grand_total=0)
+                if dest_f.suffix.lower() in ('.safetensors', '.sft'):
+                    (ok_s, msg_s) = _verify_downloaded_safetensors_valid(dest_f)
+                    if not ok_s:
+                        dest_f.unlink(missing_ok=True)
+                        raise RuntimeError(msg_s)
+                if mmproj_to_dl:
+                    mm_url = f'https://huggingface.co/{clean_repo}/resolve/main/{urllib.parse.quote(mmproj_to_dl)}'
+                    mm_dest = base_dir / os.path.basename(mmproj_to_dl)
+                    if not mm_dest.exists():
+                        written_total += _stream_url_to_file_with_telemetry(mm_url, mm_dest, dl_id, headers, base_offset=written_total, grand_total=0)
+            if is_seedvr2_target and os.path.basename(file_rel).lower() not in ('ema_vae_fp16.safetensors', 'seedvr2_ema_vae_fp16.safetensors'):
+                vae_dest = base_dir / 'ema_vae_fp16.safetensors'
+                alt_vae = base_dir / 'seedvr2_ema_vae_fp16.safetensors'
+                if (not vae_dest.exists()) and (not alt_vae.exists()):
+                    vae_url = 'https://huggingface.co/numz/SeedVR2_comfyUI/resolve/main/ema_vae_fp16.safetensors'
+                    written_total += _stream_url_to_file_with_telemetry(vae_url, vae_dest, dl_id, headers, base_offset=written_total, grand_total=0)
+                    (ok_v, msg_v) = _verify_downloaded_safetensors_valid(vae_dest)
+                    if not ok_v:
+                        vae_dest.unlink(missing_ok=True)
+                        raise RuntimeError(f'SeedVR2 3D-VAE valideringsfel: {msg_v}')
+                    companion_downloaded = 'ema_vae_fp16.safetensors'
             vlm_rel_val = f'{target_folder.split("/", 1)[1]}\\{dest_f.name}' if '/' in target_folder else dest_f.name
+        _invalidate_comfyui_folder_cache()
         with _CIVITAI_DL_LOCK:
             if dl_id in _ACTIVE_CIVITAI_DOWNLOADS:
                 _ACTIVE_CIVITAI_DOWNLOADS[dl_id].update({
@@ -3929,6 +4656,9 @@ def download_huggingface_asset_to_comfyui(repo_id: str, filename: str='', target
             'repo_id': clean_repo,
             'filename': display_name,
             'vlm_dropdown_value': vlm_rel_val,
+            'vault_upscale_dropdown_value': f'SEEDVR2/{os.path.basename(file_rel)}' if (is_seedvr2_target and not is_full_repo) else '',
+            'vault_rife_dropdown_value': os.path.basename(file_rel) if (is_rife_target and not is_full_repo) else '',
+            'companion_downloaded': companion_downloaded,
             'target_folder': target_folder,
             'size_mb': round(written_total / (1024.0 * 1024.0), 2),
         }
@@ -4151,6 +4881,7 @@ def register_civitai_promptserver_routes():
                     filename=str(body.get('filename', '') or ''),
                     target_folder=str(body.get('target_folder', 'LLM/Qwen-VL') or 'LLM/Qwen-VL'),
                     include_mmproj=bool(body.get('include_mmproj', True)),
+                    allow_explicit_gguf=bool(body.get('allow_explicit_gguf', False)),
                 ),
             )
             return web.json_response(res)
@@ -4206,6 +4937,7 @@ def register_civitai_promptserver_routes():
                     version_id=str(body.get('version_id', '') or ''),
                     file_id=str(body.get('file_id', '') or ''),
                     async_bg=bool(body.get('async_bg', False)),
+                    allow_explicit_gguf=bool(body.get('allow_explicit_gguf', False)),
                 ),
             )
             return web.json_response(res)

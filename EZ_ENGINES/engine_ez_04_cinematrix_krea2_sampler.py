@@ -12,7 +12,85 @@ import latent_preview
 import nodes
 UPSCALE_METHODS = ['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']
 DATE_FOLDER_FORMAT_PRESETS = ['YYYY-MM-DD', 'None', 'YYYYMMDD', 'YYYY-MM', 'YYYY/MM/DD', 'YYYY_MM_DD', 'YYYY-MM-DD_HH-MM']
+METADATA_SAVE_MODE_PRESETS = [
+    'Save With Metadata (With_Metadata/)',
+    'Save Without Metadata (Without_Metadata/)',
+    'Save Both (With_Metadata/ + Without_Metadata/)',
+]
+METADATA_STORAGE_PRESETS = [
+    'Embedded in File (Image/Video)',
+    'Text File Only (.txt)',
+    'Embedded + Text File (.txt)',
+    'Embedded + JSON & Text (.json + .txt)',
+]
 _KEYPOINT_RCNN_CACHE = {'detector': None}
+
+
+def _resolve_metadata_export_policy(save_metadata, metadata_storage: str = 'Embedded + JSON & Text (.json + .txt)') -> dict:
+    if isinstance(save_metadata, bool):
+        save_with = bool(save_metadata)
+        save_without = not save_with
+    else:
+        raw_m = str(save_metadata or '').strip().lower()
+        if raw_m in ('false', '0', 'off', 'no', 'none') or ('without' in raw_m and 'both' not in raw_m):
+            save_with = False
+            save_without = True
+        elif 'both' in raw_m or ('with_metadata' in raw_m and 'without_metadata' in raw_m):
+            save_with = True
+            save_without = True
+        else:
+            save_with = True
+            save_without = False
+    st_low = str(metadata_storage or 'Embedded + JSON & Text (.json + .txt)').strip().lower()
+    text_only = ('text file only' in st_low) or (st_low in ('txt', 'text', '.txt', 'sidecar_only'))
+    embed_in_file = bool(save_with and (not text_only))
+    write_txt_sidecar = bool(save_with and (text_only or ('text' in st_low) or ('.txt' in st_low)))
+    write_json_sidecar = bool(save_with and ('json' in st_low) and (not text_only))
+    return {
+        'save_with_meta': save_with,
+        'save_without_meta': save_without,
+        'embed_in_file': embed_in_file,
+        'write_txt_sidecar': write_txt_sidecar,
+        'write_json_sidecar': write_json_sidecar,
+        'with_meta_dirname': 'With_Metadata',
+        'without_meta_dirname': 'Without_Metadata',
+    }
+
+
+def _format_metadata_as_text(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        return ''
+    lines = ['=== EZ CINEMATRIX STUDIO — METADATA ===']
+    skip_keys = {'krea2_saved_metadata', 'krea2_image_prompt', 'h3_video_timeline_prompt', 'adaptive_negative_prompt'}
+    for k, v in payload.items():
+        if k in skip_keys or v is None or v == '' or v == [] or v == {}:
+            continue
+        if isinstance(v, list):
+            fmt_items = []
+            for item in v:
+                if isinstance(item, dict):
+                    parts = [f'{ik}={iv}' for ik, iv in item.items() if iv not in (None, '')]
+                    fmt_items.append(', '.join(parts))
+                else:
+                    fmt_items.append(str(item))
+            if fmt_items:
+                lines.append(f'{k}: ' + ' | '.join(fmt_items))
+        elif isinstance(v, dict):
+            parts = [f'{dk}={dv}' for dk, dv in v.items() if dv not in (None, '')]
+            if parts:
+                lines.append(f'{k}: ' + ', '.join(parts))
+        else:
+            lines.append(f'{k}: {v}')
+    pos_img = str(payload.get('krea2_image_prompt') or '').strip()
+    pos_vid = str(payload.get('h3_video_timeline_prompt') or '').strip()
+    neg_p = str(payload.get('adaptive_negative_prompt') or '').strip()
+    if pos_img:
+        lines.extend(['', '--- IMAGE PROMPT ---', pos_img])
+    if pos_vid:
+        lines.extend(['', '--- VIDEO TIMELINE PROMPT ---', pos_vid])
+    if neg_p:
+        lines.extend(['', '--- NEGATIVE PROMPT ---', neg_p])
+    return '\n'.join(lines) + '\n'
 
 
 def _resolve_date_subfolder_path(base_out_dir, date_folder_format: str = 'YYYY-MM-DD', now_dt=None):
@@ -94,6 +172,49 @@ def _zero_out_conditioning(conditioning):
         out.append([torch.zeros_like(t[0]), d])
     return out
 
+
+def attach_native_reference_latents_to_conditioning(
+    positive,
+    negative,
+    ref_latents: list,
+    img_arch: str = 'moss_image',
+    ref_latents_method: str = 'index_timestep_zero_text_start',
+) -> tuple:
+    """
+    Attaches native 4D reference latents to positive/negative conditioning for
+    MOSS-Image (`reference_latents` + `reference_latents_method`) and
+    MiniMax-H3 Image (`reference_latents`, including MiniMaxH3Mod RefMods).
+    """
+    clean_refs = []
+    for rl in (ref_latents or []):
+        if isinstance(rl, torch.Tensor) and rl.numel() > 0:
+            t_ref = rl.detach().cpu()
+            if t_ref.ndim == 5 and int(t_ref.shape[2]) == 1:
+                t_ref = t_ref[:, :, 0, :, :]
+            clean_refs.append(t_ref)
+    if not clean_refs:
+        return (positive, negative)
+    arch_low = str(img_arch or 'moss_image').strip().lower()
+    use_method = str(ref_latents_method or 'index_timestep_zero_text_start').strip()
+
+    def _inject(cond_list):
+        if not isinstance(cond_list, (list, tuple)):
+            return cond_list
+        out_c = []
+        for entry in cond_list:
+            if not (isinstance(entry, (list, tuple)) and len(entry) >= 2):
+                out_c.append(entry)
+                continue
+            d = dict(entry[1]) if isinstance(entry[1], dict) else {}
+            prev_refs = list(d.get('reference_latents') or [])
+            d['reference_latents'] = prev_refs + list(clean_refs)
+            if arch_low == 'moss_image' and use_method:
+                d['reference_latents_method'] = use_method
+            out_c.append([entry[0], d])
+        return out_c
+
+    return (_inject(positive), _inject(negative))
+
 def _maybe_upscale_latent(model, latent, final_width, final_height, upscale_method):
     if int(final_width) <= 0 or int(final_height) <= 0:
         return (latent, False)
@@ -105,17 +226,26 @@ def _maybe_upscale_latent(model, latent, final_width, final_height, upscale_meth
     if samples.shape[-1] == target_lw and samples.shape[-2] == target_lh:
         return (latent, False)
     out = latent.copy()
-    out['samples'] = comfy.utils.common_upscale(samples, target_lw, target_lh, upscale_method, 'disabled')
+    if samples.ndim == 5 and int(samples.shape[2]) == 1:
+        up_4d = comfy.utils.common_upscale(samples[:, :, 0, :, :], target_lw, target_lh, upscale_method, 'disabled')
+        out['samples'] = up_4d.unsqueeze(2)
+    else:
+        out['samples'] = comfy.utils.common_upscale(samples, target_lw, target_lh, upscale_method, 'disabled')
     return (out, True)
 
 def _create_empty_krea2_latent(model, base_width, base_height):
     latent_format = model.get_model_object('latent_format')
     downscale = int(getattr(latent_format, 'spacial_downscale_ratio', 8) or 8)
     latent_ch = int(getattr(latent_format, 'latent_channels', 16) or 16)
+    latent_dims = int(getattr(latent_format, 'latent_dimensions', 2) or 2)
+    is_anima_lat = str(getattr(model, '_ez_image_arch', '') or '').strip().lower() == 'anima'
     lw = max(1, int(base_width) // downscale)
     lh = max(1, int(base_height) // downscale)
     device = comfy.model_management.intermediate_device()
-    samples = torch.zeros((1, latent_ch, lh, lw), dtype=torch.float32, device=device)
+    if latent_dims == 3 or is_anima_lat:
+        samples = torch.zeros((1, latent_ch, 1, lh, lw), dtype=torch.float32, device=device)
+    else:
+        samples = torch.zeros((1, latent_ch, lh, lw), dtype=torch.float32, device=device)
     return {'samples': samples}
 
 class _ControlNet4DVAEProxy:
@@ -132,7 +262,7 @@ class _ControlNet4DVAEProxy:
         return getattr(self._base_vae, name)
 
 
-def _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, image_vae, src_bhwc: torch.Tensor, omni_b: dict=None, tier_profile: dict=None, co_star_t2i_mask: torch.Tensor=None, style_low: str='realism'):
+def _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, image_vae, src_bhwc: torch.Tensor, omni_b: dict=None, tier_profile: dict=None, co_star_t2i_mask: torch.Tensor=None, style_low: str='realism', wardrobe_edit_active: bool=False):
     if positive is None or negative is None or not isinstance(src_bhwc, torch.Tensor) or src_bhwc.ndim != 4:
         return (positive, negative, None)
     try:
@@ -202,16 +332,19 @@ def _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, im
             pm_r = F.interpolate(p_map.float(), size=(ih, iw), mode='bilinear', align_corners=False) if (isinstance(p_map, torch.Tensor) and p_map.ndim == 4) else cm_r
             if is_2d_cn:
                 (w_c, w_d, w_p) = (0.12, 0.32 * s4_dt_str, 0.56)
-            elif 'openpose' in s1_mode:
+            elif 'openpose' in s1_mode or 'keypoint' in s1_mode:
                 (w_c, w_d, w_p) = (0.35, 0.20 * s4_dt_str, 0.55)
             elif 'inpaint' in s1_mode:
                 (w_c, w_d, w_p) = (0.50, 0.30 * s4_dt_str, 0.20)
-            elif 'temporalnet' in s1_mode or 'liveportrait' in s1_mode:
+            elif 'temporal' in s1_mode or 'motion' in s1_mode or 'liveportrait' in s1_mode:
                 (w_c, w_d, w_p) = (0.30, 0.25 * s4_dt_str, 0.50)
-            elif 'layerdiffusion' in s1_mode:
+            elif 'foreground' in s1_mode or 'alpha' in s1_mode or 'matte' in s1_mode or 'layerdiffusion' in s1_mode:
                 (w_c, w_d, w_p) = (0.55, 0.35 * s4_dt_str, 0.15)
             else:
                 (w_c, w_d, w_p) = (0.45, 0.35 * s4_dt_str, 0.30)
+            if wardrobe_edit_active:
+                w_c = w_c * 0.18
+                w_d = w_d * 0.55
             hint_bchw = torch.clamp(cm_r * w_c + dm_r * w_d + pm_r * w_p, 0.0, 1.0)
         else:
             bchw_s = src_bhwc[:1, :, :, :3].detach().cpu().float().permute(0, 3, 1, 2).contiguous()
@@ -219,7 +352,8 @@ def _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, im
             gx = F.pad(lum_s[:, :, :, 1:] - lum_s[:, :, :, :-1], (0, 1, 0, 0))
             gy = F.pad(lum_s[:, :, 1:, :] - lum_s[:, :, :-1, :], (0, 0, 0, 1))
             edge_s = torch.clamp(torch.sqrt(gx * gx + gy * gy + 1e-06) * 6.0, 0.0, 1.0)
-            hint_bchw = torch.clamp(edge_s.expand(1, 3, ih, iw) * (0.42 if is_2d_cn else 0.65) + bchw_s * (0.18 if is_2d_cn else 0.35), 0.0, 1.0)
+            edge_mult = 0.22 if wardrobe_edit_active else (0.42 if is_2d_cn else 0.65)
+            hint_bchw = torch.clamp(edge_s.expand(1, 3, ih, iw) * edge_mult + bchw_s * (0.18 if is_2d_cn else 0.35), 0.0, 1.0)
         if isinstance(co_star_t2i_mask, torch.Tensor):
             cs_px = F.interpolate(co_star_t2i_mask.detach().cpu().float(), size=(ih, iw), mode='bilinear', align_corners=False)
             hint_bchw = hint_bchw * torch.clamp(1.0 - cs_px, 0.0, 1.0)
@@ -235,6 +369,9 @@ def _apply_tier_optimized_native_controlnet(stage1_model, positive, negative, im
             (cn_str, end_pct) = (min(0.74, s1_str_raw * 0.70), 0.52)
         else:
             (cn_str, end_pct) = (min(0.68, s1_str_raw * 0.64), 0.42)
+        if wardrobe_edit_active:
+            cn_str = min(cn_str, 0.44)
+            end_pct = min(end_pct, 0.36)
         cnet_obj = comfy.controlnet.load_controlnet(cn_path)
         if cnet_obj is None:
             return (positive, negative, None)
@@ -273,7 +410,279 @@ def _evict_stage1_controlnet_from_vram(cnet_obj, tier_profile: dict=None):
         return
 
 
-def sample_stage_with_sigmas(model, seed, cfg, sampler_name, scheduler, positive, negative, latent, sigmas, disable_noise, tier_profile=None, purge_after: bool=False):
+def apply_normalized_attention_guidance(
+    z_pos,
+    z_neg,
+    nag_scale: float = 3.5,
+    nag_tau: float = 2.5,
+    nag_alpha: float = 0.25,
+    audio_nag_scale_cap: float = 2.0,
+    protect_anchor_frames: int = 0,
+):
+    """Normalized Attention/Prediction Guidance (NAG, Chen et al. 2025):
+    Extrapolates positive away from negative while clamping L1 norm ratio <= nag_tau
+    and convexly blending by nag_alpha so CFG=1.0 turbo/distilled models honor negative
+    prompts without dark skin spots or latent explosion. Supports 4D/5D tensors and NestedTensor.
+    When protect_anchor_frames > 0 on 5D video tensors, Frame 0..protect_anchor_frames-1
+    stay 100% locked to z_pos and the immediate next token ramps smoothly at 50%."""
+    scale = float(nag_scale or 1.0)
+    tau = max(1.0, float(nag_tau or 2.5))
+    alpha = max(0.0, min(1.0, float(nag_alpha or 0.25)))
+    prot_t = max(0, int(protect_anchor_frames or 0))
+    if scale <= 1.001 or alpha <= 1e-05 or z_pos is None or z_neg is None:
+        return z_pos
+
+    def _nag_single_tensor(tp: torch.Tensor, tn: torch.Tensor, eff_scale: float, prot_frames: int = 0) -> torch.Tensor:
+        if not isinstance(tp, torch.Tensor) or not isinstance(tn, torch.Tensor) or tp.shape != tn.shape:
+            return tp
+        zp = tp.float()
+        zn = tn.to(device=zp.device, dtype=torch.float32)
+        z_tilde = zp + (eff_scale - 1.0) * (zp - zn)
+        norm_dim = 1 if zp.ndim >= 4 else -1
+        norm_pos = zp.abs().mean(dim=norm_dim, keepdim=True).clamp(min=1e-06)
+        norm_tilde = z_tilde.abs().mean(dim=norm_dim, keepdim=True).clamp(min=1e-06)
+        ratio = norm_tilde / norm_pos
+        clamp_factor = torch.where(ratio > tau, tau / ratio, torch.ones_like(ratio))
+        z_hat = z_tilde * clamp_factor
+        z_out = torch.lerp(zp, z_hat, alpha)
+        if prot_frames > 0 and zp.ndim == 5 and int(zp.shape[2]) > prot_frames:
+            z_out = z_out.clone()
+            z_out[:, :, :prot_frames, :, :] = zp[:, :, :prot_frames, :, :]
+            if int(zp.shape[2]) > prot_frames + 1:
+                z_out[:, :, prot_frames:prot_frames + 1, :, :] = torch.lerp(
+                    zp[:, :, prot_frames:prot_frames + 1, :, :],
+                    z_out[:, :, prot_frames:prot_frames + 1, :, :],
+                    0.5,
+                )
+        return z_out.to(dtype=tp.dtype)
+
+    if hasattr(z_pos, 'tensors') and hasattr(z_neg, 'tensors'):
+        p_list = list(z_pos.tensors)
+        n_list = list(z_neg.tensors)
+        if len(p_list) == len(n_list) and len(p_list) > 0:
+            out_t = []
+            for idx, (pt, nt) in enumerate(zip(p_list, n_list)):
+                # Video stream (idx 0) gets full NAG with optional Frame-0 anchor shield; audio stream gets gentler cap
+                s_i = scale if idx == 0 else min(scale, float(audio_nag_scale_cap))
+                out_t.append(_nag_single_tensor(pt, nt, s_i, prot_frames=(prot_t if idx == 0 else 0)))
+            try:
+                return type(z_pos)(out_t)
+            except Exception:
+                return z_pos
+    if isinstance(z_pos, torch.Tensor) and isinstance(z_neg, torch.Tensor):
+        return _nag_single_tensor(z_pos, z_neg, scale, prot_frames=prot_t)
+    return z_pos
+
+
+def _snapshot_model_options(model):
+    if model is None:
+        return None
+    m_opts = getattr(model, 'model_options', None)
+    if not isinstance(m_opts, dict):
+        return None
+    snap = {}
+    for k, v in m_opts.items():
+        if isinstance(v, dict):
+            sub = {}
+            for sk, sv in v.items():
+                if isinstance(sv, dict):
+                    sub[sk] = dict(sv)
+                elif isinstance(sv, list):
+                    sub[sk] = list(sv)
+                else:
+                    sub[sk] = sv
+            snap[k] = sub
+        elif isinstance(v, list):
+            snap[k] = list(v)
+        else:
+            snap[k] = v
+    return snap
+
+
+def _restore_model_options(model, saved_opts) -> None:
+    if model is None or not isinstance(saved_opts, dict):
+        return
+    m_opts = getattr(model, 'model_options', None)
+    if isinstance(m_opts, dict):
+        m_opts.clear()
+        m_opts.update(saved_opts)
+    else:
+        try:
+            model.model_options = dict(saved_opts)
+        except Exception:
+            pass
+
+
+def _cleanup_ephemeral_loaded_patcher_04(ephemeral_patcher, long_lived_parent=None) -> int:
+    if ephemeral_patcher is None or ephemeral_patcher is long_lived_parent:
+        return 0
+    cleaned = 0
+    try:
+        loaded_list = getattr(comfy.model_management, 'current_loaded_models', None)
+        if isinstance(loaded_list, list):
+            for idx in range(len(loaded_list) - 1, -1, -1):
+                lm = loaded_list[idx]
+                try:
+                    lm_model = getattr(lm, 'model', None)
+                except Exception:
+                    lm_model = None
+                if lm_model is ephemeral_patcher:
+                    try:
+                        if hasattr(lm, 'model_unload') and callable(lm.model_unload):
+                            lm.model_unload()
+                    except Exception:
+                        pass
+                    try:
+                        loaded_list.pop(idx)
+                    except Exception:
+                        pass
+                    cleaned += 1
+    except Exception:
+        pass
+    return cleaned
+
+
+def attach_nag_model_wrapper(
+    model,
+    negative_cond,
+    enable_nag: bool = False,
+    nag_scale: float = 3.5,
+    nag_tau: float = 2.5,
+    nag_alpha: float = 0.25,
+    nag_sigma_floor: float = 0.08,
+    audio_nag_scale_cap: float = 2.0,
+    nag_sigma_ceil: float = 1.0,
+    protect_anchor_frames: int = 0,
+    mutate_in_place: bool = False,
+):
+    """Attach optional Normalized Attention Guidance (NAG) to any ComfyUI ModelPatcher
+    (Krea 2, Flux, MOSS, Qwen-Image, SDXL, Wan, MiniMax H3 NestedTensor).
+    Works cleanly at CFG=1.0 and chains with any existing model_function_wrapper.
+    For I2VA/FL2VA video, set nag_sigma_ceil=0.80 and protect_anchor_frames=1 so Step 1
+    locks 100% onto the keyframe/handoff framing before NAG refines mid-denoise details."""
+    if (not enable_nag) or float(nag_scale or 1.0) <= 1.001 or float(nag_alpha or 0.0) <= 1e-05:
+        return model
+    if model is None or not isinstance(negative_cond, list) or len(negative_cond) == 0:
+        return model
+    neg_item = negative_cond[0]
+    if not isinstance(neg_item, (list, tuple)) or len(neg_item) < 1 or not isinstance(neg_item[0], torch.Tensor):
+        return model
+    neg_ca_cpu = neg_item[0].detach().cpu()
+    if float(neg_ca_cpu.float().abs().max().item()) <= 1e-05:
+        return model
+    neg_meta = dict(neg_item[1]) if (len(neg_item) > 1 and isinstance(neg_item[1], dict)) else {}
+    neg_pooled_cpu = neg_meta.get('pooled_output')
+    if isinstance(neg_pooled_cpu, torch.Tensor):
+        neg_pooled_cpu = neg_pooled_cpu.detach().cpu()
+    else:
+        neg_pooled_cpu = None
+    neg_attn_mask_cpu = neg_meta.get('attention_mask')
+    if isinstance(neg_attn_mask_cpu, torch.Tensor):
+        neg_attn_mask_cpu = neg_attn_mask_cpu.detach().cpu()
+    else:
+        neg_attn_mask_cpu = None
+    if bool(mutate_in_place):
+        cloned = model
+    else:
+        try:
+            cloned = model.clone()
+        except Exception:
+            return model
+    prev_wrapper = None
+    try:
+        m_opts = getattr(cloned, 'model_options', None)
+        if isinstance(m_opts, dict):
+            prev_wrapper = m_opts.get('model_function_wrapper', None)
+    except Exception:
+        prev_wrapper = None
+
+    def _align_batch(src_t: torch.Tensor, target_b: int, dev, dt) -> torch.Tensor:
+        t_out = src_t.to(device=dev, dtype=dt)
+        if t_out.ndim >= 2 and int(t_out.shape[0]) != int(target_b):
+            if int(t_out.shape[0]) == 1:
+                reps = [int(target_b)] + [1] * (t_out.ndim - 1)
+                t_out = t_out.repeat(*reps)
+            else:
+                t_out = t_out[:int(target_b)]
+        return t_out
+
+    def _ez_nag_wrapper(apply_model_fn, args_dict):
+        if callable(prev_wrapper):
+            pred_pos = prev_wrapper(apply_model_fn, args_dict)
+        else:
+            pred_pos = apply_model_fn(args_dict['input'], args_dict['timestep'], **args_dict['c'])
+        try:
+            inp_x = args_dict['input']
+            t_sig = args_dict['timestep']
+            c_dict = args_dict['c']
+            if not isinstance(c_dict, dict) or 'c_crossattn' not in c_dict or not isinstance(c_dict['c_crossattn'], torch.Tensor):
+                return pred_pos
+            t_first = t_sig.tensors[0] if (hasattr(t_sig, 'tensors') and len(t_sig.tensors) > 0) else t_sig
+            raw_t = float(t_first.flatten()[0].detach().cpu().item()) if isinstance(t_first, torch.Tensor) and t_first.numel() > 0 else 1.0
+            sig_val = (raw_t / 1000.0) if raw_t > 1.5 else raw_t
+            if sig_val < float(nag_sigma_floor):
+                return pred_pos
+            eff_alpha = float(nag_alpha)
+            if float(nag_sigma_ceil) < 0.999:
+                hi_cut = float(nag_sigma_ceil) + 0.05
+                lo_full = max(float(nag_sigma_floor) + 0.05, float(nag_sigma_ceil) - 0.15)
+                if sig_val >= hi_cut:
+                    return pred_pos
+                if sig_val > lo_full and hi_cut > lo_full:
+                    u_hi = max(0.0, min(1.0, (hi_cut - sig_val) / (hi_cut - lo_full)))
+                    eff_alpha = float(nag_alpha) * (0.5 - 0.5 * math.cos(u_hi * math.pi))
+                    if eff_alpha <= 1e-04:
+                        return pred_pos
+            # When standard CFG > 1.0 batches [cond, uncond] together, only guide the cond rows (cond_or_uncond == 0)
+            c_or_u = args_dict.get('cond_or_uncond', None)
+            if isinstance(c_or_u, (list, tuple)) and len(c_or_u) > 0:
+                if all(int(x) != 0 for x in c_or_u):
+                    return pred_pos
+            ref_ca = c_dict['c_crossattn']
+            if neg_ca_cpu.shape[-1] != ref_ca.shape[-1]:
+                return pred_pos
+            neg_ca_dev = _align_batch(neg_ca_cpu, int(ref_ca.shape[0]), ref_ca.device, ref_ca.dtype)
+            c_neg = dict(c_dict)
+            c_neg['c_crossattn'] = neg_ca_dev
+            if 'attention_mask' in c_neg and isinstance(c_neg.get('attention_mask'), torch.Tensor):
+                pos_am = c_neg['attention_mask']
+                if neg_attn_mask_cpu is not None:
+                    c_neg['attention_mask'] = _align_batch(neg_attn_mask_cpu, int(pos_am.shape[0]), pos_am.device, pos_am.dtype)
+                elif int(pos_am.shape[-1]) != int(neg_ca_dev.shape[1]):
+                    c_neg.pop('attention_mask', None)
+            if 'context_mask' in c_neg and isinstance(c_neg.get('context_mask'), torch.Tensor):
+                if int(c_neg['context_mask'].shape[-1]) != int(neg_ca_dev.shape[1]):
+                    c_neg.pop('context_mask', None)
+            if neg_pooled_cpu is not None and isinstance(c_dict.get('y'), torch.Tensor) and neg_pooled_cpu.shape[-1] == c_dict['y'].shape[-1]:
+                c_neg['y'] = _align_batch(neg_pooled_cpu, int(c_dict['y'].shape[0]), c_dict['y'].device, c_dict['y'].dtype)
+            with torch.inference_mode():
+                pred_neg = apply_model_fn(inp_x, t_sig, **c_neg)
+            guided = apply_normalized_attention_guidance(
+                pred_pos,
+                pred_neg,
+                nag_scale=nag_scale,
+                nag_tau=nag_tau,
+                nag_alpha=eff_alpha,
+                audio_nag_scale_cap=audio_nag_scale_cap,
+                protect_anchor_frames=protect_anchor_frames,
+            )
+            # If standard CFG batched both cond (0) and uncond (1) rows, restore uncond rows untouched
+            if isinstance(c_or_u, (list, tuple)) and len(c_or_u) >= 2 and any(int(x) != 0 for x in c_or_u) and isinstance(guided, torch.Tensor) and isinstance(pred_pos, torch.Tensor) and int(guided.shape[0]) == len(c_or_u):
+                out_mix = guided.clone()
+                for row_i, flag_i in enumerate(c_or_u):
+                    if int(flag_i) != 0:
+                        out_mix[row_i] = pred_pos[row_i]
+                return out_mix
+            return guided
+        except Exception:
+            return pred_pos
+
+    if hasattr(cloned, 'set_model_unet_function_wrapper'):
+        cloned.set_model_unet_function_wrapper(_ez_nag_wrapper)
+    return cloned
+
+
+def sample_stage_with_sigmas(model, seed, cfg, sampler_name, scheduler, positive, negative, latent, sigmas, disable_noise, tier_profile=None, purge_after: bool=False, enable_nag: bool=False, nag_scale: float=3.5, nag_tau: float=2.5, nag_alpha: float=0.25, nag_sigma_floor: float=0.08):
     prof = dict(tier_profile) if isinstance(tier_profile, dict) else {}
     if hasattr(comfy.model_management, 'throw_exception_if_processing_interrupted'):
         comfy.model_management.throw_exception_if_processing_interrupted()
@@ -303,104 +712,153 @@ def sample_stage_with_sigmas(model, seed, cfg, sampler_name, scheduler, positive
     reactor_mask_lat = latent.get('reactor_struct_mask', None)
     reactor_mouth_lat = latent.get('reactor_mouth_mask', None)
     reactor_is_2d = bool(latent.get('reactor_2d_style', False))
+    reactor_focus_mode = str(latent.get('reactor_focus_mode', '') or '').strip().lower()
+    orig_model_opts = _snapshot_model_options(model)
     run_model = model
-    if isinstance(reactor_ref_lat, torch.Tensor) and reactor_struct_w > 0.01:
-        try:
-            import torch.nn.functional as F
-            s_max_stage = float(sigmas[0].detach().cpu().item()) if isinstance(sigmas, torch.Tensor) and len(sigmas) > 0 else 1.0
-            s_max_norm = (s_max_stage / 1000.0) if s_max_stage > 1.5 else s_max_stage
-            s_ceil = max(0.68, min(1.0, s_max_norm))
-            s_floor = max(0.70, min(0.88, s_ceil * 0.78)) if reactor_is_2d else max(0.50, min(0.80, s_ceil * 0.65))
-            blur_r_struct = 1.65 if reactor_is_2d else 1.15
-            ref_f_cpu = reactor_ref_lat.detach().cpu().float()
-            ref_low_cpu = _gaussian_blur_2d(ref_f_cpu, blur_r_struct)
-            ref_hi_cpu = ref_f_cpu - ref_low_cpu
-            lat_mag = ref_f_cpu.abs().mean(dim=1, keepdim=True)
-            gx_l = F.pad(lat_mag[:, :, :, 1:] - lat_mag[:, :, :, :-1], (0, 1, 0, 0))
-            gy_l = F.pad(lat_mag[:, :, 1:, :] - lat_mag[:, :, :-1, :], (0, 0, 0, 1))
-            edge_lat = _gaussian_blur_2d(torch.sqrt(gx_l * gx_l + gy_l * gy_l + 1e-06), 1.15)
-            edge_peak = torch.clamp(edge_lat.amax(dim=(-2, -1), keepdim=True), min=1e-04)
-            edge_norm = torch.clamp(edge_lat / edge_peak, 0.0, 1.0)
-            if isinstance(reactor_mask_lat, torch.Tensor) and reactor_mask_lat.shape[-2:] == ref_f_cpu.shape[-2:]:
-                anat_m = torch.clamp(reactor_mask_lat.detach().cpu().float(), 0.0, 1.0)
-                spatial_mod_cpu = torch.clamp(0.25 + anat_m * 0.45 + edge_norm * 0.30, 0.25, 1.0)
-            else:
-                spatial_mod_cpu = torch.clamp(0.30 + 0.50 * edge_norm, 0.30, 0.85)
-            spatial_mod_cpu = _gaussian_blur_2d(spatial_mod_cpu, 1.25)
-            mouth_mod_cpu = None
-            if isinstance(reactor_mouth_lat, torch.Tensor) and reactor_mouth_lat.shape[-2:] == ref_f_cpu.shape[-2:]:
-                mm_c = torch.clamp(reactor_mouth_lat.detach().cpu().float(), 0.0, 1.0)
-                r_hi_m = ref_hi_cpu.abs().mean(dim=1, keepdim=True) * mm_c
-                r_hi_pk = torch.clamp(r_hi_m.amax(dim=(-2, -1), keepdim=True), min=1e-04)
-                mouth_mod_cpu = torch.clamp(mm_c * torch.clamp((r_hi_m / r_hi_pk) * 1.75, 0.0, 1.0), 0.0, 1.0)
-            run_model = model.clone()
-
-            def _reactor_unet_wrapper(apply_model_fn, args_dict):
-                inp_x = args_dict['input']
-                t_sig = args_dict['timestep']
-                c_dict = args_dict['c']
-                pred = apply_model_fn(inp_x, t_sig, **c_dict)
-                try:
-                    raw_t = float(t_sig.flatten()[0].detach().cpu().item()) if isinstance(t_sig, torch.Tensor) and t_sig.numel() > 0 else 0.0
-                    sig_val = (raw_t / 1000.0) if raw_t > 1.5 else raw_t
-                    is_5d_t1 = (pred.ndim == 5 and int(pred.shape[2]) == 1)
-                    guided_4d = pred.squeeze(2).float() if is_5d_t1 else pred.float()
-                    x_4d = inp_x.squeeze(2).float() if (isinstance(inp_x, torch.Tensor) and inp_x.ndim == 5 and int(inp_x.shape[2]) == 1) else (inp_x.float() if isinstance(inp_x, torch.Tensor) else guided_4d)
-                    if guided_4d.ndim != 4 or x_4d.ndim != 4 or guided_4d.shape[-2:] != ref_low_cpu.shape[-2:]:
-                        return pred
-                    sig_safe = max(0.14, min(1.0, float(sig_val)))
-                    x0_4d = x_4d - sig_safe * guided_4d
-                    if sig_val >= s_floor:
-                        phase = min(1.0, max(0.0, (sig_val - s_floor) / max(0.08, s_ceil - s_floor)))
-                        taper = 0.5 * (1.0 - math.cos(math.pi * phase))
-                        p_low = _gaussian_blur_2d(x0_4d, blur_r_struct)
-                        if reactor_is_2d:
-                            w_step = min(0.038, reactor_struct_w * 0.12) * taper
-                            p_hi = x0_4d - p_low
-                            r_hi = ref_hi_cpu.to(device=pred.device, dtype=torch.float32)
-                            e_dev = edge_norm.to(device=pred.device, dtype=torch.float32)
-                            delta_hi = torch.clamp(r_hi - p_hi, -0.95, 0.95) * torch.clamp(0.18 + 0.82 * e_dev, 0.18, 1.0)
-                            guided_4d = guided_4d - (delta_hi * w_step) / sig_safe
-                        else:
-                            w_step = min(0.055, reactor_struct_w * 0.16) * taper
-                            r_low = ref_low_cpu.to(device=pred.device, dtype=torch.float32)
-                            m_dev = spatial_mod_cpu.to(device=pred.device, dtype=torch.float32)
-                            delta_low = torch.clamp(r_low - p_low, -1.35, 1.35)
-                            guided_4d = guided_4d - (delta_low * (w_step * m_dev)) / sig_safe
-                    if mouth_mod_cpu is not None and sig_val >= 0.32:
-                        m_mouth_dev = mouth_mod_cpu.to(device=pred.device, dtype=torch.float32)
-                        r_exact = ref_f_cpu.to(device=pred.device, dtype=torch.float32)
-                        w_mouth = min(0.075, max(0.025, reactor_struct_w * 0.22)) * min(1.0, max(0.25, sig_val / max(0.35, s_ceil)))
-                        delta_mouth = torch.clamp(r_exact - x0_4d, -1.50, 1.50)
-                        guided_4d = guided_4d - (delta_mouth * (w_mouth * m_mouth_dev)) / sig_safe
-                    out_pred = guided_4d.unsqueeze(2) if is_5d_t1 else guided_4d
-                    if out_pred.shape != pred.shape:
-                        return pred
-                    return out_pred.to(dtype=pred.dtype)
-                except Exception:
-                    return pred
-
-            run_model.set_model_unet_function_wrapper(_reactor_unet_wrapper)
-        except Exception:
-            run_model = model
-
-    def _thermal_krea2_cb(step, x0, x, total_steps):
-        if callable(enforce_cinematrix_thermal_shield):
-            enforce_cinematrix_thermal_shield(f'Krea2-Step-{step + 1}/{total_steps}', tier_profile=prof, step_idx=int(step), total_steps=int(total_steps))
-        if callable(base_cb):
-            return base_cb(step, x0, x, total_steps)
-
-    disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
-    device = getattr(run_model, 'load_device', comfy.model_management.get_torch_device())
     prev_fp16_acc = getattr(torch.backends.cuda.matmul, 'allow_fp16_accumulation', False) if hasattr(torch.backends, 'cuda') and hasattr(torch.backends.cuda, 'matmul') else False
     raw_sample_fn = getattr(comfy.sample.sample, '_multigpu_original', getattr(comfy.sample.sample, '__wrapped__', comfy.sample.sample))
     try:
+        if isinstance(reactor_ref_lat, torch.Tensor) and reactor_struct_w > 0.01:
+            try:
+                import torch.nn.functional as F
+                s_max_stage = float(sigmas[0].detach().cpu().item()) if isinstance(sigmas, torch.Tensor) and len(sigmas) > 0 else 1.0
+                s_max_norm = (s_max_stage / 1000.0) if s_max_stage > 1.5 else s_max_stage
+                s_ceil = max(0.68, min(1.0, s_max_norm))
+                s_floor = max(0.70, min(0.88, s_ceil * 0.78)) if reactor_is_2d else max(0.50, min(0.80, s_ceil * 0.65))
+                is_pose_line_focus = any((k in reactor_focus_mode for k in ('openpose', 'lineart', 'canny', 'scribble', 'dwpose')))
+                is_temporal_focus = 'temporalnet' in reactor_focus_mode
+                is_layer_focus = 'layerdiffusion' in reactor_focus_mode
+                is_inpaint_focus = 'inpaint' in reactor_focus_mode
+                blur_r_struct = (1.65 if reactor_is_2d else 1.15) + (0.35 if is_temporal_focus else 0.0)
+                low_step_mult = 0.72 if is_pose_line_focus else (1.14 if (is_temporal_focus or is_inpaint_focus) else 1.0)
+                ref_f_cpu = reactor_ref_lat.detach().cpu().float()
+                ref_low_cpu = _gaussian_blur_2d(ref_f_cpu, blur_r_struct)
+                ref_hi_cpu = ref_f_cpu - ref_low_cpu
+                lat_mag = ref_f_cpu.abs().mean(dim=1, keepdim=True)
+                gx_l = F.pad(lat_mag[:, :, :, 1:] - lat_mag[:, :, :, :-1], (0, 1, 0, 0))
+                gy_l = F.pad(lat_mag[:, :, 1:, :] - lat_mag[:, :, :-1, :], (0, 0, 0, 1))
+                edge_lat = _gaussian_blur_2d(torch.sqrt(gx_l * gx_l + gy_l * gy_l + 1e-06), 1.15)
+                edge_peak = torch.clamp(edge_lat.amax(dim=(-2, -1), keepdim=True), min=1e-04)
+                edge_norm = torch.clamp(edge_lat / edge_peak, 0.0, 1.0)
+                if isinstance(reactor_mask_lat, torch.Tensor) and reactor_mask_lat.shape[-2:] == ref_f_cpu.shape[-2:]:
+                    anat_m = torch.clamp(reactor_mask_lat.detach().cpu().float(), 0.0, 1.0)
+                    if is_pose_line_focus:
+                        spatial_mod_cpu = torch.clamp(0.18 + anat_m * 0.25 + edge_norm * 0.62, 0.18, 1.0)
+                    elif is_layer_focus:
+                        spatial_mod_cpu = torch.clamp(0.16 + anat_m * 0.62 + edge_norm * 0.24, 0.16, 1.0)
+                    elif is_inpaint_focus:
+                        spatial_mod_cpu = torch.clamp(0.36 + anat_m * 0.42 + edge_norm * 0.25, 0.36, 1.0)
+                    else:
+                        spatial_mod_cpu = torch.clamp(0.25 + anat_m * 0.45 + edge_norm * 0.30, 0.25, 1.0)
+                else:
+                    edge_gain = 0.68 if is_pose_line_focus else 0.50
+                    base_gain = 0.20 if is_pose_line_focus else 0.30
+                    spatial_mod_cpu = torch.clamp(base_gain + edge_gain * edge_norm, base_gain, 0.90)
+                spatial_mod_cpu = _gaussian_blur_2d(spatial_mod_cpu, 1.25)
+                mouth_mod_cpu = None
+                if isinstance(reactor_mouth_lat, torch.Tensor) and reactor_mouth_lat.shape[-2:] == ref_f_cpu.shape[-2:]:
+                    mm_c = torch.clamp(reactor_mouth_lat.detach().cpu().float(), 0.0, 1.0)
+                    r_hi_m = ref_hi_cpu.abs().mean(dim=1, keepdim=True) * mm_c
+                    r_hi_pk = torch.clamp(r_hi_m.amax(dim=(-2, -1), keepdim=True), min=1e-04)
+                    mouth_mod_cpu = torch.clamp(mm_c * torch.clamp((r_hi_m / r_hi_pk) * 1.75, 0.0, 1.0), 0.0, 1.0)
+                prev_reactor_wrapper = None
+                try:
+                    rm_opts = getattr(run_model, 'model_options', None)
+                    if isinstance(rm_opts, dict):
+                        prev_reactor_wrapper = rm_opts.get('model_function_wrapper', None)
+                except Exception:
+                    prev_reactor_wrapper = None
+
+                def _reactor_unet_wrapper(apply_model_fn, args_dict):
+                    inp_x = args_dict['input']
+                    t_sig = args_dict['timestep']
+                    c_dict = args_dict['c']
+                    if callable(prev_reactor_wrapper):
+                        pred = prev_reactor_wrapper(apply_model_fn, args_dict)
+                    else:
+                        pred = apply_model_fn(inp_x, t_sig, **c_dict)
+                    try:
+                        raw_t = float(t_sig.flatten()[0].detach().cpu().item()) if isinstance(t_sig, torch.Tensor) and t_sig.numel() > 0 else 0.0
+                        sig_val = (raw_t / 1000.0) if raw_t > 1.5 else raw_t
+                        is_5d_t1 = (pred.ndim == 5 and int(pred.shape[2]) == 1)
+                        guided_4d = pred.squeeze(2).float() if is_5d_t1 else pred.float()
+                        x_4d = inp_x.squeeze(2).float() if (isinstance(inp_x, torch.Tensor) and inp_x.ndim == 5 and int(inp_x.shape[2]) == 1) else (inp_x.float() if isinstance(inp_x, torch.Tensor) else guided_4d)
+                        if guided_4d.ndim != 4 or x_4d.ndim != 4 or guided_4d.shape[-2:] != ref_low_cpu.shape[-2:]:
+                            return pred
+                        sig_safe = max(0.14, min(1.0, float(sig_val)))
+                        x0_4d = x_4d - sig_safe * guided_4d
+                        if sig_val >= s_floor:
+                            phase = min(1.0, max(0.0, (sig_val - s_floor) / max(0.08, s_ceil - s_floor)))
+                            taper = 0.5 * (1.0 - math.cos(math.pi * phase))
+                            p_low = _gaussian_blur_2d(x0_4d, blur_r_struct)
+                            if reactor_is_2d:
+                                w_step = min(0.038, reactor_struct_w * 0.12) * taper
+                                p_hi = x0_4d - p_low
+                                r_hi = ref_hi_cpu.to(device=pred.device, dtype=torch.float32)
+                                e_dev = edge_norm.to(device=pred.device, dtype=torch.float32)
+                                delta_hi = torch.clamp(r_hi - p_hi, -0.95, 0.95) * torch.clamp(0.18 + 0.82 * e_dev, 0.18, 1.0)
+                                guided_4d = guided_4d - (delta_hi * w_step) / sig_safe
+                            else:
+                                w_step = min(0.055, reactor_struct_w * 0.16) * taper * low_step_mult
+                                r_low = ref_low_cpu.to(device=pred.device, dtype=torch.float32)
+                                m_dev = spatial_mod_cpu.to(device=pred.device, dtype=torch.float32)
+                                delta_low = torch.clamp(r_low - p_low, -1.35, 1.35)
+                                guided_4d = guided_4d - (delta_low * (w_step * m_dev)) / sig_safe
+                                if is_pose_line_focus:
+                                    p_hi = x0_4d - p_low
+                                    r_hi = ref_hi_cpu.to(device=pred.device, dtype=torch.float32)
+                                    e_dev = edge_norm.to(device=pred.device, dtype=torch.float32)
+                                    w_edge_pose = min(0.032, reactor_struct_w * 0.10) * taper
+                                    delta_hi_pose = torch.clamp(r_hi - p_hi, -0.85, 0.85) * torch.clamp(0.20 + 0.80 * e_dev, 0.20, 1.0)
+                                    guided_4d = guided_4d - (delta_hi_pose * w_edge_pose) / sig_safe
+                        if mouth_mod_cpu is not None and sig_val >= 0.32:
+                            m_mouth_dev = mouth_mod_cpu.to(device=pred.device, dtype=torch.float32)
+                            r_exact = ref_f_cpu.to(device=pred.device, dtype=torch.float32)
+                            w_mouth = min(0.075, max(0.025, reactor_struct_w * 0.22)) * min(1.0, max(0.25, sig_val / max(0.35, s_ceil)))
+                            delta_mouth = torch.clamp(r_exact - x0_4d, -1.50, 1.50)
+                            guided_4d = guided_4d - (delta_mouth * (w_mouth * m_mouth_dev)) / sig_safe
+                        out_pred = guided_4d.unsqueeze(2) if is_5d_t1 else guided_4d
+                        if out_pred.shape != pred.shape:
+                            return pred
+                        return out_pred.to(dtype=pred.dtype)
+                    except Exception:
+                        return pred
+
+                if hasattr(run_model, 'set_model_unet_function_wrapper'):
+                    run_model.set_model_unet_function_wrapper(_reactor_unet_wrapper)
+            except Exception:
+                _restore_model_options(model, orig_model_opts)
+                run_model = model
+        if bool(enable_nag) and float(nag_scale or 1.0) > 1.001:
+            run_model = attach_nag_model_wrapper(
+                run_model,
+                negative,
+                enable_nag=True,
+                nag_scale=float(nag_scale),
+                nag_tau=float(nag_tau),
+                nag_alpha=float(nag_alpha),
+                nag_sigma_floor=float(nag_sigma_floor),
+                mutate_in_place=True,
+            )
+
+        def _thermal_krea2_cb(step, x0, x, total_steps):
+            if callable(enforce_cinematrix_thermal_shield):
+                enforce_cinematrix_thermal_shield(f'Krea2-Step-{step + 1}/{total_steps}', tier_profile=prof, step_idx=int(step), total_steps=int(total_steps))
+            if callable(base_cb):
+                return base_cb(step, x0, x, total_steps)
+
+        disable_pbar = not comfy.utils.PROGRESS_BAR_ENABLED
+        device = getattr(run_model, 'load_device', comfy.model_management.get_torch_device())
         if hasattr(torch.backends, 'cuda') and hasattr(torch.backends.cuda, 'matmul'):
             torch.backends.cuda.matmul.allow_fp16_accumulation = True
         samples = raw_sample_fn(run_model, noise, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, denoise=1.0, disable_noise=disable_noise, force_full_denoise=False, noise_mask=noise_mask, sigmas=sigmas.to(device), callback=_thermal_krea2_cb, disable_pbar=disable_pbar, seed=seed)
     finally:
         if hasattr(torch.backends, 'cuda') and hasattr(torch.backends.cuda, 'matmul'):
             torch.backends.cuda.matmul.allow_fp16_accumulation = prev_fp16_acc
+        _restore_model_options(model, orig_model_opts)
+        _cleanup_ephemeral_loaded_patcher_04(run_model, model)
+        base_cb = None
+        run_model = None
     out = latent.copy()
     out.pop('co_star_t2i_boost_mask', None)
     out.pop('reactor_ref_latent', None)
@@ -577,24 +1035,33 @@ def _compute_neural_anatomy_zones(bchw: torch.Tensor, dock_cfg: dict=None):
         w_sum = torch.clamp(fg_skin.sum(dim=(-2, -1), keepdim=True), min=1e-05)
         cx_s = (fg_skin * nx).sum(dim=(-2, -1), keepdim=True) / w_sum
         cy_s = (fg_skin * ny).sum(dim=(-2, -1), keepdim=True) / w_sum
-        upper_skin = fg_skin * torch.clamp((0.34 - ny) / 0.09, 0.0, 1.0)
+        std_x = torch.sqrt(torch.clamp(((nx - cx_s) ** 2 * fg_skin).sum(dim=(-2, -1), keepdim=True) / w_sum, min=0.004))
+        std_y = torch.sqrt(torch.clamp(((ny - cy_s) ** 2 * fg_skin).sum(dim=(-2, -1), keepdim=True) / w_sum, min=0.006))
+        upper_cut = torch.clamp(cy_s - 0.55 * std_y, 0.14, 0.45)
+        upper_skin = fg_skin * torch.clamp((upper_cut - ny) / torch.clamp(0.35 * std_y, min=0.04), 0.0, 1.0)
         u_sum = upper_skin.sum(dim=(-2, -1), keepdim=True)
         has_upper = (u_sum > 1e-03).float()
         u_denom = torch.clamp(u_sum, min=1e-05)
         head_cx = has_upper * ((upper_skin * nx).sum(dim=(-2, -1), keepdim=True) / u_denom) + (1.0 - has_upper) * cx_s
-        head_cy = has_upper * torch.clamp((upper_skin * ny).sum(dim=(-2, -1), keepdim=True) / u_denom, 0.08, 0.23) + (1.0 - has_upper) * torch.clamp(cy_s - 0.28, 0.08, 0.23)
-        head_gate_y = torch.clamp((0.32 - ny) / 0.07, 0.0, 1.0)
-        face_raw = torch.exp(-(((ny - head_cy) / 0.095) ** 2 + ((nx - head_cx) / 0.13) ** 2)) * head_gate_y
-        mouth_cy_fb = torch.clamp(head_cy + 0.052, 0.12, 0.28)
-        below_nose_fb = torch.clamp((ny - (head_cy + 0.022)) / 0.015, 0.0, 1.0)
-        mouth_raw = torch.exp(-(((ny - mouth_cy_fb) / 0.032) ** 2 + ((nx - head_cx) / 0.048) ** 2)) * head_gate_y * below_nose_fb
+        head_cy = has_upper * torch.clamp((upper_skin * ny).sum(dim=(-2, -1), keepdim=True) / u_denom, 0.06, 0.38) + (1.0 - has_upper) * torch.clamp(cy_s - 0.95 * std_y, 0.06, 0.38)
+        face_ry = torch.clamp(0.45 * std_y, 0.065, 0.16)
+        face_rx = torch.clamp(0.62 * std_x, 0.085, 0.20)
+        head_gate_y = torch.clamp(((head_cy + 1.35 * face_ry) - ny) / torch.clamp(0.45 * face_ry, min=0.04), 0.0, 1.0)
+        face_raw = torch.exp(-(((ny - head_cy) / face_ry) ** 2 + ((nx - head_cx) / face_rx) ** 2)) * head_gate_y
+        mouth_cy_fb = torch.clamp(head_cy + 0.52 * face_ry, 0.09, 0.46)
+        below_nose_fb = torch.clamp((ny - (head_cy + 0.20 * face_ry)) / 0.015, 0.0, 1.0)
+        mouth_raw = torch.exp(-(((ny - mouth_cy_fb) / torch.clamp(0.34 * face_ry, min=0.022)) ** 2 + ((nx - head_cx) / torch.clamp(0.42 * face_rx, min=0.032)) ** 2)) * head_gate_y * below_nose_fb
         face_m = face_raw * torch.clamp(fg_skin * 1.45 + 0.25, 0.0, 1.0)
         mouth_m = mouth_raw * torch.clamp(fg_skin * 1.45 + 0.25, 0.0, 1.0)
         eyes_m = torch.clamp(face_m * (0.55 * grad_mag + 0.45 * specular_eye) * 2.2, 0.0, 1.0)
-        torso_m = fg_skin * torch.exp(-(((ny - cy_s) / 0.18) ** 2 + ((nx - cx_s) / 0.26) ** 2)) * torch.clamp((ny - (head_cy + 0.09)) / 0.04, 0.0, 1.0)
-        pelvic_m = fg_skin * torch.exp(-(((ny - torch.clamp(cy_s + 0.22, 0.15, 0.92)) / 0.14) ** 2 + ((nx - cx_s) / 0.22) ** 2))
+        torso_ry = torch.clamp(0.85 * std_y, 0.11, 0.26)
+        torso_rx = torch.clamp(1.15 * std_x, 0.14, 0.34)
+        torso_m = fg_skin * torch.exp(-(((ny - cy_s) / torso_ry) ** 2 + ((nx - cx_s) / torso_rx) ** 2)) * torch.clamp((ny - (head_cy + 0.85 * face_ry)) / 0.04, 0.0, 1.0)
+        pelvic_cy = torch.clamp(cy_s + 0.95 * std_y, 0.15, 0.94)
+        pelvic_m = fg_skin * torch.exp(-(((ny - pelvic_cy) / torch.clamp(0.68 * std_y, 0.08, 0.20)) ** 2 + ((nx - cx_s) / torch.clamp(0.95 * std_x, 0.12, 0.28)) ** 2))
         hands_m = fg_skin * torch.clamp(grad_mag * 1.35, 0.2, 1.0) * (1.0 - 0.65 * face_m)
-        feet_m = fg_skin * torch.exp(-((ny - torch.clamp(cy_s + 0.42, 0.25, 0.96)) / 0.11) ** 2)
+        feet_cy = torch.clamp(cy_s + 1.75 * std_y, 0.25, 0.97)
+        feet_m = fg_skin * torch.exp(-((ny - feet_cy) / torch.clamp(0.50 * std_y, 0.06, 0.15)) ** 2)
     body_gate = torch.clamp(base_skin * 0.85 + grad_mag * 0.25, 0.22, 1.0)
     face_gate = torch.clamp(base_skin * 0.90 + grad_mag * 0.35 + 0.30, 0.45, 1.0)
     pelvic_m = _gaussian_blur_2d((pelvic_m * body_gate).expand(b_sz, 1, h, w), feather_r * 0.8)
@@ -1044,246 +1511,6 @@ def _detect_crimson_orc_reference_bhwc(src_bhwc: torch.Tensor) -> bool:
         return False
 
 
-def _precondition_i2i_source_for_style_bhwc(src_bhwc: torch.Tensor, style_low: str='realism', seed: int=42, dock_cfg: dict=None, has_multi_cast: bool=False, has_vid_scene: bool=False, has_ref_p: bool=False, raw_denoise: float=0.75, has_orc_tusks: bool=False) -> torch.Tensor:
-    if not isinstance(src_bhwc, torch.Tensor) or src_bhwc.ndim != 4:
-        return src_bhwc
-    s_low = str(style_low or 'realism').strip().lower()
-    if not has_vid_scene and s_low not in ('anime', 'cartoonish'):
-        return src_bhwc
-    try:
-        import torch.nn.functional as F
-        dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        bchw = src_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        if s_low in ('anime', 'cartoonish') and not has_vid_scene:
-            zones_pre = _compute_neural_anatomy_zones(bchw, dock_cfg=dock_cfg)
-            cel_pre = _apply_2d_cel_and_ink_stylization_bchw(bchw, style_low=s_low, strength=0.86, zones=zones_pre)
-            if has_orc_tusks:
-                mouth_z = torch.clamp(zones_pre['mouth'] * (1.0 - zones_pre['eyes'] * 3.0), 0.0, 1.0)
-                (sr, sg, sb) = (bchw[:, 0:1], bchw[:, 1:2], bchw[:, 2:3])
-                s_lum = 0.299 * sr + 0.587 * sg + 0.114 * sb
-                s_bg_lum = _gaussian_blur_2d(s_lum, 9.5)
-                s_red_ex = sr - 0.5 * (sg + sb)
-                s_bg_red = _gaussian_blur_2d(s_red_ex, 9.5)
-                not_red = torch.maximum(torch.clamp((s_bg_red - s_red_ex - 0.012) / 0.085, 0.0, 1.0), torch.clamp((0.26 - s_red_ex) / 0.12, 0.0, 1.0))
-                tusk_iv = torch.clamp((s_lum - s_bg_lum - 0.016) / 0.055, 0.0, 1.0) * torch.clamp((s_lum - 0.18) / 0.15, 0.0, 1.0) * not_red * mouth_z
-                tusk_core_pre = torch.clamp((tusk_iv - 0.12) / 0.34, 0.0, 1.0)
-                tusk_ink_pre = torch.clamp((_gaussian_blur_2d(tusk_core_pre, 1.4) - tusk_core_pre) * 2.6, 0.0, 1.0) * mouth_z
-                ivory_cel = torch.cat([torch.full_like(sr, 0.96), torch.full_like(sg, 0.93), torch.full_like(sb, 0.86)], dim=1)
-                ink_cel = torch.cat([torch.full_like(sr, 0.06), torch.full_like(sg, 0.05), torch.full_like(sb, 0.07)], dim=1)
-                cel_pre = torch.lerp(cel_pre, ink_cel, torch.clamp(tusk_ink_pre * 0.92, 0.0, 0.92))
-                cel_pre = torch.lerp(cel_pre, ivory_cel, torch.clamp(tusk_core_pre * 0.95, 0.0, 0.96))
-            return torch.clamp(cel_pre, 0.0, 1.0).permute(0, 2, 3, 1).contiguous().detach().cpu()
-        (ih, iw) = (int(bchw.shape[-2]), int(bchw.shape[-1]))
-        s5_two_p = bool((dock_cfg or {}).get('s5_has_two_people', False)) if isinstance(dock_cfg, dict) else False
-        if has_multi_cast and (not has_ref_p) and (not s5_two_p) and iw >= 64 and ih >= 64:
-            xx_n = torch.linspace(0.0, 1.0, steps=iw, device=dev, dtype=torch.float32).view(1, 1, 1, iw).expand(1, 1, ih, iw)
-            yy_n = torch.linspace(0.0, 1.0, steps=ih, device=dev, dtype=torch.float32).view(1, 1, ih, 1).expand(1, 1, ih, iw)
-            w_left = max(32, int(round(iw * 0.50)))
-            w_right = max(32, iw - w_left)
-            x0_crop = max(0, int(round(iw * 0.14)))
-            x1_crop = min(iw, max(x0_crop + 32, int(round(iw * 0.86))))
-            left_sub = F.interpolate(bchw[:, :, :, x0_crop:x1_crop], size=(ih, w_left), mode='bilinear', align_corners=False)
-            b_top = bchw[:, :, :max(2, ih // 14), :].mean(dim=(2, 3), keepdim=True)
-            b_side = 0.5 * (bchw[:, :, :, :max(2, iw // 16)].mean(dim=(2, 3), keepdim=True) + bchw[:, :, :, -max(2, iw // 16):].mean(dim=(2, 3), keepdim=True))
-            yy_r = torch.linspace(0.0, 1.0, steps=ih, device=dev, dtype=torch.float32).view(1, 1, ih, 1).expand(1, 3, ih, w_right)
-            bg_grad_r = torch.lerp(b_top.expand(1, 3, ih, w_right), b_side.expand(1, 3, ih, w_right), yy_r)
-            raw_right = bchw[:, :, :, w_left:]
-            desk_keep_m = torch.clamp((yy_n[:, :, :, w_left:] - 0.78) / 0.08, 0.0, 1.0)
-            bg_right = torch.lerp(bg_grad_r, raw_right, desk_keep_m)
-            joined_mc = torch.cat([left_sub, bg_right], dim=3)
-            seam_m = torch.exp(-(((xx_n - 0.50) / 0.06) ** 2))
-            bchw = torch.lerp(joined_mc, _gaussian_blur_2d(joined_mc, 8.0), seam_m)
-        if has_vid_scene:
-            zones = _compute_neural_anatomy_zones(bchw, dock_cfg=dock_cfg)
-            face_inner = _gaussian_blur_2d(torch.clamp(zones['face'] * 1.30 + zones['eyes'] * 1.55 + zones['mouth'] * 1.40, 0.0, 1.0), 4.5)
-            bchw = torch.lerp(bchw, _gaussian_blur_2d(bchw, 9.5), torch.clamp(face_inner * 0.76, 0.0, 0.85))
-        return torch.clamp(bchw, 0.0, 1.0).permute(0, 2, 3, 1).contiguous().detach().cpu()
-    except Exception:
-        return src_bhwc
-
-
-def _restore_i2i_orc_tusks_bhwc(decoded_bhwc: torch.Tensor, ref_bhwc: torch.Tensor, style_low: str='realism', dock_cfg: dict=None, has_orc_tusks: bool=False, has_multi_cast: bool=False) -> torch.Tensor:
-    if not has_orc_tusks:
-        return decoded_bhwc
-    if not isinstance(decoded_bhwc, torch.Tensor) or decoded_bhwc.ndim != 4 or not isinstance(ref_bhwc, torch.Tensor) or ref_bhwc.ndim != 4:
-        return decoded_bhwc
-    try:
-        import torch.nn.functional as F
-        dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        s_low = str(style_low or 'realism').strip().lower()
-        dec_bchw = decoded_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        src_bchw = ref_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        (ih, iw) = (int(dec_bchw.shape[-2]), int(dec_bchw.shape[-1]))
-        if int(src_bchw.shape[-2]) != ih or int(src_bchw.shape[-1]) != iw:
-            src_bchw = F.interpolate(src_bchw, size=(ih, iw), mode='bilinear', align_corners=False)
-        zones = _compute_neural_anatomy_zones(src_bchw, dock_cfg=dock_cfg)
-        zones_dec = _compute_neural_anatomy_zones(dec_bchw, dock_cfg=dock_cfg)
-        (sr, sg, sb) = (src_bchw[:, 0:1], src_bchw[:, 1:2], src_bchw[:, 2:3])
-        (dr, dg, db) = (dec_bchw[:, 0:1], dec_bchw[:, 1:2], dec_bchw[:, 2:3])
-        src_lum = 0.299 * sr + 0.587 * sg + 0.114 * sb
-        dec_lum = 0.299 * dr + 0.587 * dg + 0.114 * db
-        src_bg_lum = _gaussian_blur_2d(src_lum, 9.5)
-        src_fine_lum = _gaussian_blur_2d(src_lum, 1.6)
-        src_red_ex = sr - 0.5 * (sg + sb)
-        dec_red_ex = dr - 0.5 * (dg + db)
-        src_bg_red = _gaussian_blur_2d(src_red_ex, 9.5)
-        ref_skin_core = torch.clamp(zones['base_skin'] * (zones['face'] + zones['torso'] + zones['pelvic']), 0.0, 1.0)
-        dec_skin_core = torch.clamp(zones_dec['base_skin'] * (zones_dec['face'] + zones_dec['torso'] + zones_dec['pelvic']), 0.0, 1.0)
-        sk_sum = float(ref_skin_core.sum().item())
-        dec_sk_sum = float(dec_skin_core.sum().item())
-        if sk_sum > 64.0 and dec_sk_sum > 64.0:
-            mean_sr = float((sr * ref_skin_core).sum().item() / sk_sum)
-            mean_sg = max(0.04, float((sg * ref_skin_core).sum().item() / sk_sum))
-            mean_sb = max(0.04, float((sb * ref_skin_core).sum().item() / sk_sum))
-            mean_slum = max(0.06, 0.299 * mean_sr + 0.587 * mean_sg + 0.114 * mean_sb)
-            mean_dr = float((dr * dec_skin_core).sum().item() / dec_sk_sum)
-            mean_dg = max(0.04, float((dg * dec_skin_core).sum().item() / dec_sk_sum))
-            mean_db = max(0.04, float((db * dec_skin_core).sum().item() / dec_sk_sum))
-            mean_dlum = max(0.06, 0.299 * mean_dr + 0.587 * mean_dg + 0.114 * mean_db)
-            is_crimson_ref = bool(has_orc_tusks) and (mean_sr - mean_sg) > 0.165 and (mean_sr / mean_sg) > 1.50
-            is_green_ref = bool(has_orc_tusks) and (mean_sg - mean_sr) > 0.055 and (mean_sg - mean_sb) > 0.075
-            is_blue_ref = bool(has_orc_tusks) and (mean_sb - mean_sr) > 0.085 and (mean_sb - mean_sg) > 0.045
-            chroma_drift = abs(mean_sr / mean_slum - mean_dr / mean_dlum) + abs(mean_sg / mean_slum - mean_dg / mean_dlum) + abs(mean_sb / mean_slum - mean_db / mean_dlum)
-            if (is_crimson_ref or is_green_ref or is_blue_ref) and chroma_drift > 0.14:
-                xx_n = torch.linspace(0.0, 1.0, steps=iw, device=dev, dtype=torch.float32).view(1, 1, 1, iw)
-                char_x_gate = torch.sigmoid((xx_n - 0.08) * 32.0) * torch.sigmoid((0.75 - xx_n) * 32.0)
-                anat_dec = torch.clamp(zones_dec['base_skin'] * 0.95 + zones_dec['face'] + zones_dec['torso'] + zones_dec['pelvic'] + zones_dec['hands'], 0.0, 1.0)
-                warm_tan_skin = (
-                    torch.clamp((dr - dg - 0.035) * 9.0, 0.0, 1.0)
-                    * torch.clamp((dr - db - 0.065) * 7.0, 0.0, 1.0)
-                    * torch.clamp((dg - db + 0.008) * 11.0, 0.0, 1.0)
-                )
-                mid_lum_gate = torch.clamp((dec_lum - 0.075) / 0.055, 0.0, 1.0) * torch.clamp((0.80 - dec_lum) / 0.12, 0.0, 1.0)
-                not_eyes_dec = torch.clamp(1.0 - zones_dec['eyes'] * 3.2, 0.0, 1.0)
-                pigment_skin_m = _gaussian_blur_2d(anat_dec * warm_tan_skin * mid_lum_gate * not_eyes_dec * char_x_gate, 0.95)
-                if has_multi_cast:
-                    pigment_skin_m = pigment_skin_m * torch.sigmoid((0.52 - xx_n) * 24.0)
-                if is_crimson_ref:
-                    g_tgt = torch.minimum(dg * 0.48, db * 0.92)
-                    b_tgt = db * 0.80
-                    r_tgt = torch.clamp(dr * 1.26 + (dg - g_tgt) * 0.90, 0.0, 0.94)
-                else:
-                    r_tgt = torch.clamp(dec_lum * (mean_sr / mean_slum), 0.0, 0.96)
-                    g_tgt = torch.clamp(dec_lum * (mean_sg / mean_slum), 0.0, 0.96)
-                    b_tgt = torch.clamp(dec_lum * (mean_sb / mean_slum), 0.0, 0.96)
-                pigment_rgb = torch.cat([r_tgt, g_tgt, b_tgt], dim=1)
-                chroma_str = 0.88 if s_low in ('anime', 'cartoonish') else 0.56
-                dec_bchw = torch.lerp(dec_bchw, pigment_rgb, torch.clamp(pigment_skin_m * chroma_str, 0.0, 0.90))
-                (dr, dg, db) = (dec_bchw[:, 0:1], dec_bchw[:, 1:2], dec_bchw[:, 2:3])
-                dec_lum = 0.299 * dr + 0.587 * dg + 0.114 * db
-                dec_red_ex = dr - 0.5 * (dg + db)
-        mouth_zone = torch.clamp(zones['mouth'] * (1.0 - zones['eyes'] * 3.0), 0.0, 1.0)
-        if has_multi_cast:
-            xx_px = torch.linspace(0.0, 1.0, steps=iw, device=dev, dtype=torch.float32).view(1, 1, 1, iw)
-            mouth_zone = mouth_zone * torch.sigmoid((0.52 - xx_px) * 24.0)
-        if float(mouth_zone.max().item()) <= 0.04:
-            return torch.clamp(dec_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
-        not_red_skin = torch.maximum(
-            torch.clamp((src_bg_red - src_red_ex - 0.012) / 0.080, 0.0, 1.0),
-            torch.clamp((0.26 - src_red_ex) / 0.12, 0.0, 1.0),
-        )
-        tusk_ivory_core = (
-            torch.clamp((src_lum - src_bg_lum - 0.016) / 0.055, 0.0, 1.0)
-            * torch.clamp((src_lum - 0.18) / 0.14, 0.0, 1.0)
-            * not_red_skin
-            * mouth_zone
-        )
-        if not has_orc_tusks and float(tusk_ivory_core.max().item()) < 0.25:
-            return torch.clamp(dec_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
-        yy_g = torch.arange(ih, device=dev, dtype=torch.float32).view(1, 1, ih, 1)
-        xx_g = torch.arange(iw, device=dev, dtype=torch.float32).view(1, 1, 1, iw)
-        dec_mouth_z = torch.clamp(zones_dec['mouth'] * (1.0 - zones_dec['eyes'] * 3.0), 0.0, 1.0)
-        tusk_w_sum = float(tusk_ivory_core.sum().item())
-        s_m_sum = float(mouth_zone.sum().item())
-        s_mcx = float((tusk_ivory_core * xx_g).sum().item() / tusk_w_sum) if tusk_w_sum > 4.0 else float((mouth_zone * xx_g).sum().item() / max(1.0, s_m_sum))
-        s_mcy = float((tusk_ivory_core * yy_g).sum().item() / tusk_w_sum) if tusk_w_sum > 4.0 else float((mouth_zone * yy_g).sum().item() / max(1.0, s_m_sum))
-        d_mcx = s_mcx
-        d_mcy = s_mcy
-        d_eye_span = max(24.0, float(min(ih, iw)) * 0.048)
-        d_head_dx = 0.0
-        kpt_dec = _detect_skeletal_keypoints_rcnn(dec_bchw[0], conf_thresh=0.35)
-        if kpt_dec:
-            kp0 = kpt_dec[0]
-            (d_nose, d_le, d_re) = (kp0[0], kp0[1], kp0[2])
-            d_eye_span = max(18.0, math.hypot(float(d_le[0] - d_re[0]), float(d_le[1] - d_re[1])))
-            eye_mx = 0.5 * float(d_le[0] + d_re[0])
-            eye_my = 0.5 * float(d_le[1] + d_re[1])
-            vx_en = float(d_nose[0]) - eye_mx
-            vy_en = max(8.0, float(d_nose[1]) - eye_my)
-            d_head_dx = max(-0.35, min(0.35, vx_en / max(12.0, vy_en)))
-            d_mcx = float(d_nose[0]) + 0.38 * vx_en
-            d_mcy = float(d_nose[1]) + max(0.38 * vy_en, 0.34 * d_eye_span)
-        elif float(dec_mouth_z.sum().item()) > 16.0:
-            d_m_sum = float(dec_mouth_z.sum().item())
-            d_mcx = float((dec_mouth_z * xx_g).sum().item() / d_m_sum)
-            d_mcy = float((dec_mouth_z * yy_g).sum().item() / d_m_sum)
-        shift_dx = max(-48.0, min(48.0, d_mcx - s_mcx))
-        shift_dy = max(-42.0, min(48.0, d_mcy - s_mcy))
-        if abs(shift_dx) > 1.0 or abs(shift_dy) > 1.0:
-            gy_norm = (yy_g - shift_dy) / max(1.0, float(ih - 1)) * 2.0 - 1.0
-            gx_norm = (xx_g - shift_dx) / max(1.0, float(iw - 1)) * 2.0 - 1.0
-            grid = torch.stack([gx_norm.expand(1, ih, iw), gy_norm.expand(1, ih, iw)], dim=-1)
-            tusk_ivory_core = F.grid_sample(tusk_ivory_core, grid, mode='bilinear', padding_mode='zeros', align_corners=True)
-            src_bchw = F.grid_sample(src_bchw, grid, mode='bilinear', padding_mode='border', align_corners=True)
-            src_lum = F.grid_sample(src_lum, grid, mode='bilinear', padding_mode='border', align_corners=True)
-            src_bg_lum = F.grid_sample(src_bg_lum, grid, mode='bilinear', padding_mode='border', align_corners=True)
-            src_fine_lum = F.grid_sample(src_fine_lum, grid, mode='bilinear', padding_mode='border', align_corners=True)
-            src_red_ex = F.grid_sample(src_red_ex, grid, mode='bilinear', padding_mode='border', align_corners=True)
-            mouth_zone = torch.clamp(F.grid_sample(mouth_zone, grid, mode='bilinear', padding_mode='zeros', align_corners=True), 0.0, 1.0)
-        eff_mouth_gate = torch.maximum(mouth_zone, dec_mouth_z)
-        if has_orc_tusks:
-            half_w = d_eye_span * 0.24
-            base_y = d_mcy + d_eye_span * 0.07
-            tip_y = d_mcy - d_eye_span * 0.17
-            tusk_rad = max(2.2, d_eye_span * 0.075)
-            lx_b = d_mcx - half_w
-            lx_t = lx_b + d_eye_span * (0.03 + 0.10 * d_head_dx)
-            rx_b = d_mcx + half_w
-            rx_t = rx_b - d_eye_span * (0.03 - 0.10 * d_head_dx)
-            taper_y = torch.clamp((base_y + tusk_rad - yy_g) / max(3.0, base_y - tip_y + tusk_rad), 0.0, 1.0)
-            sharp_cone = torch.clamp(1.15 - 0.55 * taper_y, 0.35, 1.0)
-            l_tusk = _capsule_sdf_2d(yy_g.expand(1, 1, ih, iw), xx_g.expand(1, 1, ih, iw), base_y, lx_b, tip_y, lx_t, tusk_rad) * sharp_cone
-            r_tusk = _capsule_sdf_2d(yy_g.expand(1, 1, ih, iw), xx_g.expand(1, 1, ih, iw), base_y, rx_b, tip_y, rx_t, tusk_rad) * sharp_cone
-            synth_tusks = torch.clamp(torch.maximum(l_tusk, r_tusk) * torch.clamp(eff_mouth_gate * 2.5, 0.0, 1.0), 0.0, 1.0)
-            tusk_ivory_core = torch.maximum(tusk_ivory_core * eff_mouth_gate, synth_tusks * 0.92)
-            mouth_zone = eff_mouth_gate
-        illum_ratio = torch.clamp(_gaussian_blur_2d(dec_lum, 12.0) / torch.clamp(_gaussian_blur_2d(src_lum, 12.0), min=0.08), 0.76, 1.35)
-        lit_src = torch.clamp(src_bchw * illum_ratio, 0.0, 1.0)
-        if s_low in ('anime', 'cartoonish'):
-            tusk_core_2d = _gaussian_blur_2d(torch.clamp((tusk_ivory_core - 0.11) / 0.30, 0.0, 1.0), 0.50)
-            tusk_core_2d = torch.clamp((tusk_core_2d - 0.06) / 0.46, 0.0, 1.0) * mouth_zone
-            tusk_dilated_2d = _gaussian_blur_2d(tusk_core_2d, 1.45)
-            tusk_ink_2d = torch.clamp((tusk_dilated_2d - tusk_core_2d) * 2.9, 0.0, 1.0) * mouth_zone
-            ivory_hi = torch.cat([torch.full_like(sr, 0.96), torch.full_like(sg, 0.93), torch.full_like(sb, 0.86)], dim=1)
-            ivory_mid = torch.cat([torch.full_like(sr, 0.80), torch.full_like(sg, 0.75), torch.full_like(sb, 0.66)], dim=1)
-            step_hi = torch.sigmoid((src_lum - src_bg_lum - 0.035) * 36.0)
-            cel_tusk = torch.clamp(torch.lerp(ivory_mid, ivory_hi, step_hi) * torch.clamp(illum_ratio, 0.86, 1.16), 0.0, 1.0)
-            ink_col = torch.clamp(dec_bchw * 0.10, 0.0, 0.15)
-            out_bchw = torch.lerp(dec_bchw, ink_col, torch.clamp(tusk_ink_2d * 0.94, 0.0, 0.95))
-            out_bchw = torch.lerp(out_bchw, cel_tusk, torch.clamp(tusk_core_2d * 0.97, 0.0, 0.98))
-            return torch.clamp(out_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
-        tusk_dilated = _gaussian_blur_2d(tusk_ivory_core, 1.55)
-        tusk_rim_dark = torch.clamp((tusk_dilated - tusk_ivory_core) * 2.4, 0.0, 1.0) * mouth_zone
-        tusk_struct_m = _gaussian_blur_2d(torch.clamp(tusk_ivory_core * 1.65 + tusk_rim_dark * 0.82, 0.0, 1.0), 0.60)
-        luma_loss = torch.clamp((src_lum - dec_lum + 0.025) / 0.065, 0.68 if has_orc_tusks else 0.0, 1.0)
-        red_humanize = torch.clamp((dec_red_ex - src_red_ex + 0.015) / 0.070, 0.64 if has_orc_tusks else 0.0, 1.0)
-        need_restore = torch.maximum(luma_loss, red_humanize)
-        bone_ivory = torch.cat([torch.full_like(sr, 0.92), torch.full_like(sg, 0.88), torch.full_like(sb, 0.80)], dim=1) * torch.clamp(illum_ratio, 0.82, 1.18)
-        base_tusk_col = torch.lerp(bone_ivory, lit_src, torch.clamp((src_lum - 0.35) * 2.5, 0.0, 0.75))
-        if s_low in ('unreal-engine-5', 'dark-fantasy-cgi', 'dark-fantasy-real', 'dark-fantasy'):
-            ridge_spec = torch.clamp((src_lum - src_fine_lum) * 2.4, -0.06, 0.18)
-            bone_tint = torch.cat([base_tusk_col[:, 0:1] * 1.04 + ridge_spec, base_tusk_col[:, 1:2] * 1.02 + ridge_spec, base_tusk_col[:, 2:3] * 0.96 + ridge_spec * 0.85], dim=1)
-            tusk_stylized = torch.clamp(bone_tint, 0.0, 1.0)
-        else:
-            ridge_micro = (src_bchw - _gaussian_blur_2d(src_bchw, 1.2)) * 1.25
-            tusk_stylized = torch.clamp(base_tusk_col + ridge_micro, 0.0, 1.0)
-        eff_alpha = torch.clamp(tusk_struct_m * need_restore * 0.96, 0.0, 0.98)
-        out_bchw = torch.lerp(dec_bchw, tusk_stylized, eff_alpha)
-        return torch.clamp(out_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
-    except Exception:
-        return decoded_bhwc
-
-
 def _prompt_requests_skin_tone_override(raw_prompt: str) -> bool:
     txt = str(raw_prompt or '').strip()
     if not txt:
@@ -1300,138 +1527,6 @@ def _prompt_requests_skin_tone_override(raw_prompt: str) -> bool:
         r')'
     )
     return bool(re.search(skin_pat, txt))
-
-
-def _harmonize_2d_i2i_skin_albedo_bhwc(decoded_bhwc: torch.Tensor, ref_bhwc: torch.Tensor, style_low: str='anime', dock_cfg: dict=None, has_multi_cast: bool=False, raw_prompt: str='') -> torch.Tensor:
-    if has_multi_cast or _prompt_requests_skin_tone_override(raw_prompt) or not isinstance(decoded_bhwc, torch.Tensor) or decoded_bhwc.ndim != 4 or not isinstance(ref_bhwc, torch.Tensor) or ref_bhwc.ndim != 4:
-        return decoded_bhwc
-    s_low = str(style_low or 'realism').strip().lower()
-    if s_low not in ('anime', 'cartoonish'):
-        return decoded_bhwc
-    try:
-        import torch.nn.functional as F
-        dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        dec_bchw = decoded_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        src_bchw = ref_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        (ih, iw) = (int(dec_bchw.shape[-2]), int(dec_bchw.shape[-1]))
-        if int(src_bchw.shape[-2]) != ih or int(src_bchw.shape[-1]) != iw:
-            src_bchw = F.interpolate(src_bchw, size=(ih, iw), mode='bilinear', align_corners=False)
-        zones_src = _compute_neural_anatomy_zones(src_bchw, dock_cfg=dock_cfg)
-        zones_dec = _compute_neural_anatomy_zones(dec_bchw, dock_cfg=dock_cfg)
-        src_lum = 0.299 * src_bchw[:, 0:1] + 0.587 * src_bchw[:, 1:2] + 0.114 * src_bchw[:, 2:3]
-        dec_lum = 0.299 * dec_bchw[:, 0:1] + 0.587 * dec_bchw[:, 1:2] + 0.114 * dec_bchw[:, 2:3]
-        src_chr = torch.amax(src_bchw, dim=1, keepdim=True) - torch.amin(src_bchw, dim=1, keepdim=True)
-        dec_chr = torch.amax(dec_bchw, dim=1, keepdim=True) - torch.amin(dec_bchw, dim=1, keepdim=True)
-        src_m = torch.clamp((zones_src['face'] * 1.15 + zones_src['torso'] * 0.65 + zones_src['base_skin'] * 0.45) * (1.0 - zones_src['eyes'] * 2.2 - zones_src['mouth'] * 1.8), 0.0, 1.0)
-        src_m = src_m * ((src_lum > 0.08) & (src_lum < 0.95) & (src_chr < 0.52)).float()
-        dec_raw = torch.clamp(zones_dec['face'] * 1.10 + zones_dec['torso'] * 0.85 + zones_dec['hands'] * 0.80 + zones_dec['pelvic'] * 0.65 + zones_dec['base_skin'] * 0.75, 0.0, 1.0)
-        not_em = torch.clamp(1.0 - zones_dec['eyes'] * 2.4 - zones_dec['mouth'] * 1.8, 0.0, 1.0)
-        dec_m = dec_raw * not_em * ((dec_lum > 0.08) & (dec_lum < 0.94) & (dec_chr < 0.52)).float()
-        if float(src_m.sum().item()) < 32.0 or float(dec_m.sum().item()) < 32.0:
-            return decoded_bhwc
-        src_mean = (src_bchw * src_m).sum(dim=(2, 3), keepdim=True) / torch.clamp(src_m.sum(dim=(2, 3), keepdim=True), min=1.0)
-        dec_mean = (dec_bchw * dec_m).sum(dim=(2, 3), keepdim=True) / torch.clamp(dec_m.sum(dim=(2, 3), keepdim=True), min=1.0)
-        gain_rgb = torch.clamp(src_mean / torch.clamp(dec_mean, min=0.06), 0.72, 1.42)
-        src_lum_mean = float((0.299 * src_mean[:, 0] + 0.587 * src_mean[:, 1] + 0.114 * src_mean[:, 2]).mean().item())
-        ink_floor = min(0.14, max(0.04, src_lum_mean * 0.52))
-        ink_shield = torch.clamp((dec_lum - ink_floor) / 0.10, 0.0, 1.0)
-        not_vivid = torch.clamp((0.54 - dec_chr) / 0.14, 0.0, 1.0)
-        eff_mask = _gaussian_blur_2d(torch.clamp(dec_raw * not_em * not_vivid, 0.0, 1.0), 1.6) * ink_shield * 0.42
-        cal_bchw = torch.clamp(dec_bchw * torch.lerp(torch.ones_like(gain_rgb), gain_rgb, eff_mask), 0.0, 1.0)
-        return cal_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu()
-    except Exception:
-        return decoded_bhwc
-
-
-def _blend_i2i_reference_beauty_bhwc(decoded_bhwc: torch.Tensor, ref_bhwc: torch.Tensor, style_low: str='realism', raw_denoise: float=0.75, dock_cfg: dict=None, age_years: int=25, has_multi_cast: bool=False) -> torch.Tensor:
-    if not isinstance(decoded_bhwc, torch.Tensor) or decoded_bhwc.ndim != 4:
-        return decoded_bhwc
-    yrs = max(18, min(95, int(age_years or 25)))
-    s_low = str(style_low or 'realism').strip().lower()
-    if s_low in ('cartoonish', 'anime', 'semi-real', 'dark-fantasy-real', 'dark-fantasy-cgi', 'dark-fantasy', 'unreal-engine-5'):
-        return decoded_bhwc
-    if s_low != 'original' and float(raw_denoise) >= 0.78:
-        return decoded_bhwc
-    try:
-        import torch.nn.functional as F
-        dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        dec_bchw = decoded_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        dock_lock = float(dock_cfg.get('reference_face_lock_strength', 0.78)) if isinstance(dock_cfg, dict) else 0.78
-        if dock_lock <= 0.01:
-            return decoded_bhwc
-        (ih, iw) = (max(1, int(dec_bchw.shape[-2])), max(1, int(dec_bchw.shape[-1])))
-        zones = _compute_neural_anatomy_zones(dec_bchw, dock_cfg=dock_cfg)
-        (dec_r, dec_g, dec_b) = (dec_bchw[:, 0:1], dec_bchw[:, 1:2], dec_bchw[:, 2:3])
-        dec_lum = (0.299 * dec_r + 0.587 * dec_g + 0.114 * dec_b).clamp(0.02, 0.98)
-        lead_gate = torch.ones((1, 1, ih, iw), device=dev, dtype=torch.float32)
-        if has_multi_cast:
-            xx_px = torch.linspace(0.0, 1.0, steps=iw, device=dev, dtype=torch.float32).view(1, 1, 1, iw)
-            lead_gate = torch.sigmoid((0.50 - xx_px) * 28.0)
-        ny_px = torch.linspace(0.0, 1.0, steps=ih, device=dev, dtype=torch.float32).view(1, 1, ih, 1)
-        upper_head_gate = torch.clamp((0.35 - ny_px) / 0.08, 0.0, 1.0)
-        body_excl = torch.clamp(zones['torso'] * 1.45 + zones['pelvic'] * 1.5 + zones['hands'] * 1.25, 0.0, 1.0)
-        face_raw = _gaussian_blur_2d(torch.clamp((zones['face'] + 0.85 * zones['eyes']) * (1.0 - body_excl) * upper_head_gate, 0.0, 1.0), 2.5)
-        face_peak = torch.clamp(face_raw.amax(dim=(-2, -1), keepdim=True), min=0.15)
-        face_m = torch.clamp((face_raw / face_peak) * (1.0 - body_excl) * upper_head_gate, 0.0, 1.0) * lead_gate
-        dec_ivory = torch.clamp((dec_lum - 0.22) * 4.2, 0.0, 1.0) * torch.clamp(1.0 - (dec_r - dec_g - 0.08) * 3.2, 0.0, 1.0)
-        raw_tusk = _gaussian_blur_2d(dec_ivory, 1.8)
-        tusk_shield = torch.clamp(zones['mouth'] * raw_tusk * 2.1, 0.0, 0.92)
-        effective_face_m = face_m * (1.0 - tusk_shield)
-        dec_low = _gaussian_blur_2d(dec_bchw, 2.4)
-        dec_very_low = _gaussian_blur_2d(dec_bchw, 5.2)
-        dec_mid = dec_low - dec_very_low
-        dec_high = dec_bchw - dec_low
-        if isinstance(ref_bhwc, torch.Tensor) and ref_bhwc.ndim == 4:
-            ref_bchw = ref_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-            if int(ref_bchw.shape[-2]) != ih or int(ref_bchw.shape[-1]) != iw:
-                ref_bchw = F.interpolate(ref_bchw, size=(ih, iw), mode='bilinear', align_corners=False)
-            ref_high = ref_bchw - _gaussian_blur_2d(ref_bchw, 2.2)
-            skin_union = torch.clamp((zones['base_skin'] * 0.85 + zones['face'] + zones['torso'] * 0.75) * (1.0 - tusk_shield), 0.0, 1.0) * lead_gate
-            hf_gain = 0.42 if s_low == 'original' else 0.24
-            dec_bchw = torch.clamp(dec_bchw + ref_high * (hf_gain * skin_union), 0.0, 1.0)
-        if yrs <= 24:
-            cheek_lift = effective_face_m * (1.0 - zones['eyes']) * 0.010
-            blended_face = torch.clamp(dec_bchw + dec_high * (0.08 * effective_face_m) + cheek_lift, 0.0, 1.0)
-            face_blend_cap = 0.20
-        elif yrs <= 35:
-            blended_face = torch.clamp(dec_bchw + dec_mid * (0.05 * effective_face_m) + dec_high * (0.08 * effective_face_m), 0.0, 1.0)
-            face_blend_cap = 0.22
-        else:
-            blended_face = torch.clamp(dec_bchw + dec_mid * (0.08 * effective_face_m) + dec_high * (0.12 * effective_face_m), 0.0, 1.0)
-            face_blend_cap = 0.26
-        out_bchw = torch.lerp(dec_bchw, blended_face, torch.clamp(effective_face_m, 0.0, face_blend_cap))
-        return torch.clamp(out_bchw.permute(0, 2, 3, 1).contiguous().detach().cpu(), 0.0, 1.0)
-    except Exception:
-        return decoded_bhwc
-
-
-def _apply_live_action_photographic_physics_bhwc(image_bhwc: torch.Tensor, style_low: str='realism', seed: int=42, dock_cfg: dict=None, age_years: int=25, ref_background: torch.Tensor=None, horizon_relight_match: float=0.0) -> torch.Tensor:
-    if not isinstance(image_bhwc, torch.Tensor) or image_bhwc.ndim != 4:
-        return image_bhwc
-    relight_str = max(0.0, min(1.0, float(horizon_relight_match or 0.0)))
-    if relight_str <= 0.01 or not isinstance(ref_background, torch.Tensor) or ref_background.ndim < 3 or float(ref_background.abs().max().item()) <= 1e-04:
-        return image_bhwc
-    try:
-        import torch.nn.functional as F
-        dev = comfy.model_management.get_torch_device() if torch.cuda.is_available() else torch.device('cpu')
-        bchw = image_bhwc[:1, :, :, :3].to(device=dev, dtype=torch.float32).permute(0, 3, 1, 2).contiguous()
-        (ih, iw) = (int(bchw.shape[-2]), int(bchw.shape[-1]))
-        zones = _compute_neural_anatomy_zones(bchw, dock_cfg=dock_cfg)
-        bg_t = ref_background.detach().to(device=dev, dtype=torch.float32)
-        if bg_t.ndim == 3:
-            bg_t = bg_t.unsqueeze(0)
-        bg_bchw = bg_t[:1, :, :, :3].permute(0, 3, 1, 2).contiguous()
-        if int(bg_bchw.shape[-2]) != ih or int(bg_bchw.shape[-1]) != iw:
-            bg_bchw = F.interpolate(bg_bchw, size=(ih, iw), mode='bilinear', align_corners=False)
-        fg_union = _gaussian_blur_2d(torch.clamp(zones['base_skin'] + zones['face'] + zones['torso'] + zones['pelvic'] + zones['hands'] + zones['feet'], 0.0, 1.0), 4.0)
-        rim_band = torch.clamp(_gaussian_blur_2d(fg_union, 6.0) - fg_union * 0.82, 0.0, 1.0)
-        bg_amb = bg_bchw.mean(dim=(2, 3), keepdim=True)
-        fg_amb = (bchw * fg_union).sum(dim=(2, 3), keepdim=True) / torch.clamp(fg_union.sum(dim=(2, 3), keepdim=True), min=16.0)
-        relit_fg = torch.clamp(bchw + (bg_amb - fg_amb) * (relight_str * 0.28) + rim_band * (bg_bchw - bchw) * (relight_str * 0.42), 0.0, 1.0)
-        out_bchw = torch.lerp(bchw, relit_fg, torch.clamp(fg_union + rim_band, 0.0, 1.0))
-        return torch.clamp(out_bchw, 0.0, 1.0).permute(0, 2, 3, 1).contiguous().detach().cpu()
-    except Exception:
-        return image_bhwc
 
 
 def _apply_frequency_separation_polish(image_bhwc: torch.Tensor, blur_radius: float=3.5, texture_strength: float=1.08, mix_opacity: float=0.65, dock_cfg: dict=None):
@@ -1492,56 +1587,376 @@ def _compose_multi_reference_canvas(primary_img, ref_person=None, ref_clothing=N
     base_bchw = p_bchw if p_bchw is not None else (r4_bchw if r4_bchw is not None else (r2_bchw if r2_bchw is not None else r3_bchw))
     if base_bchw is None:
         return torch.zeros((1, h, w, 3), dtype=torch.float32, device='cpu')
+    return torch.clamp(base_bchw.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
 
-    def _extract_subject_alpha(img_bchw: torch.Tensor) -> torch.Tensor:
-        border_top = img_bchw[:, :, :max(2, h // 16), :].mean(dim=(2, 3), keepdim=True)
-        border_left = img_bchw[:, :, :, :max(2, w // 16)].mean(dim=(2, 3), keepdim=True)
-        border_right = img_bchw[:, :, :, -max(2, w // 16):].mean(dim=(2, 3), keepdim=True)
-        bg_color = (border_top + border_left + border_right) / 3.0
-        color_dist = (img_bchw - bg_color).abs().mean(dim=1, keepdim=True)
-        color_mask = torch.clamp((color_dist - 0.05) / 0.16, 0.0, 1.0)
-        yy = torch.linspace(-1.0, 1.0, h, device=img_bchw.device).view(1, 1, h, 1).expand(1, 1, h, w)
-        xx = torch.linspace(-1.0, 1.0, w, device=img_bchw.device).view(1, 1, 1, w).expand(1, 1, h, w)
-        spatial_prior = torch.clamp(1.0 - (xx / 0.68) ** 2 - ((yy - 0.08) / 0.88) ** 2, 0.0, 1.0)
+
+def _build_slot1_pose_background_preserve_noise_mask(
+    src_bhwc: torch.Tensor,
+    s1_subject_mask: torch.Tensor = None,
+    ref_lat_zones: dict = None,
+    target_h: int = 832,
+    target_w: int = 1248,
+    slot1_strength: float = 0.85,
+) -> torch.Tensor:
+    import torch.nn.functional as F
+    h = max(64, int(target_h))
+    w = max(64, int(target_w))
+    subj_11hw = torch.zeros((1, 1, h, w), dtype=torch.float32, device='cpu')
+    if isinstance(s1_subject_mask, torch.Tensor) and s1_subject_mask.numel() > 0:
+        sm = s1_subject_mask.detach().cpu().float()
+        if sm.ndim == 2:
+            sm = sm.unsqueeze(0).unsqueeze(0)
+        elif sm.ndim == 3:
+            sm = sm[:1].unsqueeze(1)
+        elif sm.ndim == 4:
+            sm = sm[:1, :1]
+        if sm.ndim == 4:
+            if sm.shape[-2:] != (h, w):
+                sm = F.interpolate(sm, size=(h, w), mode='bilinear', align_corners=False)
+            subj_11hw = torch.maximum(subj_11hw, torch.clamp(sm, 0.0, 1.0))
+    if isinstance(ref_lat_zones, dict):
+        for zk in ('face', 'torso', 'pelvic', 'hands', 'feet', 'anat_core'):
+            zt = ref_lat_zones.get(zk)
+            if isinstance(zt, torch.Tensor) and zt.ndim == 4 and zt.numel() > 0:
+                zu = F.interpolate(zt[:1, :1].detach().cpu().float(), size=(h, w), mode='bilinear', align_corners=False)
+                subj_11hw = torch.maximum(subj_11hw, torch.clamp(zu * 1.25, 0.0, 1.0))
+    if float(subj_11hw.max().item()) <= 0.04 and isinstance(src_bhwc, torch.Tensor) and src_bhwc.ndim == 4:
+        bchw_fb = src_bhwc[:1, :, :, :3].detach().cpu().float().permute(0, 3, 1, 2).contiguous()
+        small_fb = F.interpolate(bchw_fb, size=(min(384, h), min(384, w)), mode='bilinear', align_corners=False)
+        z_fb = _compute_neural_anatomy_zones(small_fb)
+        union_fb = torch.clamp(z_fb['face'] + z_fb['torso'] + z_fb['pelvic'] + z_fb['hands'] + z_fb['feet'], 0.0, 1.0)
+        subj_11hw = F.interpolate(union_fb, size=(h, w), mode='bilinear', align_corners=False)
+    k_dil = max(15, int(round(min(h, w) * 0.085)) | 1)
+    if k_dil % 2 == 0:
+        k_dil += 1
+    dilated = F.max_pool2d(subj_11hw, kernel_size=k_dil, stride=1, padding=k_dil // 2)
+    halo = _gaussian_blur_2d(torch.clamp(dilated * 1.35, 0.0, 1.0), max(8.0, min(h, w) * 0.028))
+    halo = torch.clamp(halo * 1.18, 0.0, 1.0)
+    s1_str = max(0.0, min(1.0, float(slot1_strength or 0.85)))
+    bg_floor = max(0.48, min(0.78, 1.0 - 0.46 * s1_str))
+    mask_1hw = bg_floor + (1.0 - bg_floor) * halo[:, 0, :, :]
+    return torch.clamp(mask_1hw, 0.0, 1.0).contiguous()
+
+
+def _compute_face_foreground_occlusion_shield_bchw(
+    img_bchw: torch.Tensor,
+    face_zone_11hw: torch.Tensor = None,
+    hands_zone_11hw: torch.Tensor = None,
+    base_skin_11hw: torch.Tensor = None,
+) -> torch.Tensor:
+    import torch.nn.functional as F
+    if not isinstance(img_bchw, torch.Tensor) or img_bchw.ndim != 4:
+        return torch.zeros((1, 1, 64, 64), dtype=torch.float32)
+    (_, _, h, w) = img_bchw.shape
+    dev = img_bchw.device
+    fz = face_zone_11hw.to(device=dev, dtype=torch.float32) if isinstance(face_zone_11hw, torch.Tensor) else torch.zeros((1, 1, h, w), dtype=torch.float32, device=dev)
+    hz = hands_zone_11hw.to(device=dev, dtype=torch.float32) if isinstance(hands_zone_11hw, torch.Tensor) else torch.zeros((1, 1, h, w), dtype=torch.float32, device=dev)
+    if fz.shape[-2:] != (h, w):
+        fz = F.interpolate(fz, size=(h, w), mode='bilinear', align_corners=False)
+    if hz.shape[-2:] != (h, w):
+        hz = F.interpolate(hz, size=(h, w), mode='bilinear', align_corners=False)
+    if isinstance(base_skin_11hw, torch.Tensor):
+        sk = base_skin_11hw.to(device=dev, dtype=torch.float32)
+        if sk.shape[-2:] != (h, w):
+            sk = F.interpolate(sk, size=(h, w), mode='bilinear', align_corners=False)
+    else:
+        (rc, gc, bc) = (img_bchw[:, 0:1], img_bchw[:, 1:2], img_bchw[:, 2:3])
+        yl = 0.299 * rc + 0.587 * gc + 0.114 * bc
+        cr = (rc - yl) * 0.713 + 0.5
+        cb = (bc - yl) * 0.564 + 0.5
+        sk = torch.exp(-(((cr - 0.575) / 0.14) ** 2 + ((cb - 0.435) / 0.14) ** 2))
+    box_n = _weighted_zone_bbox_norm(fz, (0.04, 0.25, 0.38, 0.75))
+    fy1, fy2 = float(box_n[0]) * h, float(box_n[2]) * h
+    face_span_h = max(12.0, fy2 - fy1)
+    yy = torch.arange(h, dtype=torch.float32, device=dev).view(1, 1, h, 1).expand(1, 1, h, w)
+    lower_face_prop_gate = torch.clamp((yy - (fy1 + 0.48 * face_span_h)) / max(2.0, 0.10 * face_span_h), 0.0, 1.0)
+    (r_c, g_c, b_c) = (img_bchw[:, 0:1], img_bchw[:, 1:2], img_bchw[:, 2:3])
+    luma = 0.299 * r_c + 0.587 * g_c + 0.114 * b_c
+    gx = F.pad(luma[:, :, :, 1:] - luma[:, :, :, :-1], (0, 1, 0, 0))
+    gy = F.pad(luma[:, :, 1:, :] - luma[:, :, :-1, :], (0, 0, 0, 1))
+    edge_mag = torch.clamp(torch.sqrt(gx * gx + gy * gy + 1e-06) * 5.2, 0.0, 1.0)
+    non_skin_rigid = torch.clamp((0.36 - sk) / 0.24, 0.0, 1.0) * torch.clamp(edge_mag * 0.65 + (0.28 - luma).clamp(min=0.0) * 1.8, 0.0, 1.0)
+    prop_occ = _gaussian_blur_2d(non_skin_rigid * lower_face_prop_gate * torch.clamp(fz * 1.5, 0.0, 1.0), 2.4)
+    hand_occ = torch.clamp(hz * 1.35, 0.0, 1.0)
+    shield = _gaussian_blur_2d(torch.clamp(torch.maximum(hand_occ, prop_occ * 1.45), 0.0, 1.0), 1.8)
+    return torch.clamp(shield, 0.0, 1.0)
+
+
+def _apply_zero_ghost_slot2_face_identity_swap_bhwc(
+    decoded_bhwc: torch.Tensor,
+    slot2_person_bhwc: torch.Tensor,
+    identity_strength: float = 0.88,
+    dock_cfg: dict = None,
+) -> tuple:
+    if (
+        not isinstance(decoded_bhwc, torch.Tensor)
+        or decoded_bhwc.ndim != 4
+        or not isinstance(slot2_person_bhwc, torch.Tensor)
+        or slot2_person_bhwc.ndim < 3
+        or float(identity_strength or 0.0) <= 0.05
+    ):
+        return (decoded_bhwc, False)
+    s2_bhwc = slot2_person_bhwc.unsqueeze(0) if slot2_person_bhwc.ndim == 3 else slot2_person_bhwc[:1]
+    s2_bhwc = torch.clamp(s2_bhwc[:, :, :, :3].detach().cpu().float(), 0.0, 1.0).contiguous()
+    orig_bhwc = torch.clamp(decoded_bhwc[:, :, :, :3].detach().cpu().float(), 0.0, 1.0).contiguous()
+    swapped_1hwc = None
+    swap_engine_name = ''
+    try:
+        import nodes as _comfy_nodes
+        import folder_paths as _fp
+        node_map = getattr(_comfy_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
+        onnx_list = []
         try:
-            zones = _compute_neural_anatomy_zones(img_bchw)
-            anat_m = torch.clamp(zones['base_skin'] + zones['face'] + zones['torso'] + zones['pelvic'] + zones['hands'] + zones['feet'], 0.0, 1.0)
+            onnx_list = [f for f in (_fp.get_filename_list('insightface') or []) if 'inswapper' in str(f).lower() or str(f).lower().endswith('.onnx')]
         except Exception:
-            anat_m = torch.zeros_like(color_mask)
-        combined = torch.clamp(torch.maximum(anat_m, color_mask * (0.45 + 0.55 * spatial_prior)), 0.0, 1.0)
-        if float(combined.mean().item()) < 0.08:
-            combined = spatial_prior
-        return _gaussian_blur_2d(combined, 6.0).clamp(0.0, 1.0)
-
-    canvas = base_bchw.clone()
-    if r4_bchw is not None and p_bchw is not None:
-        fg_alpha = _extract_subject_alpha(p_bchw)
-        hard_fg = _gaussian_blur_2d(torch.clamp((fg_alpha - 0.22) / 0.58, 0.0, 1.0), 2.5)
-        relight_w = max(0.0, min(1.0, float(horizon_relight_match or 0.0))) * 0.28
-        bg_mean = r4_bchw.mean(dim=(2, 3), keepdim=True)
-        rim_band = torch.clamp(fg_alpha - hard_fg * 0.85, 0.0, 1.0)
-        fg_relit = torch.clamp(
-            p_bchw * (1.0 - relight_w * 0.45) + bg_mean * (relight_w * 0.45) + rim_band * (r4_bchw - p_bchw) * relight_w,
-            0.0,
-            1.0,
-        )
-        canvas = hard_fg * fg_relit + (1.0 - hard_fg) * r4_bchw
-    elif r4_bchw is not None:
-        canvas = r4_bchw.clone()
-
-    if r3_bchw is not None:
+            onnx_list = []
+        onnx_model_name = onnx_list[0] if onnx_list else 'inswapper_128.onnx'
+        for reactor_cls_name in ('ReActorFaceSwap', 'ReActorFaceSwapOpt'):
+            r_cls = node_map.get(reactor_cls_name)
+            if r_cls is None:
+                continue
+            r_inst = r_cls()
+            fn_name = getattr(r_cls, 'FUNCTION', 'execute')
+            fn_call = getattr(r_inst, fn_name, None)
+            if not callable(fn_call):
+                continue
+            in_types = r_cls.INPUT_TYPES() if hasattr(r_cls, 'INPUT_TYPES') else {}
+            req_d = (in_types.get('required') or {}) if isinstance(in_types, dict) else {}
+            opt_d = (in_types.get('optional') or {}) if isinstance(in_types, dict) else {}
+            call_kw = {}
+            for k_in, spec_in in req_d.items():
+                if k_in == 'enabled':
+                    call_kw[k_in] = True
+                elif k_in == 'input_image':
+                    call_kw[k_in] = orig_bhwc[:1]
+                elif k_in == 'source_image':
+                    call_kw[k_in] = s2_bhwc[:1]
+                elif k_in == 'face_model':
+                    call_kw[k_in] = 'none'
+                elif k_in == 'swap_model':
+                    opts = spec_in[0] if (isinstance(spec_in, (list, tuple)) and len(spec_in) > 0 and isinstance(spec_in[0], (list, tuple))) else []
+                    call_kw[k_in] = opts[0] if (opts and onnx_model_name not in opts) else onnx_model_name
+                elif k_in == 'facedetection':
+                    opts = spec_in[0] if (isinstance(spec_in, (list, tuple)) and len(spec_in) > 0 and isinstance(spec_in[0], (list, tuple))) else []
+                    call_kw[k_in] = 'retinaface_resnet50' if (not opts or 'retinaface_resnet50' in opts) else opts[0]
+                elif k_in == 'face_restore_model':
+                    call_kw[k_in] = 'none'
+                elif k_in in ('face_restore_visibility', 'codeformer_weight'):
+                    call_kw[k_in] = 0.5
+                elif 'gender' in k_in:
+                    call_kw[k_in] = 'no'
+                elif 'index' in k_in:
+                    call_kw[k_in] = '0'
+                elif k_in == 'console_log_level':
+                    call_kw[k_in] = 0
+                elif isinstance(spec_in, (list, tuple)) and len(spec_in) > 0:
+                    if isinstance(spec_in[0], (list, tuple)) and len(spec_in[0]) > 0:
+                        call_kw[k_in] = spec_in[0][0]
+                    elif len(spec_in) > 1 and isinstance(spec_in[1], dict) and 'default' in spec_in[1]:
+                        call_kw[k_in] = spec_in[1]['default']
+            if 'source_image' in opt_d or 'source_image' not in call_kw:
+                if 'source_image' in opt_d:
+                    call_kw['source_image'] = s2_bhwc[:1]
+            if 'input_image' in opt_d and 'input_image' not in call_kw:
+                call_kw['input_image'] = orig_bhwc[:1]
+            if 'face_model' in opt_d and 'face_model' not in call_kw:
+                fm_spec = opt_d['face_model']
+                fm_opts = fm_spec[0] if (isinstance(fm_spec, (list, tuple)) and len(fm_spec) > 0 and isinstance(fm_spec[0], (list, tuple))) else []
+                call_kw['face_model'] = next((o for o in fm_opts if str(o).lower() == 'none'), 'none')
+            r_out = fn_call(**call_kw)
+            cand_t = r_out[0] if isinstance(r_out, (list, tuple)) and len(r_out) > 0 else None
+            if isinstance(cand_t, torch.Tensor) and cand_t.ndim == 4 and cand_t.shape[1:3] == orig_bhwc.shape[1:3]:
+                diff_max = float((cand_t[:1, :, :, :3].detach().cpu().float() - orig_bhwc[:1]).abs().max().item())
+                if diff_max > 1e-03:
+                    swapped_1hwc = torch.clamp(cand_t[:1, :, :, :3].detach().cpu().float(), 0.0, 1.0)
+                    swap_engine_name = reactor_cls_name
+                    break
+    except Exception:
+        swapped_1hwc = None
+    if swapped_1hwc is None:
         try:
-            from .engine_ez_13_cinematrix_omni_reference_loader import warp_ootdiffusion_garment_to_subject
-            canvas, _, _ = warp_ootdiffusion_garment_to_subject(
-                canvas,
-                r3_bchw,
-                ootd_strength=float(ootd_strength if ootd_strength is not None else 0.85),
-                preserve_neck_and_hands=bool(preserve_neck_and_hands),
-            )
+            from pathlib import Path
+            import numpy as np
+            import cv2
+            import insightface
+            import folder_paths as _fp
+            models_root = Path(_fp.models_dir)
+            cand_onnx = None
+            for p_cand in (
+                models_root / 'insightface' / 'inswapper_128.onnx',
+                models_root / 'insightface' / 'models' / 'inswapper_128.onnx',
+            ):
+                if p_cand.is_file():
+                    cand_onnx = p_cand
+                    break
+            if cand_onnx is not None:
+                providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+                app_if = insightface.app.FaceAnalysis(name='buffalo_l', root=str(models_root / 'insightface'), providers=providers)
+                app_if.prepare(ctx_id=0, det_size=(640, 640))
+                src_bgr = cv2.cvtColor(np.clip(s2_bhwc[0].numpy() * 255.0, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+                dst_bgr = cv2.cvtColor(np.clip(orig_bhwc[0].numpy() * 255.0, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+                src_faces = app_if.get(src_bgr)
+                dst_faces = app_if.get(dst_bgr)
+                if src_faces and dst_faces:
+                    src_face = sorted(src_faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]), reverse=True)[0]
+                    dst_face = sorted(dst_faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]), reverse=True)[0]
+                    swapper = insightface.model_zoo.get_model(str(cand_onnx), providers=providers)
+                    res_bgr = swapper.get(dst_bgr.copy(), dst_face, src_face, paste_back=True)
+                    res_rgb = cv2.cvtColor(res_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+                    swapped_1hwc = torch.from_numpy(res_rgb).unsqueeze(0).clamp(0.0, 1.0)
+                    swap_engine_name = 'InsightFace_InSwapper128_ONNX'
+        except Exception:
+            swapped_1hwc = None
+    if swapped_1hwc is None:
+        print('[EZ-04-FACEID] ℹ️ Ingen lokal ONNX InSwapper/ReActor-modell hittades -> 0% pixel-blend utförd (noll ghosting); kör ren Krea 2 ADetailer Face-Refine.')
+        return (decoded_bhwc, False)
+    orig_bchw = orig_bhwc[:1].permute(0, 3, 1, 2).contiguous()
+    swap_bchw = swapped_1hwc[:1].permute(0, 3, 1, 2).contiguous()
+    zones = _compute_neural_anatomy_zones(orig_bchw, dock_cfg=dock_cfg)
+    occ_shield = _compute_face_foreground_occlusion_shield_bchw(orig_bchw, zones.get('face'), zones.get('hands'), zones.get('base_skin'))
+    unocc_face = torch.clamp(zones['face'] * (1.0 - occ_shield), 0.0, 1.0)
+    if float(unocc_face.max().item()) > 0.08:
+        (o_mean, _) = _compute_masked_rgb_stats(orig_bchw, unocc_face)
+        (s_mean, _) = _compute_masked_rgb_stats(swap_bchw, unocc_face)
+        relight_ratio = torch.clamp(o_mean / torch.clamp(s_mean, min=0.06), 0.84, 1.18)
+        swap_bchw = torch.clamp(torch.lerp(swap_bchw, swap_bchw * relight_ratio, 0.55), 0.0, 1.0)
+    shield_gate = torch.clamp(1.0 - occ_shield, 0.0, 1.0)
+    comp_bchw = swap_bchw * shield_gate + orig_bchw * (1.0 - shield_gate)
+    out_all = orig_bhwc.clone()
+    out_all[0] = torch.clamp(comp_bchw[0].permute(1, 2, 0).contiguous(), 0.0, 1.0)
+    print(f'[EZ-04-FACEID] 🎭 Zero-Ghost 3D Landmark FaceSwap ({swap_engine_name}) applicerad med Occlusion-Shield (0% dubbelkontur-blend).')
+    return (out_all.to(device=decoded_bhwc.device, dtype=decoded_bhwc.dtype), True)
+
+
+def _run_krea2_adetailer_face_refine_pass_bhwc(
+    decoded_bhwc: torch.Tensor,
+    stage1_model,
+    image_vae,
+    positive,
+    negative,
+    eff_seed: int,
+    stage1_steps: int,
+    stage1_cfg: float,
+    stage1_sampler_name: str,
+    stage1_scheduler: str,
+    adetailer_denoise: float = 0.32,
+    tier_profile: dict = None,
+    dock_cfg: dict = None,
+) -> torch.Tensor:
+    import torch.nn.functional as F
+    if (
+        not isinstance(decoded_bhwc, torch.Tensor)
+        or decoded_bhwc.ndim != 4
+        or decoded_bhwc.shape[0] < 1
+        or stage1_model is None
+        or image_vae is None
+        or positive is None
+        or negative is None
+        or float(adetailer_denoise or 0.0) <= 0.05
+    ):
+        return decoded_bhwc
+    eff_denoise = max(0.12, min(0.46, float(adetailer_denoise)))
+    work_1hwc = torch.clamp(decoded_bhwc[:1, :, :, :3].detach().cpu().float(), 0.0, 1.0).contiguous()
+    (_, ih, iw, _) = work_1hwc.shape
+    if ih < 128 or iw < 128:
+        return decoded_bhwc
+    work_bchw = work_1hwc.permute(0, 3, 1, 2).contiguous()
+    zones = _compute_neural_anatomy_zones(work_bchw, dock_cfg=dock_cfg)
+    face_z = zones.get('face')
+    if not isinstance(face_z, torch.Tensor) or float(face_z.max().item()) <= 0.08:
+        print('[EZ-04-ADETAILER] ℹ️ Ingen tydlig ansiktszon detekterad i bilden -> Hoppar över ADetailer Face-Pass.')
+        return decoded_bhwc
+    sentinel = (-1.0, -1.0, -1.0, -1.0)
+    fbox = _weighted_zone_bbox_norm(face_z, sentinel)
+    if fbox == sentinel:
+        return decoded_bhwc
+    cy_px = 0.5 * (fbox[0] + fbox[2]) * ih
+    cx_px = 0.5 * (fbox[1] + fbox[3]) * iw
+    fh_px = (fbox[2] - fbox[0]) * ih
+    fw_px = (fbox[3] - fbox[1]) * iw
+    box_side = int(round(max(fh_px, fw_px) * 1.48 / 16.0) * 16)
+    box_side = max(128, min(min(ih, iw), box_side))
+    y1 = max(0, min(ih - box_side, int(round(cy_px - 0.5 * box_side))))
+    x1 = max(0, min(iw - box_side, int(round(cx_px - 0.5 * box_side))))
+    y2 = min(ih, y1 + box_side)
+    x2 = min(iw, x1 + box_side)
+    crop_h = y2 - y1
+    crop_w = x2 - x1
+    if crop_h < 96 or crop_w < 96:
+        return decoded_bhwc
+    occ_full = _compute_face_foreground_occlusion_shield_bchw(work_bchw, face_z, zones.get('hands'), zones.get('base_skin'))
+    ad_res = 896 if max(ih, iw) >= 1440 else 768
+    crop_bchw = work_bchw[:, :, y1:y2, x1:x2].contiguous()
+    crop_up_bchw = comfy.utils.common_upscale(crop_bchw, ad_res, ad_res, 'lanczos', 'center')
+    crop_up_bhwc = torch.clamp(crop_up_bchw.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+    occ_crop_up = F.interpolate(occ_full[:, :, y1:y2, x1:x2], size=(ad_res, ad_res), mode='bilinear', align_corners=False)
+    gy = torch.linspace(-1.0, 1.0, steps=ad_res, dtype=torch.float32).view(1, 1, ad_res, 1).expand(1, 1, ad_res, ad_res)
+    gx = torch.linspace(-1.0, 1.0, steps=ad_res, dtype=torch.float32).view(1, 1, 1, ad_res).expand(1, 1, ad_res, ad_res)
+    rad = torch.sqrt((gy / 0.88) ** 2 + (gx / 0.84) ** 2 + 1e-06)
+    taper_t = torch.clamp((0.96 - rad) / 0.34, 0.0, 1.0)
+    ellip_mask = 0.5 * (1.0 - torch.cos(math.pi * taper_t))
+    ad_mask_11hw = torch.clamp(ellip_mask * torch.clamp(1.0 - occ_crop_up, 0.0, 1.0), 0.0, 1.0)
+    prof = dict(tier_profile) if isinstance(tier_profile, dict) else {}
+    tile_sz = int(prof.get('tile_size', 512) or 512)
+    try:
+        try:
+            ad_enc = image_vae.encode(crop_up_bhwc)
+        except Exception:
+            ad_enc = image_vae.encode_tiled(crop_up_bhwc, tile_x=tile_sz, tile_y=tile_sz)
+        ad_expects_5d = str(getattr(stage1_model, '_ez_image_arch', '') or '').strip().lower() == 'anima'
+        try:
+            if int(getattr(stage1_model.get_model_object('latent_format'), 'latent_dimensions', 2) or 2) == 3:
+                ad_expects_5d = True
         except Exception:
             pass
-
-    return torch.clamp(canvas.permute(0, 2, 3, 1).contiguous(), 0.0, 1.0)
+        if ad_expects_5d:
+            if ad_enc.ndim == 4:
+                ad_enc = ad_enc.unsqueeze(2)
+            elif ad_enc.ndim == 5 and int(ad_enc.shape[2]) > 1:
+                ad_enc = ad_enc[:, :, :1, :, :]
+        elif ad_enc.ndim == 5:
+            ad_enc = ad_enc[:, :, 0, :, :]
+        ad_lat_in = {
+            'samples': ad_enc.detach().cpu(),
+            'noise_mask': ad_mask_11hw[:, 0, :, :].detach().cpu(),
+        }
+        is_fast_turbo = bool(getattr(stage1_model, '_ez_baked_in_turbo', False) or getattr(stage1_model, '_ez_sdxl_dmd2_active', False) or getattr(stage1_model, '_ez_flux_schnell_active', False) or getattr(stage1_model, '_ez_flux_turbo_lora_active', False) or getattr(stage1_model, '_ez_anima_turbo_active', False))
+        ad_steps = max(5, min(8, int(stage1_steps))) if is_fast_turbo else max(12, min(20, int(stage1_steps)))
+        ad_sig = _sigma_schedule(stage1_model, ad_steps, stage1_sampler_name, stage1_scheduler, denoise=eff_denoise)
+        print(f'[EZ-04-ADETAILER] 🔍 Krea 2 ADetailer Face-Crop Refine ({crop_w}x{crop_h} -> {ad_res}x{ad_res} | Denoise {eff_denoise:.2f} | {max(1, len(ad_sig)-1)} stp)')
+        ad_out = sample_stage_with_sigmas(
+            stage1_model,
+            int(eff_seed) + 704,
+            stage1_cfg,
+            stage1_sampler_name,
+            stage1_scheduler,
+            positive,
+            negative,
+            ad_lat_in,
+            ad_sig,
+            disable_noise=False,
+            tier_profile=prof,
+        )
+        if hasattr(comfy.model_management, 'unload_all_models'):
+            comfy.model_management.unload_all_models()
+        if hasattr(comfy.model_management, 'soft_empty_cache'):
+            comfy.model_management.soft_empty_cache()
+        try:
+            ad_dec = image_vae.decode(ad_out['samples'])
+        except Exception:
+            ad_dec = image_vae.decode_tiled(ad_out['samples'], tile_x=tile_sz, tile_y=tile_sz)
+        if ad_dec.ndim == 5:
+            ad_dec = ad_dec.reshape(-1, ad_dec.shape[-3], ad_dec.shape[-2], ad_dec.shape[-1])
+        ad_dec_bchw = torch.clamp(ad_dec[:1, :, :, :3].detach().cpu().float(), 0.0, 1.0).permute(0, 3, 1, 2).contiguous()
+        ad_back_bchw = comfy.utils.common_upscale(ad_dec_bchw, crop_w, crop_h, 'lanczos', 'center')
+        blend_back = F.interpolate(ad_mask_11hw, size=(crop_h, crop_w), mode='bilinear', align_corners=False)
+        stitched_crop = ad_back_bchw * blend_back + crop_bchw * (1.0 - blend_back)
+        out_full = decoded_bhwc.clone()
+        out_full[0, y1:y2, x1:x2, :3] = torch.clamp(stitched_crop[0].permute(1, 2, 0).contiguous(), 0.0, 1.0).to(device=decoded_bhwc.device, dtype=decoded_bhwc.dtype)
+        return out_full
+    except Exception as exc_ad:
+        print(f'[EZ-04-ADETAILER] ⚠️ ADetailer Face-Refine hoppades över p.g.a. fel ({exc_ad}) -> behåller huvudbilden.')
+        return decoded_bhwc
 
 
 _KREA2_KEYFRAME_VAULT = {
@@ -1566,8 +1981,18 @@ def _compute_krea2_generation_signature(bus: dict, eff_pos_str: str, style_low: 
             ref_digests.append(f'{tuple(rt.shape)}:{float(rt.detach().float().mean().item()):.5f}')
         else:
             ref_digests.append('none')
+    ob_sig = bus.get('omni_reference_bundle') if (isinstance(bus, dict) and isinstance(bus.get('omni_reference_bundle'), dict)) else {}
+    omni_sig_meta = [
+        str(ob_sig.get('slot1_focus_mode') or ''),
+        round(float(ob_sig.get('slot1_strength', 0.85) or 0.85), 3),
+        str(ob_sig.get('slot2_focus_mode') or ''),
+        round(float(ob_sig.get('slot2_identity_strength', 0.88) or 0.88), 3),
+        round(float(ob_sig.get('slot2_adetailer_denoise', 0.32) or 0.32), 3),
+        round(float(ob_sig.get('slot3_ootd_strength', 0.85) or 0.85), 3),
+        round(float(ob_sig.get('slot4_horizon_relight_match', 0.55) or 0.55), 3),
+    ]
     payload = [
-        'v36_neutral_skin_albedo_with_prompt_override',
+        'v72_slot2_zero_ghost_adetailer',
         str(bus.get('krea2_image_config_sig') or eff_pos_str),
         str(bus.get('krea2_loader_03_sig') or ''),
         str(bus.get('image_trigger_words') or ''),
@@ -1596,6 +2021,7 @@ def _compute_krea2_generation_signature(bus: dict, eff_pos_str: str, style_low: 
         round(float(skin_texture_strength), 3),
         round(float(skin_polish_opacity), 3),
         sorted((str(k), str(v)) for k, v in (dock_cfg or {}).items()),
+        omni_sig_meta,
         ref_digests,
     ]
     raw_json = json.dumps(payload, ensure_ascii=False)
@@ -1677,6 +2103,10 @@ def _resolve_pipeline_video_model_metadata(bus: dict = None) -> dict:
     b = dict(bus) if isinstance(bus, dict) else {}
     vm_spec = b.get('civitai_video_model_spec') if isinstance(b.get('civitai_video_model_spec'), dict) else {}
     vl_spec = b.get('civitai_video_lora_spec') if isinstance(b.get('civitai_video_lora_spec'), dict) else {}
+    spec_clean_vloras = [
+        list(it) for it in (vl_spec.get('video_loras') or [])
+        if isinstance(it, (list, tuple)) and len(it) >= 2 and str(it[0] or '').strip() not in ('', 'None')
+    ]
     out = {
         'active_video_unet': str(b.get('active_video_unet') or b.get('video_unet_fl2va') or vm_spec.get('video_unet_fl2va') or '').strip(),
         'video_unet_fl2va': str(b.get('video_unet_fl2va') or b.get('active_video_unet') or vm_spec.get('video_unet_fl2va') or '').strip(),
@@ -1684,7 +2114,7 @@ def _resolve_pipeline_video_model_metadata(bus: dict = None) -> dict:
         'video_clip_name': str(b.get('video_clip_name') or vm_spec.get('video_clip_name') or '').strip(),
         'video_vae_name': str(b.get('video_vae_name') or vm_spec.get('video_vae_name') or '').strip(),
         'audio_vae_name': str(b.get('audio_vae_name') or vm_spec.get('audio_vae_name') or '').strip(),
-        'active_video_loras': list(b.get('active_video_loras') or vl_spec.get('video_loras') or []),
+        'active_video_loras': list(b.get('active_video_loras') or []),
         'video_turbo_lora': str(b.get('video_turbo_lora') or vl_spec.get('video_turbo_lora') or '').strip(),
     }
     try:
@@ -1711,6 +2141,7 @@ def _resolve_pipeline_video_model_metadata(bus: dict = None) -> dict:
                     c_type = str(n_def.get('class_type', ''))
                     n_in = n_def.get('inputs') if isinstance(n_def.get('inputs'), dict) else {}
                     if 'EZ_05' in c_type or 'VideoLoraStack' in c_type or 'VideoLoader' in c_type:
+                        hub_mode_05 = str(n_in.get('remote_hub_mode', 'local_priority') or 'local_priority').strip().lower()
                         for fk in ('video_unet_fl2va', 'video_unet_ref2va', 'video_clip_name', 'video_vae_name', 'audio_vae_name'):
                             val_s = n_in.get(fk)
                             if isinstance(val_s, str) and val_s.strip() and val_s.strip() != 'None':
@@ -1720,19 +2151,20 @@ def _resolve_pipeline_video_model_metadata(bus: dict = None) -> dict:
                         t_lora = n_in.get('video_turbo_lora_LOCKED')
                         if isinstance(t_lora, str) and t_lora.strip() and bool(n_in.get('enable_video_turbo_lora', True)):
                             out['video_turbo_lora'] = t_lora.strip()
-                        if not out['active_video_loras']:
-                            g_loras = []
-                            for idx_l in range(1, 5):
-                                l_name = n_in.get(f'video_lora_{idx_l}')
-                                l_en = bool(n_in.get(f'enable_video_lora_{idx_l}', True))
-                                if l_en and isinstance(l_name, str) and l_name.strip() not in ('', 'None'):
-                                    g_loras.append([
-                                        l_name.strip(),
-                                        float(n_in.get(f'lora_{idx_l}_video_strength', 0.5) or 0.0),
-                                        float(n_in.get(f'lora_{idx_l}_audio_strength', 0.0) or 0.0),
-                                    ])
-                            if g_loras:
-                                out['active_video_loras'] = g_loras
+                        g_loras = []
+                        for idx_l in range(1, 5):
+                            l_name = n_in.get(f'video_lora_{idx_l}')
+                            l_en = bool(n_in.get(f'enable_video_lora_{idx_l}', True))
+                            if l_en and isinstance(l_name, str) and l_name.strip() not in ('', 'None'):
+                                g_loras.append([
+                                    l_name.strip(),
+                                    float(n_in.get(f'lora_{idx_l}_video_strength', 0.5) or 0.0),
+                                    float(n_in.get(f'lora_{idx_l}_audio_strength', 0.0) or 0.0),
+                                ])
+                        if g_loras and (not hub_mode_05.startswith('hub_override') or not spec_clean_vloras):
+                            out['active_video_loras'] = g_loras
+                        elif not out['active_video_loras'] and spec_clean_vloras:
+                            out['active_video_loras'] = spec_clean_vloras
                     elif ('EZ_10' in c_type or 'CivitAI' in c_type) and (not out['active_video_unet'] or out['active_video_unet'] == 'None'):
                         v_u10 = n_in.get('video_unet_fl2va')
                         if isinstance(v_u10, str) and v_u10.strip() not in ('', 'None'):

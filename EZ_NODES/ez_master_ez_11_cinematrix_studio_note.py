@@ -20,10 +20,11 @@ class EZCinematrixStudioNoteAndGuide:
                     "STRING",
                     {
                         "default": (
-                            "🎬 Studio Notes / EZ [02] Dynamic 360s/72-Shot VLM Scaling, [03] Dialect Sanitizer, [07] 3D Latent Hysteresis & [13] 5-Slot Studio:\n"
-                            "- NEW! 📈 Dynamic Long-Form VLM Token & Context Scaling ([02]): Automatically scales up to 360s (72 shots), raises effective_max_tokens (6144➔8192) & llama_cpp n_ctx (8192➔12288), and enforces a uniform per-shot word quota (~38–68 words/shot) so 4–6 minute videos never truncate before [END_PROMPT].\n"
-                            "- NEW! 🧹 Krea 2 Prose Sanitizer ([02]) & Dialect Weight Normalizer ([03]): Strips (tag:1.2) weight brackets and runaway relative clauses on Krea 2 / Flux while escaping unweighted \\(medium\\) parentheses on Pony V6 XL & Illustrious XL. Both krea2_image_prompt and h3_video_timeline_prompt are 100% open STRING outputs ready for any text preview node.\n"
-                            "- NEW! ⚡ GPU-Vectorized 3D Dual-Threshold Hysteresis & 24-Channel Orthogonal Residual Spike Projection ([07]): Uses 3D max_pool3d hysteresis (seed_hi > 11.2, cand_lo > 6.5) and projects out only the corruptive 24-channel spike axis while preserving 92% of orthogonal skin pore and fabric texture energy."
+                            "🎬 Studio Notes / PRO v3.10.0 Tips & Tricks (v49 3D Pose-Bridge & Universal Spatial Affordance, v47/v48 Slot [5] Event-to-Prompt + Timed Entry, v45 SeedVR2 & v44 1-Pass Lip-Sync):\n"
+                            "- NEW (v47-v49)! 💡 Slot [5] Reference Video Tips ([13] ➔ [02]/[06]/[07]): Choose 'VLM_Action_And_Event_To_Prompt_Only' (0% pixel bleed), 'Hybrid_VLM_Event_Prompt', or 'Latent_3DVAE_Motion_Capture' in EZ [13]. Control exact event entry with 'slot5_timeline_entry_sec' (e.g. 10.0s mid-song/dialogue!), with automatic 3D Pose-Bridge, Smooth Center-of-Mass camera tracking, and universal surface physics.\n"
+                            "- NEW (v45)! 🧬 SeedVR2 Temporal Video Diffusion Upscaler in [08] (4n+1 before RIFE 2x) + hardware-optimal auto-download & strict Safetensors > GGUF priority in [10]/[08], plus sovereign EZ [01] T2I vs I2I/I2V authority.\n"
+                            "- NEW (v44 & v42)! 👄 Unbroken 1-Pass MiniMax H3 Joint AV Lip-Sync ([07]/[02]/[06]/[12]) + 1-click '🎬 Build MV Prompt ➔ [02]' (Story-MV / Scene-MV with zero karaoke/TTS) & 0% Suno cache leak on Bypass (v40).\n"
+                            "- SHIELD! 🛡️ v41 Pure Model Signal ([13]/[04]/[08] with enable_frequency_polish = false by default) + Local-First LoRA Shield in [03] & [05] (remote_hub_mode = local_priority, keep lora_X_audio_strength = 0.00 on visual merges)."
                         ),
                         "multiline": True,
                     },

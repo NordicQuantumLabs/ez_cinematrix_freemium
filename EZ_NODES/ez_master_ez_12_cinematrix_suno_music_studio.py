@@ -2,20 +2,24 @@
 import torch
 from ..EZ_ENGINES.engine_ez_12_cinematrix_suno_music_studio import (
     SUNO_SOURCE_MODES,
+    SUNO_AUDIO_FOLDER_MODES,
     SUNO_PERFORMANCE_MODES,
     SUNO_DURATION_SYNC_MODES,
     SUNO_MODEL_PRESETS,
+    SUNO_LYRICS_MV_PROMPT_MODES,
     discover_local_audio_files,
+    discover_local_audio_folders,
 )
 from ..EZ_ADAPTERS.adapter_ez_12_cinematrix_suno_music_studio import EzCinematrixSunoMusicStudioAdapter
 
 
 class EZCinematrixSunoMusicVideoStudio:
-    """🎵 [ZONE 12] Suno URL/ID Auto-Lyrics & Audio Fetcher, Suno v4 API & Local Audio Beat-Sync Studio."""
+    """🎵 [ZONE 12] Suno URL/ID Auto-Lyrics & Audio Fetcher, Suno v4 API & Audio Folder Beat-Sync Studio."""
 
     @classmethod
     def INPUT_TYPES(cls):
         audio_choices = discover_local_audio_files()
+        audio_folder_choices = discover_local_audio_folders()
         return {
             'required': {
                 'source_mode': (SUNO_SOURCE_MODES, {'default': SUNO_SOURCE_MODES[0]}),
@@ -29,9 +33,16 @@ class EZCinematrixSunoMusicVideoStudio:
                     },
                 ),
                 'local_audio_file': (audio_choices, {'default': audio_choices[0]}),
-                'custom_audio_path': ('STRING', {'default': '', 'multiline': False}),
-                'start_offset_sec': ('FLOAT', {'default': 0.0, 'min': 0.0, 'max': 600.0, 'step': 0.5}),
-                'custom_duration_sec': ('FLOAT', {'default': 20.0, 'min': 5.0, 'max': 300.0, 'step': 1.0}),
+                'custom_audio_path': (
+                    'STRING',
+                    {
+                        'default': '',
+                        'multiline': False,
+                        'tooltip': 'Path to either a single audio file (.wav/.mp3/.flac) OR an entire folder of speech/audio clips.',
+                    },
+                ),
+                'start_offset_sec': ('FLOAT', {'default': 0.0, 'min': 0.0, 'max': 86400.0, 'step': 0.5}),
+                'custom_duration_sec': ('FLOAT', {'default': 20.0, 'min': 1.0, 'max': 86400.0, 'step': 1.0}),
                 'suno_model': (SUNO_MODEL_PRESETS, {'default': SUNO_MODEL_PRESETS[0]}),
                 'song_style_tags': (
                     'STRING',
@@ -56,11 +67,49 @@ class EZCinematrixSunoMusicVideoStudio:
             },
             'optional': {
                 'cinematrix_bus': ('MINIMAX_GUIDE',),
+                'lyrics_to_mv_prompt_mode': (
+                    SUNO_LYRICS_MV_PROMPT_MODES,
+                    {'default': SUNO_LYRICS_MV_PROMPT_MODES[0]},
+                ),
+                'local_audio_folder': (
+                    audio_folder_choices,
+                    {
+                        'default': audio_folder_choices[0],
+                        'tooltip': 'Select an entire folder of audio/speech files (e.g. voice clips) instead of a single file. You can also paste a folder path into custom_audio_path.',
+                    },
+                ),
+                'audio_folder_mode': (
+                    SUNO_AUDIO_FOLDER_MODES,
+                    {
+                        'default': SUNO_AUDIO_FOLDER_MODES[0],
+                        'tooltip': 'Choose whether to concatenate all audio clips in the folder seamlessly, pick one clip by index, or shuffle clip order.',
+                    },
+                ),
+                'audio_folder_clip_index': (
+                    'INT',
+                    {
+                        'default': 0,
+                        'min': 0,
+                        'max': 100000,
+                        'step': 1,
+                        'tooltip': 'Clip index when using Select Single Clip by Index (or shuffle seed in Shuffle mode).',
+                    },
+                ),
+                'audio_folder_gap_sec': (
+                    'FLOAT',
+                    {
+                        'default': 0.35,
+                        'min': 0.0,
+                        'max': 10.0,
+                        'step': 0.05,
+                        'tooltip': 'Natural silence pause (seconds) inserted between concatenated clips when loading an audio folder.',
+                    },
+                ),
             },
         }
 
-    RETURN_TYPES = ('AUDIO', 'STRING', 'STRING', 'FLOAT', 'MINIMAX_GUIDE')
-    RETURN_NAMES = ('suno_audio', 'beat_timeline_prompt', 'fetched_lyrics', 'detected_bpm', 'cinematrix_bus')
+    RETURN_TYPES = ('AUDIO', 'STRING', 'STRING', 'FLOAT', 'MINIMAX_GUIDE', 'STRING')
+    RETURN_NAMES = ('suno_audio', 'beat_timeline_prompt', 'fetched_lyrics', 'detected_bpm', 'cinematrix_bus', 'music_video_prompt')
     FUNCTION = 'execute_suno_studio'
     OUTPUT_NODE = True
     CATEGORY = 'EZ_Cinematrix_Core/12_Suno_Music_Studio'
@@ -87,6 +136,12 @@ class EZCinematrixSunoMusicVideoStudio:
         suno_api_endpoint='https://api.sunoapi.org/api/v1/generate',
         suno_api_key='',
         cinematrix_bus=None,
+        lyrics_to_mv_prompt_mode=SUNO_LYRICS_MV_PROMPT_MODES[0],
+        local_audio_folder='',
+        audio_folder_mode=SUNO_AUDIO_FOLDER_MODES[0],
+        audio_folder_clip_index=0,
+        audio_folder_gap_sec=0.35,
+        **_extra_kwargs,
     ):
         return EzCinematrixSunoMusicStudioAdapter.run_suno_studio(
             source_mode=source_mode,
@@ -104,6 +159,11 @@ class EZCinematrixSunoMusicVideoStudio:
             suno_api_endpoint=suno_api_endpoint,
             suno_api_key=suno_api_key,
             cinematrix_bus=cinematrix_bus,
+            lyrics_to_mv_prompt_mode=lyrics_to_mv_prompt_mode,
+            local_audio_folder=local_audio_folder,
+            audio_folder_mode=audio_folder_mode,
+            audio_folder_clip_index=audio_folder_clip_index,
+            audio_folder_gap_sec=audio_folder_gap_sec,
         )
 
 
