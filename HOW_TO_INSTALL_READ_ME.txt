@@ -28,5 +28,5 @@
    - Even if you choose Windows 'Extract All...' or 'Extract to folder\'
      inside ComfyUI/custom_nodes/ (creating a nested folder), the included
      self-healing root __init__.py shim automatically forwards and loads
-     all 14 nodes and Web UI extensions on the very first ComfyUI boot!
+     all 15 nodes and Web UI extensions on the very first ComfyUI boot!
 ========================================================================

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from ..EZ_ENGINES.engine_ez_08_cinematrix_cinema_vault import list_dynamic_upscale_models, list_dynamic_1x_detailer_models, list_dynamic_rife_models, _resolve_vault_frame_rate, _resolve_vault_quality_crf, _resolve_ffmpeg_binary, _vault_gaussian_blur_2d, _vault_capsule_sdf_2d, _compute_vault_anatomy_zones, _render_vault_anatomy_preview, _apply_vault_frequency_polish, _decode_single_vae_chunk, _normalize_single_audio_tensor_to_np, _suppress_vocal_formant_chatter_in_sfx, _decode_audio_latent_to_wav, _encode_video_with_pyav, _encode_video_with_ffmpeg, _apply_real_upscale_model, _execute_optical_flow_rife_interpolation, _resolve_vault_date_subfolder, decode_and_postprocess_cinema_stream, FRAME_RATE_PRESETS, QUALITY_CRF_PRESETS, VAULT_DATE_FOLDER_FORMAT_PRESETS, _VAULT_KEYPOINT_CACHE
+from ..EZ_ENGINES.engine_ez_08_cinematrix_cinema_vault import list_dynamic_upscale_models, list_dynamic_1x_detailer_models, list_dynamic_rife_models, _resolve_vault_frame_rate, _resolve_vault_quality_crf, _resolve_ffmpeg_binary, _vault_gaussian_blur_2d, _vault_capsule_sdf_2d, _compute_vault_anatomy_zones, _render_vault_anatomy_preview, _apply_vault_frequency_polish, _decode_single_vae_chunk, _normalize_single_audio_tensor_to_np, _suppress_vocal_formant_chatter_in_sfx, _decode_audio_latent_to_wav, _encode_video_with_pyav, _encode_video_with_ffmpeg, _apply_real_upscale_model, _is_seedvr2_upscale_selection, _apply_seedvr2_temporal_upscaler, _execute_optical_flow_rife_interpolation, _resolve_vault_date_subfolder, decode_and_postprocess_cinema_stream, FRAME_RATE_PRESETS, QUALITY_CRF_PRESETS, VAULT_DATE_FOLDER_FORMAT_PRESETS, METADATA_SAVE_MODE_PRESETS, METADATA_STORAGE_PRESETS, _VAULT_KEYPOINT_CACHE
 
 import gc
 import os
@@ -19,7 +19,7 @@ class EzCinematrixVaultAdapter:
     """Adapter handling VAE decoding, RIFE optical-flow interpolation, Neural Anatomy Frequency Skin Polish, and FFmpeg H.264/H.265/AV1 + Audio export."""
 
     @staticmethod
-    def finalize_vault(sampled_video_latent, video_vae, frame_rate, enable_2x_frame_interpolation, enable_rtx_lanczos_2x, upscale_model_name, filename_prefix, save_frames_to_disk, codec='H.264', container='MP4', bit_depth='Auto', quality=18, pingpong=False, save_metadata=True, date_folder_format='YYYY-MM-DD', save_first_and_last_frame=False, crop_to_audio=False, audio_codec='Auto', audio_bitrate='192k', enable_frequency_polish=True, skin_blur_radius=2.5, skin_texture_strength=1.06, skin_polish_opacity=0.55, rife_model='rife49.pth', rife_multiplier='2x', rife_strength=1.0, detailer_1x_model_name='None', audio_vae=None, anatomy_dock=None, cinematrix_bus=None, custom_frame_rate=24.0, custom_quality_crf=18, suno_audio=None, **_extra_kwargs):
+    def finalize_vault(sampled_video_latent, video_vae, frame_rate, enable_2x_frame_interpolation, enable_rtx_lanczos_2x, upscale_model_name, filename_prefix, save_frames_to_disk, codec='H.264', container='MP4', bit_depth='Auto', quality=18, pingpong=False, save_metadata='Save With Metadata (With_Metadata/)', date_folder_format='YYYY-MM-DD', save_first_and_last_frame=False, crop_to_audio=False, audio_codec='Auto', audio_bitrate='192k', enable_frequency_polish=False, skin_blur_radius=2.5, skin_texture_strength=1.06, skin_polish_opacity=0.55, rife_model='rife49.pth', rife_multiplier='2x', rife_strength=1.0, detailer_1x_model_name='None', audio_vae=None, anatomy_dock=None, cinematrix_bus=None, custom_frame_rate=24.0, custom_quality_crf=18, suno_audio=None, seedvr2_resolution=1080, seedvr2_batch_size=9, seedvr2_color_correction='wavelet', seedvr2_blocks_to_swap=-1, auto_download_missing_models=True, metadata_storage='Embedded + JSON & Text (.json + .txt)', **_extra_kwargs):
         bus = dict(cinematrix_bus) if isinstance(cinematrix_bus, dict) else {}
         dock_cfg = dict(anatomy_dock) if isinstance(anatomy_dock, dict) else dict(bus.get('anatomy_dock', {})) if isinstance(bus.get('anatomy_dock'), dict) else {}
         sat_str_08 = float(bus.get('color_saturation_strength', (sampled_video_latent.get('color_saturation_strength', 0.80) if isinstance(sampled_video_latent, dict) else 0.80)) or 0.80)
@@ -28,15 +28,43 @@ class EzCinematrixVaultAdapter:
         dock_cfg['style_target'] = style_08
         bus['anatomy_dock'] = dock_cfg
         bus_aud_mode = str(bus.get('audio_soundtrack_mode') or (sampled_video_latent.get('audio_soundtrack_mode') if isinstance(sampled_video_latent, dict) else '') or '').strip().lower()
-        eff_direct_aud = suno_audio if (isinstance(suno_audio, dict) and isinstance(suno_audio.get('waveform'), torch.Tensor)) else (sampled_video_latent.get('suno_direct_audio') if (isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_direct_audio'), dict) and isinstance(sampled_video_latent['suno_direct_audio'].get('waveform'), torch.Tensor)) else (bus.get('suno_direct_audio') if (isinstance(bus.get('suno_direct_audio'), dict) and isinstance(bus['suno_direct_audio'].get('waveform'), torch.Tensor)) else None))
-        has_direct_suno = isinstance(eff_direct_aud, dict) and isinstance(eff_direct_aud.get('waveform'), torch.Tensor) and float(eff_direct_aud['waveform'].abs().max().item()) > 1e-04
-        is_suno_bypassed = False if has_direct_suno else (bool(bus.get('suno_bypassed', False)) or (isinstance(sampled_video_latent, dict) and bool(sampled_video_latent.get('suno_bypassed', False))))
+        sw_suno_off = bool(bus.get('bypass_suno_music', False)) or (isinstance(sampled_video_latent, dict) and bool(sampled_video_latent.get('bypass_suno_music', False)))
+        bus_explicit_suno_off = sw_suno_off or bool(bus.get('suno_bypassed', False)) or (isinstance(sampled_video_latent, dict) and bool(sampled_video_latent.get('suno_bypassed', False)))
+        explicit_wire_suno = (not sw_suno_off) and isinstance(suno_audio, dict) and isinstance(suno_audio.get('waveform'), torch.Tensor) and float(suno_audio['waveform'].abs().max().item()) > 1e-04
+        eff_direct_aud = suno_audio if explicit_wire_suno else (sampled_video_latent.get('suno_direct_audio') if (isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_direct_audio'), dict) and isinstance(sampled_video_latent['suno_direct_audio'].get('waveform'), torch.Tensor)) else (bus.get('suno_direct_audio') if (isinstance(bus.get('suno_direct_audio'), dict) and isinstance(bus['suno_direct_audio'].get('waveform'), torch.Tensor)) else None))
+        has_direct_suno = (explicit_wire_suno) or ((not bus_explicit_suno_off) and isinstance(eff_direct_aud, dict) and isinstance(eff_direct_aud.get('waveform'), torch.Tensor) and float(eff_direct_aud['waveform'].abs().max().item()) > 1e-04)
+        is_suno_bypassed = False if explicit_wire_suno else bus_explicit_suno_off
         raw_suno_cfg = {} if is_suno_bypassed else (dict(bus.get('suno_music_studio', {})) if isinstance(bus.get('suno_music_studio'), dict) else (dict(sampled_video_latent.get('suno_music_studio', {})) if isinstance(sampled_video_latent, dict) and isinstance(sampled_video_latent.get('suno_music_studio'), dict) else {}))
-        skip_suno_mux = is_suno_bypassed or (not raw_suno_cfg.get('active') and not has_direct_suno)
+        suno_mod_08 = str(raw_suno_cfg.get('audio_modality', '')).upper()
+        suno_is_inst = bool(raw_suno_cfg.get('instrumental_only', False)) or suno_mod_08 == 'INSTRUMENTAL_MUSIC'
+        suno_ref_auth_08 = bool(raw_suno_cfg.get('is_reference_video_audio', False)) and (
+            bool(raw_suno_cfg.get('explicit_ref_audio_authorized', False))
+            or not bus_aud_mode.startswith(('sfx_only', 'instrumental_bgm'))
+        )
+        suno_is_speech_or_ref = (suno_mod_08 == 'SPOKEN_WORD') or suno_ref_auth_08
+        suno_wired_08 = (not is_suno_bypassed) and bool(bus.get('suno_wired_active', False) or (sampled_video_latent.get('suno_wired_active', False) if isinstance(sampled_video_latent, dict) else False) or raw_suno_cfg.get('suno_wired_active', False))
+        suno_allows_bgm_08 = suno_is_inst or (not bool(raw_suno_cfg.get('wants_lipsync', True))) or suno_wired_08 or suno_ref_auth_08 or explicit_wire_suno
+        aud_forbids_suno = (
+            (bool(raw_suno_cfg.get('is_reference_video_audio', False)) and not suno_ref_auth_08 and not explicit_wire_suno)
+            or (bus_aud_mode.startswith('sfx_only') and not suno_is_speech_or_ref and not suno_wired_08 and not explicit_wire_suno)
+            or ((bus_aud_mode.startswith('sfx_and_speech') or ('no_music' in bus_aud_mode and not bus_aud_mode.startswith('sfx_only'))) and not suno_is_speech_or_ref and not suno_wired_08 and not explicit_wire_suno)
+        )
+        aud_rejects_vocal_suno = bus_aud_mode.startswith('instrumental_bgm') and (not suno_allows_bgm_08)
+        skip_suno_mux = is_suno_bypassed or aud_forbids_suno or aud_rejects_vocal_suno or (not raw_suno_cfg.get('active') and not has_direct_suno)
+        if skip_suno_mux and not explicit_wire_suno:
+            has_direct_suno = False
         suno_cfg = {} if skip_suno_mux else raw_suno_cfg
         if isinstance(sampled_video_latent, dict):
             sampled_video_latent = dict(sampled_video_latent)
-            sampled_video_latent['audio_soundtrack_mode'] = 'bgm_with_vocals' if (suno_cfg.get('active') or has_direct_suno) else (bus_aud_mode or 'sfx_only')
+            if suno_cfg.get('active') or has_direct_suno:
+                if suno_mod_08 == 'SPOKEN_WORD' or (suno_ref_auth_08 and not bus_aud_mode.startswith('bgm_with_vocals')):
+                    sampled_video_latent['audio_soundtrack_mode'] = 'sfx_and_speech'
+                elif suno_is_inst or bus_aud_mode.startswith('instrumental_bgm'):
+                    sampled_video_latent['audio_soundtrack_mode'] = 'instrumental_bgm'
+                else:
+                    sampled_video_latent['audio_soundtrack_mode'] = 'bgm_with_vocals'
+            else:
+                sampled_video_latent['audio_soundtrack_mode'] = bus_aud_mode or 'sfx_only'
             if skip_suno_mux or (not suno_cfg.get('active') and not has_direct_suno):
                 sampled_video_latent.pop('suno_music_studio', None)
                 sampled_video_latent.pop('suno_direct_audio', None)
@@ -108,6 +136,6 @@ class EzCinematrixVaultAdapter:
             )
             if k in bus and bus[k] is not None
         }
-        (frames_out, fps_out, path_out, ui_images, anatomy_preview) = decode_and_postprocess_cinema_stream(sampled_video_latent=sampled_video_latent, video_vae=video_vae, frame_rate=eff_fps, enable_2x_frame_interpolation=enable_2x_frame_interpolation, enable_rtx_lanczos_2x=enable_rtx_lanczos_2x, filename_prefix=filename_prefix, save_frames_to_disk=save_frames_to_disk, tier_profile=tier_prof, audio_vae=audio_vae, codec=codec, container=container, bit_depth=bit_depth, quality=eff_crf, pingpong=pingpong, save_metadata=save_metadata, date_folder_format=date_folder_format, save_first_and_last_frame=save_first_and_last_frame, crop_to_audio=crop_to_audio, audio_codec=audio_codec, audio_bitrate=audio_bitrate, enable_frequency_polish=enable_frequency_polish, skin_blur_radius=skin_blur_radius, skin_texture_strength=skin_texture_strength, skin_polish_opacity=skin_polish_opacity, dock_cfg=dock_cfg, custom_frame_rate=custom_frame_rate, custom_quality_crf=custom_quality_crf, upscale_model_name=upscale_model_name, rife_model=rife_model, rife_multiplier=rife_multiplier, rife_strength=rife_strength, detailer_1x_model_name=detailer_1x_model_name, vault_metadata=vault_meta_from_bus)
-        bus.update({'final_fps': fps_out, 'last_saved_path': path_out, 'upscale_model_selected': upscale_model_name, 'detailer_1x_model_selected': detailer_1x_model_name, 'rife_model': rife_model, 'rife_multiplier': rife_multiplier, 'rife_strength': float(rife_strength), 'vault_codec': codec, 'vault_container': container, 'vault_quality': int(eff_crf), 'date_folder_format': date_folder_format})
+        (frames_out, fps_out, path_out, ui_images, anatomy_preview) = decode_and_postprocess_cinema_stream(sampled_video_latent=sampled_video_latent, video_vae=video_vae, frame_rate=eff_fps, enable_2x_frame_interpolation=enable_2x_frame_interpolation, enable_rtx_lanczos_2x=enable_rtx_lanczos_2x, filename_prefix=filename_prefix, save_frames_to_disk=save_frames_to_disk, tier_profile=tier_prof, audio_vae=audio_vae, codec=codec, container=container, bit_depth=bit_depth, quality=eff_crf, pingpong=pingpong, save_metadata=save_metadata, date_folder_format=date_folder_format, save_first_and_last_frame=save_first_and_last_frame, crop_to_audio=crop_to_audio, audio_codec=audio_codec, audio_bitrate=audio_bitrate, enable_frequency_polish=enable_frequency_polish, skin_blur_radius=skin_blur_radius, skin_texture_strength=skin_texture_strength, skin_polish_opacity=skin_polish_opacity, dock_cfg=dock_cfg, custom_frame_rate=custom_frame_rate, custom_quality_crf=custom_quality_crf, upscale_model_name=upscale_model_name, rife_model=rife_model, rife_multiplier=rife_multiplier, rife_strength=rife_strength, detailer_1x_model_name=detailer_1x_model_name, vault_metadata=vault_meta_from_bus, seedvr2_resolution=seedvr2_resolution, seedvr2_batch_size=seedvr2_batch_size, seedvr2_color_correction=seedvr2_color_correction, seedvr2_blocks_to_swap=seedvr2_blocks_to_swap, auto_download_missing_models=auto_download_missing_models, metadata_storage=metadata_storage)
+        bus.update({'final_fps': fps_out, 'last_saved_path': path_out, 'upscale_model_selected': upscale_model_name, 'seedvr2_active': _is_seedvr2_upscale_selection(upscale_model_name), 'detailer_1x_model_selected': detailer_1x_model_name, 'rife_model': rife_model, 'rife_multiplier': rife_multiplier, 'rife_strength': float(rife_strength), 'vault_codec': codec, 'vault_container': container, 'vault_quality': int(eff_crf), 'date_folder_format': date_folder_format, 'vault_metadata_mode': str(save_metadata), 'vault_metadata_storage': str(metadata_storage)})
         return {'ui': {'ez_video': ui_images, 'gifs': ui_images}, 'result': (frames_out, fps_out, path_out, bus, anatomy_preview)}

@@ -1,0 +1,100 @@
+# ============================================================================
+# EZ CINEMATRIX — CENTRAL NEGATIVE PROMPTS CONFIG (negative_prompts.txt)
+# ============================================================================
+# Redigera denna fil direkt i rotkatalogen (ez_cinematrix_core/negative_prompts.txt)
+# för att styra ALLA automatiska negativa prompter i EZ [02], EZ [03], EZ [04] och EZ [06].
+# Ändringar läses in LIVE vid nästa körning (ingen omstart av ComfyUI krävs).
+#
+# REKOMMENDATIONER FÖR MODERNA DiT-MODELLER (Krea 2, Flux, MOSS-Image, MiniMax H3):
+#   - Använd ALDRIG gamla SD1.5-vikter som (term:1.8) — de ger svarta hudfläckar.
+#   - Håll [IMAGE_NEGATIVE] kort och fokuserad för Krea 2 / Flux / MOSS.
+#   - Lämna ett värde tomt (t.ex. core = ) om du vill stänga av just den delen helt.
+#   - Manuella overrides i EZ [02] (Fliken Bild / Video) eller direktkopplade portar
+#     går alltid före värdena i denna fil.
+# ============================================================================
+
+[IMAGE_NEGATIVE]
+core = text, logo, watermark, signature, censored, mosaic censorship, double face, extra limbs, deformed anatomy, fused fingers, mutated hands, dark skin patches, muddy skin blotches
+sfw_extra = nsfw, nude, naked, nipples, cleavage, lingerie, explicit
+fallback = text, logo, watermark, signature, caption box, subtitle bar, UI overlay, censored, mosaic censorship, deformed hands, fused fingers, mutated anatomy, extra limbs, dark skin patches
+
+[VIDEO_NEGATIVE]
+core = text, logo, watermark, signature, username, censored, mosaic censorship, bar censor
+sfw_extra = nsfw, nude, naked, nipples, cleavage, bikini, lingerie, bare breasts, bare midriff, explicit, cum, white cum, milky liquid
+limb_continuity_human = missing arm, vanishing limb, detached hand, floating hand, disconnected limbs, severed limb, disappearing limbs
+limb_continuity_non_human = missing limb, vanishing limb, disconnected limbs, floating body part
+drift_tail = ghosting, double limbs, extra arms, afterimage, motion smear, black void background, solid black background, glowing white eyes
+fallback = text, logo, watermark, signature, censored, mosaic censorship, low quality, blurry details, jpeg artifacts, ugly, deformed, bad hands, extra fingers, fused fingers, missing arm, vanishing limb, detached hand, floating hand, disconnected limbs, severed limb, malformed limbs, extra legs, static frozen frame, overexposed
+
+[ANATOMY_AND_SUBJECT_GUARDS]
+glasses = eyeglasses, sunglasses, spectacles, glasses
+missing_glasses = missing glasses, disappearing eyeglasses
+# Optional legacy Krea2/Flux metal guard — left empty by default so modern DiT prompts stay clean (add terms here if needed)
+face_metal =
+double_face = double face, face inside a face, two faces on one head, ghosted face overlay
+hand_anatomy = fused fingers, mutated hands, deformed fingers, mutated wrists
+ethnicity_lock = unprompted ethnicity change
+tattoo_lock = disappearing tattoos, vanished skin ink
+indoor_wind = wind-blown hair, hair blowing in wind, indoor wind, wind gusts, flying hair strands
+saturation_guard = oversaturated colors, hyper-saturated neon skin, blown-out chroma, artificial color clipping
+masculine_guard = masculine face
+young_wrinkle_guard = old wrinkled face, deep forehead wrinkles, nasolabial folds
+dual_subject_anti_twin = identical twins, cloned character, duplicate of Main_Subject 1, exact same face on both characters, double face, ghosted face, superimposed face overlay
+dual_subject_bg_guard = tiny blurry person far in background, distant out-of-focus second character, extra disembodied head behind shoulder
+dual_subject_crowd_guard = tiny blurry main partner far in background, fused bodies, merged limbs, extra disembodied head behind shoulder
+single_subject_bg_guard = unrequested background people, extra heads behind shoulder, crowd in background
+crowd_fusion_guard = fused bodies, merged limbs, extra disembodied head
+full_body_anti_crop = close-up, headshot, bust portrait, chest-up crop, waist-up crop, cropped legs, cut off feet, cut off knees
+breath_vapor_guard = visible breath, breath steam, cold breath vapor, mouth smoke, white breath cloud
+
+[AUDIO_AND_CAMERA_GUARDS]
+audio_quality = distorted audio, audio clipping, loud static
+audio_bgm_with_vocals = turned back, spinning around, walking away from camera, rear view, back of head
+audio_sfx_and_speech = background music, non-diegetic music, dance music, electronic beat, bassline, club music, pop beat, house beat, techno, percussion, rhythmic beat, handclaps, musical score, soundtrack, instrumental music, orchestra, synth, drums, guitar, piano, melody, singing, song lyrics, choir, musical ballad, chanting, opera
+audio_instrumental_bgm = singing, lead vocals, song lyrics, choir, musical ballad, opera, spoken voiceover narration, open mouth singing
+audio_sfx_only = background music, non-diegetic music, dance music, electronic beat, bassline, club music, pop beat, house beat, techno, percussion, rhythmic beat, handclaps, musical score, soundtrack, instrumental music, orchestra, synth, drums, guitar, piano, melody, singing, lead vocals, song lyrics, choir, musical ballad, opera, spoken voiceover narration
+vocal_antifreeze = static frozen mouth, ventriloquist dummy jaw, out-of-sync lip movement, stiff lifeless posture, closed mouth during vocals
+camera_static_lock = camera zoom-in, dolly-in, push-in, camera pan, whip-pan, zoom-out, hard jump cut
+camera_static_follow = camera zoom-in, dolly-in, push-in, whip-pan, zoom-out, hard jump cut
+camera_moving_lock = static locked-off tripod camera, frozen background perspective, zero camera movement
+
+[STYLE_NEGATIVES]
+original = low quality, blurry, inconsistent art style
+realism = 2d illustration, digital painting, oil painting, concept art, semi-realistic, 3d cgi render, airbrushed plastic skin, anime, cartoon, lineart
+cinematic-film-35mm = 2d illustration, digital painting, concept art, anime, manga, cel-shading, cartoon, lineart, 3d video game cgi, plastic doll skin, heavy halation bloom
+dark-fantasy-real = 2d digital painting, 2d painted illustration, fantasy book cover, concept art, oil painting, painterly brushwork, airbrushed doll skin, smooth plastic skin, 3d cgi, bright sunny daylight, anime, cartoon, lineart
+dark-fantasy-cgi = 2d digital painting, 2d painted illustration, fantasy book cover, oil painting, painterly brushwork, raw candid documentary photo, grainy CCTV, bright sunny daylight, anime, cartoon, lineart
+dark-fantasy = 2d digital painting, 2d painted illustration, fantasy book cover, concept art, oil painting, airbrushed doll skin, 3d cgi, bright sunny daylight, anime, cartoon, lineart
+semi-real = raw candid photograph, documentary photo, unretouched skin pores, 35mm film grain, flat 2d cartoon, flat 2d anime, lineart, sketch
+unreal-engine-5 = 2d flat anime, flat cel-shading, 2d cartoon, lineart, hand-drawn sketch, watercolor, vintage film grain
+anime = photorealistic, 3d cgi, raw photo, live-action photograph, realistic skin pores, subsurface scattering, 35mm film, double mouth, smudged lips
+cartoonish = photorealistic, 3d cgi, raw photo, live-action photograph, realistic skin pores, subsurface scattering, 35mm film, double mouth, smudged lips
+
+[ARCH_NEGATIVES]
+pony = score_4, score_5, score_6, source_pony, lowres, bad anatomy, bad hands
+illustrious = worst quality, low quality, old, early, lowres, bad anatomy, bad hands
+illustrious_2d_extra = 3d, realistic, photorealistic, semi-realistic, cgi, smooth 3d shading
+sdxl = worst quality, low quality, blurry, bad anatomy, deformed hands, extra digits
+anima = worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, bad anatomy, bad hands, extra digits, fused fingers, watermark, text, signature
+
+[DIRECTOR_OVERRIDES]
+species_animal_avian = species swap, morphing into mammal or rodent, four-legged mammal body, human face on bird, human hands, human clothes
+species_animal_general = species swap, morphing into another animal, turning into a bird, unrequested wings, feathers, beak, avian talons, human face on animal, human hands, human clothes, anthropomorphic human body
+species_vehicle = morphing into animal or bird, organic flesh on vehicle, unrequested human face
+species_mutation = species mutation from reference image, morphing subject into bird or different animal, unrequested wings or beak
+stance_standing_upright = sitting down, seated on chair, lying flat on bed, lying on floor, kneeling on knees, crouching low, crawling
+stance_sitting = standing tall, standing upright, walking across room, running sprint, lying flat on floor
+stance_reclining = standing tall, standing upright, rigid military posture, walking, running
+stance_lying = standing tall, standing upright, walking, running, sitting upright in chair
+stance_kneeling_crouching = standing tall, standing upright, straight locked knees, upright walking stride
+stance_nsfw_solo = stiff mannequin pose, frozen robotic limbs, unprompted heavy armor covering body, disconnected floating limbs
+stance_nsfw_group = single isolated solo person, fused bodies, merged heads, cloned identical faces, extra disembodied limbs
+choreo_dance = static frozen pose, stiff motionless torso, rigid locked hips, statue-like stillness, frozen frame
+choreo_catwalk = static standing still, sitting down, walking backward, frozen legs
+choreo_running = static standing still, slow idle standing, sitting, frozen legs, zero forward motion
+choreo_combat = passive idle standing, limp arms, frozen mannequin posture, zero kinetic weight
+choreo_social_toast = frozen statue posture, rigid motionless arms, blank robotic stare
+choreo_nsfw_solo = static frozen pose, stiff wooden mannequin body, robotic jerky twitching, unprompted clothing appearing mid-shot
+choreo_nsfw_intimate = static frozen pose, motionless hips, stiff rigid pelvis, statue-like stillness, mannequin pose, separated disconnected bodies
+human_hands_pelvis = fused fingers, mutated hands, mutated finger count, warped anatomy
+human_ethnicity_outfit = unprompted ethnicity change, unprompted outfit swap
