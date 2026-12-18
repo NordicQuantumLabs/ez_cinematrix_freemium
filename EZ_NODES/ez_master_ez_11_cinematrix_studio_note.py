@@ -20,10 +20,11 @@ class EZCinematrixStudioNoteAndGuide:
                     "STRING",
                     {
                         "default": (
-                            "🎬 Studio Notes / EZ [02] Dynamic 360s/72-Shot VLM Scaling, [03] Dialect Sanitizer, [07] 3D Latent Hysteresis & [13] 5-Slot Studio:\n"
-                            "- NEW! 📈 Dynamic Long-Form VLM Token & Context Scaling ([02]): Automatically scales up to 360s (72 shots), raises effective_max_tokens (6144➔8192) & llama_cpp n_ctx (8192➔12288), and enforces a uniform per-shot word quota (~38–68 words/shot) so 4–6 minute videos never truncate before [END_PROMPT].\n"
-                            "- NEW! 🧹 Krea 2 Prose Sanitizer ([02]) & Dialect Weight Normalizer ([03]): Strips (tag:1.2) weight brackets and runaway relative clauses on Krea 2 / Flux while escaping unweighted \\(medium\\) parentheses on Pony V6 XL & Illustrious XL. Both krea2_image_prompt and h3_video_timeline_prompt are 100% open STRING outputs ready for any text preview node.\n"
-                            "- NEW! ⚡ GPU-Vectorized 3D Dual-Threshold Hysteresis & 24-Channel Orthogonal Residual Spike Projection ([07]): Uses 3D max_pool3d hysteresis (seed_hi > 11.2, cand_lo > 6.5) and projects out only the corruptive 24-channel spike axis while preserving 92% of orthogonal skin pore and fabric texture energy."
+                            "🎬 Studio Notes / v3.10.13 & Open-Core v1.5.13 Tips & Tricks:\n"
+                            "- NEW! 🎥 EZ [16] Scene Coverage & 40 Hz Sound Pack Lip-Sync Re-Voicing: Generate multi-angle shots (Close-Up, OTS, Low/High Hero) and 1-pass voice timbre swaps with dynamic VRAM budgeting.\n"
+                            "- 🔁 Simultaneous H3 Dialogue + -24.0 dB BGM Loop & Synced A/V Fade-Out ([02]/[12] ➔ [08]): Pick 'sfx_speech_and_bgm_underlay' in [02] + load a short (e.g. 15s) clip in [12] ('Local Audio File' + 'Cinematic_Story_Soundtrack' + 'Sync Audio Slice to Timeline [02]') for 0.75s cosine-crossfade looping at a static -24.0 dB cinema bed ('bgm_underlay_volume_db', zero pumping) under H3 speech; write 'fades out' / 'fade to black' in the final shot for synced video + audio fade-out.\n"
+                            "- 🎭 Continuous Monologues, Somber Guard & Voice LoRA ([02]/[05]/[06]): Use 'continuous_one_shot' to avoid '[SCENE CUT]' jump-cuts across shot sizes; omit 'smile'/'half-smile'/'coughs' in sad scenes ('somber_anti_laugh_guard' active); set custom Voice LoRAs (~7-8 epochs) to Audio=1.00, Video=0.00 in [05] (keep visual merges at Audio=0.00, local_priority).\n"
+                            "- 💡 Slot [5] Video ([13]) & SeedVR2 ([08]): Pick 'VLM_Action_And_Event_To_Prompt_Only' (0% pixel bleed) + 'slot5_timeline_entry_sec' & 3D Pose-Bridge; run SeedVR2 (4n+1 before RIFE 2x, Safetensors > GGUF, enable_frequency_polish = false default)."
                         ),
                         "multiline": True,
                     },
