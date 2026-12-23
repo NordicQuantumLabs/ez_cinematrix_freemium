@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 import torch
-from ..EZ_ENGINES.engine_ez_01_cinematrix_canvas_ingest import THERMAL_SHIELD_PRESETS
 from ..EZ_ENGINES.engine_ez_14_cinematrix_pipeline_switchboard import (
     PIPELINE_EXECUTION_MODE_CHOICES,
     BYPASS_BEHAVIOR_CHOICES,
+    SWITCHBOARD_THERMAL_CHOICES,
 )
 from ..EZ_ADAPTERS.adapter_ez_14_cinematrix_pipeline_switchboard import (
     EzCinematrixPipelineSwitchboardAdapter,
@@ -34,20 +34,23 @@ class EZCinematrixPipelineSwitchboard:
             },
             "optional": {
                 "thermal_protection_mode": (
-                    THERMAL_SHIELD_PRESETS,
+                    SWITCHBOARD_THERMAL_CHOICES,
                     {
-                        "default": THERMAL_SHIELD_PRESETS[0],
-                        "tooltip": "DEVOPS VÄRME- & EFFEKTSKYDD (Thermal Sentinel Shield): Styr aktiv temperaturgräns (GPU/CPU), mellanstegspaus och CPU-trådbroms för hela kedjan [01]->[08].",
+                        "default": SWITCHBOARD_THERMAL_CHOICES[0],
+                        "tooltip": "DEVOPS THERMAL & POWER GUARD (Thermal Sentinel Shield): Follows [01] Canvas guard by default (and always enforces the coolest active limit between [01] and [14]).",
                     },
                 ),
                 "cinematrix_bus": ("MINIMAX_GUIDE",),
+                "enable_civitai_hub_10": ("BOOLEAN", {"default": True}),
+                "enable_refpack_builder_15": ("BOOLEAN", {"default": True}),
+                "enable_scene_coverage_16": ("BOOLEAN", {"default": True}),
             },
         }
 
     RETURN_TYPES = ("MINIMAX_GUIDE", "STRING")
     RETURN_NAMES = ("cinematrix_bus", "switchboard_status_summary")
     FUNCTION = "run_pipeline_switchboard"
-    OUTPUT_NODE = False
+    OUTPUT_NODE = True
     CATEGORY = "EZ_Cinematrix_Core/14_Pipeline_Switchboard"
 
     @classmethod
@@ -64,9 +67,12 @@ class EZCinematrixPipelineSwitchboard:
         enable_suno_music_12=True,
         enable_omni_reference_13=True,
         enable_anatomy_dock_09=True,
-        bypass_behavior="bypass_mode_4 (ComfyUI Bypass — Skicka data genom noden, 0s / 0 VRAM)",
-        thermal_protection_mode="auto_devops_shield (Auto DevOps Skydd — GPU 78°C / CPU 85°C + Smart Kylpaus)",
+        bypass_behavior=BYPASS_BEHAVIOR_CHOICES[0],
+        thermal_protection_mode=SWITCHBOARD_THERMAL_CHOICES[0],
         cinematrix_bus=None,
+        enable_civitai_hub_10=True,
+        enable_refpack_builder_15=True,
+        enable_scene_coverage_16=True,
     ):
         return EzCinematrixPipelineSwitchboardAdapter.execute_switchboard(
             pipeline_execution_mode=pipeline_execution_mode,
@@ -79,6 +85,9 @@ class EZCinematrixPipelineSwitchboard:
             bypass_behavior=bypass_behavior,
             thermal_protection_mode=thermal_protection_mode,
             cinematrix_bus=cinematrix_bus,
+            enable_civitai_hub_10=enable_civitai_hub_10,
+            enable_refpack_builder_15=enable_refpack_builder_15,
+            enable_scene_coverage_16=enable_scene_coverage_16,
         )
 
 

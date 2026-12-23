@@ -1,22 +1,61 @@
-name: Publish EZ Cinematrix Freemium to ComfyUI Registry
+name: Publish EZ Cinematrix Freemium Release & ComfyUI Registry
 on:
   release:
     types: [published]
   workflow_dispatch:
   push:
+    tags:
+      - 'v*'
     branches:
       - main
     paths:
       - 'pyproject.toml'
 
+permissions:
+  contents: write
+
 jobs:
+  github-release:
+    name: Build Open-Core ZIP & Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Verify Zero Proprietary PRO Artifacts & Package Clean ZIP
+        run: |
+          set -euo pipefail
+          if find . -maxdepth 4 \( -name '*.enc' -o -name '*.ezbin' -o -name '*ez_17*' \) | grep -q .; then
+            echo 'SECURITY BLOCK: Proprietary PRO artifact detected in Freemium tree!' >&2
+            exit 1
+          fi
+          SEMVER=$(python3 -c "import tomllib, pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          ZIP_NAME="ez_cinematrix_freemium_v${SEMVER}.zip"
+          mkdir -p /tmp/ez_pkg/ez_cinematrix_freemium
+          rsync -a --exclude='.git' --exclude='.github' --exclude='__pycache__' --exclude='*.pyc' ./ /tmp/ez_pkg/ez_cinematrix_freemium/
+          (cd /tmp/ez_pkg && zip -qr "${GITHUB_WORKSPACE}/${ZIP_NAME}" ez_cinematrix_freemium)
+          echo "ZIP_ASSET=${ZIP_NAME}" >> "$GITHUB_ENV"
+      - name: Publish or Update Official GitHub Release & Attach ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_ASSET }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
   publish-node:
     name: Publish Custom Node to registry.comfy.org
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Check Registry Access Token
+        id: check_token
+        env:
+          REG_TOK: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
+        run: |
+          if [ -n "${REG_TOK}" ]; then echo "has_token=true" >> "$GITHUB_OUTPUT"; else echo "has_token=false" >> "$GITHUB_OUTPUT"; fi
       - name: Publish to ComfyUI Registry
+        if: steps.check_token.outputs.has_token == 'true'
         uses: Comfy-Org/publish-node-action@main
         with:
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
