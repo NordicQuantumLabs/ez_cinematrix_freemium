@@ -1,0 +1,10 @@
+MiniMax H3 is licensed under the MiniMax H3 Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.
+
+Powered by MiniMax H3 — Official Written License Authorization granted by MiniMax (api@minimax.io) to Nordic Quantum Labs (Patrick O'Dowd Schjölin).
+
+Notice to Downstream Recipients & Users:
+1. Distribution and use of MiniMax H3, MiniMax H3 Works, and any Model Derivatives (including checkpoints and LoRAs trained on or derived from MiniMax H3) are subject to the MiniMax H3 Community License Agreement (see bundled H3_LICENSE.txt), including Section V (Use Restrictions) and Exhibit A (Acceptable Use Policy).
+2. Territorial Compliance: Under the MiniMax H3 Community License Agreement, the Excluded Territories include the European Union, the United Kingdom, the Republic of Korea, and the United States of America unless separately authorized in writing by MiniMax. Nordic Quantum Labs holds written authorization from MiniMax for its use of MiniMax H3 and MiniMax H3 Works; downstream third-party recipients remain responsible for their own territorial and legal compliance.
+3. No Competing Model Training: You may not use MiniMax H3 Works or their Outputs to train or improve any AI model other than MiniMax H3 or its Model Derivatives.
+4. Additional Component Attribution: The text/vision encoder paired with MiniMax H3 uses Qwen3-VL-32B, licensed under the Apache License 2.0 (https://github.com/QwenLM/Qwen3-VL/blob/main/LICENSE).
+5. Reporting Violations or Abuse: Suspected violations of Section V or Exhibit A (Acceptable Use Policy), including intellectual-property infringement or unlawful content, may be reported to support@nordicquantumlabs.com.

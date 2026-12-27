@@ -6,13 +6,13 @@ Write a clean, static image prompt describing the main subject, species/morpholo
 
 BLOCK 2
 [Shot 1]
-Describe the opening camera framing and initial subject action in a single continuous take.
+Describe the opening camera framing and initial subject action (following any attached reference-video choreography and framing faithfully).
 
 [Shot 2]
-Describe the mid-sequence action continuing seamlessly from the final posture of Shot 1 without hard scene cuts.
+Describe the mid-sequence action continuing smoothly from Shot 1 while honoring any reference-video angle or framing changes.
 
 [Shot 3]
-Describe the concluding action continuing seamlessly from Shot 2 through to the end of the take.
+Describe the concluding action continuing smoothly from Shot 2 through to the end of the sequence.
 
 [Constraints]
 Keep subjects clearly visible in frame with consistent proportions, attire, and visual style.
@@ -26,14 +26,14 @@ Describe background music fitting the mood and pacing of the video when music mo
 [STYLE_PROFILES]
 original = Masterpiece high-definition rendering preserving the exact original visual art style, color palette, surface shading, and material fidelity of the reference image.
 realism = RAW unretouched 35mm live-action cinema photograph shot on ARRI Alexa 65 with Zeiss Master Prime lens, natural subsurface scattering, visible epidermal micro-texture, individual physical hair strands, and authentic physical fabrics and materials.
-semi-real = Stylized 3D semi-realistic video game cinematic character art blending sculpted stylized proportions with hand-painted PBR brush-stroke surface textures and dramatic 3D CGI rim shading.
-anime = Authentic flat 2D Japanese TV anime cel-shaded keyframe screenshot (anime screencap, flat color, cel shading), crisp hand-drawn black ink lineart outlines, discrete 2-tone flat cel shadow steps with sharp hard shadow boundaries, flat matte 2D anime skin and clothing fills without 3D gradients, classic stylized 2D anime facial proportions and flat 2D anime eyes while strictly preserving exact character species, hair color, glasses/accessories, skin tone, and attire.
+semi-real = High-end 2.5D semi-realistic character and cinematic digital art in modern AAA 2.5D aesthetic (Final Fantasy VII Rebirth and Stellar Blade 2.5D character rendering), refined stylized-realistic facial proportions, luminous translucent skin with subtle subsurface scattering and clean smooth complexion, razor-sharp detailed irises with glassy specular catchlights, individual silky hair strands with crisp rim highlights, and finely detailed physically plausible fabric and material micro-textures while strictly preserving exact subject species, morphology, colors, and attire (polished 2.5D semi-realism, NOT raw grainy documentary camera photo, NOT muddy brushstroke oil painting, NOT flat 2D cartoon).
+anime = Authentic flat 2D anime cel-shaded keyframe screenshot (anime screencap, flat color, cel shading), crisp hand-drawn black ink lineart outlines, discrete 2-tone flat cel shadow steps with sharp hard shadow boundaries, flat matte 2D anime skin and clothing fills without 3D gradients, classic stylized 2D anime facial proportions and expressive flat 2D anime eyes, and hand-painted 2D anime background art while strictly preserving exact character species, hair color, glasses/accessories, skin tone, and attire (strictly flat 2D cel-animation frame, NEVER semi-realistic 2.5D, NEVER 3D CGI, NEVER photorealistic).
 cartoonish = Authentic flat 2D cel-shaded cartoon animation frame in classic Western animated series style, bold black ink outlines, discrete flat 2D color fills without 3D shading gradients, stylized 2D cartoon proportions, and hand-drawn 2D background art while strictly preserving exact character species, skin tone, and attire.
 cinematic-film-35mm = Anamorphic 35mm Kodak Vision3 500T motion picture film still shot on Panavision Primo anamorphic cinema lens with fine cinema color grading, crisp foreground optical focus, and theatrical rim lighting.
 unreal-engine-5 = Unreal Engine 5.5 next-gen 3D render with Nanite micro-polygon geometry, Lumen ray-traced global illumination, and physically based 3D shaders.
-dark-fantasy-real = Live-action grimdark dark-fantasy cinema photograph shot on ARRI Alexa 65 with Panavision Primo anamorphic 35mm f/1.8 shallow depth of field, real biological skin pores and subsurface scattering, physical Weta-grade forged blackened steel armor, gothic iron filigree and weathered leather, deep abyssal chiaroscuro shadows, cold slate-blue mist vs molten ember rim lighting, and deep Z-axis background bokeh.
-dark-fantasy-cgi = Pre-rendered next-gen 3D VFX dark-fantasy cinematic cutscene in Diablo IV and Blur Studio offline path-traced aesthetic, ray-traced global illumination, ornate engraved dark-iron and tarnished-gold gothic plate armor, tactile 3D PBR skin and material micro-detail, volumetric multi-plane mist, glowing embers, and f/1.8 cinema Z-axis depth separation.
-dark-fantasy = Live-action grimdark dark-fantasy cinema photograph shot on ARRI Alexa 65 with Panavision Primo anamorphic 35mm f/1.8 shallow depth of field, real biological skin pores and subsurface scattering, physical Weta-grade forged blackened steel armor, gothic iron filigree and weathered leather, deep abyssal chiaroscuro shadows, cold slate-blue mist vs molten ember rim lighting, and deep Z-axis background bokeh.
+dark-fantasy-real = Live-action grimdark dark-fantasy cinema photograph shot on ARRI Alexa 65 with Panavision Primo anamorphic 35mm f/1.8 shallow depth of field, authentic biological surface micro-texture and subsurface scattering, tactile physical dark-fantasy environment and material textures, deep abyssal chiaroscuro shadows, cold slate-blue mist vs molten ember rim lighting, and deep Z-axis background bokeh while strictly preserving exact subject species, anatomy, and prompted or reference attire.
+dark-fantasy-cgi = Pre-rendered next-gen 3D VFX dark-fantasy cinematic cutscene in Diablo IV and Blur Studio offline path-traced aesthetic, ray-traced global illumination, tactile 3D PBR surface and material micro-detail, deep chiaroscuro shadow contrast, volumetric multi-plane mist, glowing embers, and f/1.8 cinema Z-axis depth separation while strictly preserving exact subject species, anatomy, and prompted or reference attire.
+dark-fantasy = Live-action grimdark dark-fantasy cinema photograph shot on ARRI Alexa 65 with Panavision Primo anamorphic 35mm f/1.8 shallow depth of field, authentic biological surface micro-texture and subsurface scattering, tactile physical dark-fantasy environment and material textures, deep abyssal chiaroscuro shadows, cold slate-blue mist vs molten ember rim lighting, and deep Z-axis background bokeh while strictly preserving exact subject species, anatomy, and prompted or reference attire.
 
 [NEGATIVE_PROMPT_DEFAULTS]
 core = text, logo, watermark, signature, username, blurry, low quality, deformed anatomy, fused fingers, extra limbs, double face, ghosting, afterimage, motion smear, distorted audio, audio clipping, loud static

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import importlib
+import os as _ez_os
 from pathlib import Path
 
 NODE_CLASS_MAPPINGS = {}
@@ -16,6 +17,7 @@ for py_file in Path(__file__).parent.glob('*.py'):
         if hasattr(mod, 'NODE_DISPLAY_NAME_MAPPINGS'):
             NODE_DISPLAY_NAME_MAPPINGS.update(mod.NODE_DISPLAY_NAME_MAPPINGS)
     except Exception as mod_err:
-        print(f'[-] Fel vid laddning av {mod_name}: {mod_err}')
+        _err_lbl = 'Fel vid laddning av' if _ez_os.environ.get('EZ_UI_LOCALE', '').upper() == 'SV' else 'Failed to load'
+        print(f'[-] {_err_lbl} {mod_name}: {mod_err}')
 
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS']
